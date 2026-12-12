@@ -1,9 +1,10 @@
 /**
  * Verified free & open AI news sources (16 live HTTP 200 RSS/Atom/JSON feeds)
- * plus a clean HTML readability excerpt extractor for deep article rewriting.
+ * plus a clean HTML readability excerpt & original-article image extractor.
  */
 
-const USER_AGENT = 'Mozilla/5.0 (compatible; DeepSeekGuideNewsBot/1.0; +https://deepseek.guide)';
+const USER_AGENT =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 export const NEWS_SOURCES = [
   // Tier 1: Official AI Labs & Model Releases (authority = 35)
@@ -82,6 +83,51 @@ function parseDateToUnix(raw) {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
 }
 
+const JUNK_IMAGE_RE =
+  /(?:favicon|apple-touch-icon|gravatar\.com|pbs\.twimg\.com\/profile_images|arxiv-logo|doubleclick|googlesyndication|adservice|pixel|1x1|spacer|blank\.gif|transparent\.png|tracking|analytics|shields\.io|badge|emoji|twemoji|\/icons?\/|\/avatars?\/|author[-_]?avatar|site[-_]?logo|brand[-_]?logo|wordmark|sprite|\.ico(?:$|\?))/i;
+
+function resolveCandidateImageUrl(rawUrl, baseUrl) {
+  if (!rawUrl) return null;
+  const cleaned = decodeHtmlEntities(String(rawUrl)).trim();
+  if (!cleaned || cleaned.startsWith('data:') || cleaned.startsWith('blob:') || cleaned.startsWith('javascript:')) {
+    return null;
+  }
+  try {
+    const resolved = new URL(cleaned, baseUrl).toString();
+    if (!/^https?:\/\//i.test(resolved)) return null;
+    if (JUNK_IMAGE_RE.test(resolved)) return null;
+    // Skip raw inline tiny SVG icons unless hosted as editorial asset
+    if (/\.svg(?:$|\?)/i.test(resolved) && !/(?:chart|diagram|graph|figure|blog|media|cdn)/i.test(resolved)) {
+      return null;
+    }
+    return resolved;
+  } catch {
+    return null;
+  }
+}
+
+function extractFeedImageUrl(block, rawDesc, itemLink) {
+  const mediaPatterns = [
+    /<media:content\b[^>]*url=["']([^"']+)["'][^>]*>/i,
+    /<media:thumbnail\b[^>]*url=["']([^"']+)["'][^>]*>/i,
+    /<enclosure\b[^>]*type=["']image\/[^"']+["'][^>]*url=["']([^"']+)["'][^>]*>/i,
+    /<enclosure\b[^>]*url=["']([^"']+)["'][^>]*type=["']image\/[^"']+["'][^>]*>/i,
+  ];
+  for (const re of mediaPatterns) {
+    const m = re.exec(block);
+    if (m?.[1]) {
+      const resolved = resolveCandidateImageUrl(m[1], itemLink);
+      if (resolved) return resolved;
+    }
+  }
+  const imgMatch = /<img\b[^>]*src=["']([^"']+)["'][^>]*>/i.exec(rawDesc || '');
+  if (imgMatch?.[1]) {
+    const resolved = resolveCandidateImageUrl(imgMatch[1], itemLink);
+    if (resolved) return resolved;
+  }
+  return null;
+}
+
 /**
  * Lightweight zero-dependency RSS 2.0 & Atom parser.
  */
@@ -109,6 +155,7 @@ export function parseRssOrAtom(xml, source) {
       extractTag(block, 'updated') ||
       extractTag(block, 'dc:date');
     const publishedAt = parseDateToUnix(rawDate) || Math.floor(Date.now() / 1000);
+    const feedImageUrl = extractFeedImageUrl(block, rawDesc, link.trim());
 
     items.push({
       sourceId: source.id,
@@ -119,6 +166,7 @@ export function parseRssOrAtom(xml, source) {
       title,
       url: link.trim(),
       summary,
+      feedImageUrl,
       publishedAt,
       communityScore: 0,
     });
@@ -165,6 +213,7 @@ async function fetchOneSource(source, windowSec) {
           title: String(hit.title).trim(),
           url,
           summary: `Hacker News discussion (${hit.points ?? 0} points, ${hit.num_comments ?? 0} comments).`,
+          feedImageUrl: null,
           publishedAt: pub,
           communityScore: Math.min(38, Math.round((Number(hit.points ?? 0) / 10))),
         });
@@ -184,6 +233,8 @@ async function fetchOneSource(source, windowSec) {
         const pub = parseDateToUnix(entry.publishedAt ?? paper.publishedAt) || Math.floor(Date.now() / 1000);
         if (pub < cutoffSec - 86400) continue; // papers stay hot up to 60h
         const upvotes = Number(paper.upvotes ?? 0);
+        const paperUrl = `https://huggingface.co/papers/${encodeURIComponent(paperId)}`;
+        const thumb = resolveCandidateImageUrl(entry.thumbnail ?? paper.thumbnail ?? null, paperUrl);
         items.push({
           sourceId: source.id,
           sourceName: source.name,
@@ -191,8 +242,9 @@ async function fetchOneSource(source, windowSec) {
           aiOnly: true,
           defaultCategory: 'llm',
           title,
-          url: `https://huggingface.co/papers/${encodeURIComponent(paperId)}`,
+          url: paperUrl,
           summary: String(paper.summary ?? entry.summary ?? '').replace(/\s+/g, ' ').trim().slice(0, 1200),
+          feedImageUrl: thumb,
           publishedAt: pub,
           communityScore: Math.min(32, Math.round(upvotes * 0.55)),
         });
@@ -215,6 +267,7 @@ async function fetchOneSource(source, windowSec) {
           title: `DeepSeek updates ${r.full_name}: ${r.description || 'repository release update'}`,
           url: r.html_url,
           summary: `${r.full_name} (${r.stargazers_count ?? 0} stars) updated on GitHub. ${r.description ?? ''}`.trim(),
+          feedImageUrl: null,
           publishedAt: pushedAt,
           communityScore: Math.min(30, Math.round(Math.log10(Math.max(10, r.stargazers_count ?? 10)) * 6)),
         });
@@ -241,49 +294,325 @@ export async function collectAllNewsCandidates(options = {}) {
   return { candidates, report };
 }
 
+function getAttr(tagHtml, attrName) {
+  const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const m = re.exec(tagHtml);
+  return m ? decodeHtmlEntities(m[1] ?? m[2] ?? m[3] ?? '').trim() : '';
+}
+
+function pickBestFromSrcset(srcset, baseUrl) {
+  if (!srcset) return null;
+  let bestUrl = null;
+  let bestScore = -1;
+  for (const part of srcset.split(',')) {
+    const tokens = part.trim().split(/\s+/);
+    const raw = tokens[0];
+    if (!raw) continue;
+    const resolved = resolveCandidateImageUrl(raw, baseUrl);
+    if (!resolved) continue;
+    const descriptor = tokens[1] ?? '';
+    const wMatch = /^(\d+)w$/i.exec(descriptor);
+    const xMatch = /^(\d+(?:\.\d+)?)x$/i.exec(descriptor);
+    const score = wMatch ? Number(wMatch[1]) : xMatch ? Number(xMatch[1]) * 600 : 400;
+    if (score > bestScore && score <= 2400) {
+      bestScore = score;
+      bestUrl = resolved;
+    }
+  }
+  return bestUrl;
+}
+
 /**
- * Fetches clean readable text excerpt (up to 4,000 chars) from an article URL
- * to ground DeepSeek's deep article rewriting in actual facts & numbers.
- * Falls back gracefully to empty string when blocked or JS-rendered.
+ * Extracts verified editorial images (og:image / twitter:image / JSON-LD / <article> figures)
+ * from raw HTML. Pure function so it can be unit tested deterministically.
  */
-export async function fetchArticleExcerpt(url, maxChars = 4000) {
+export function extractImagesFromHtml(rawHtml, baseUrl) {
+  if (!rawHtml) return { coverCandidates: [], inlineCandidates: [] };
+
+  const coverCandidates = [];
+  const seenCover = new Set();
+  const pushCover = (raw) => {
+    const resolved = resolveCandidateImageUrl(raw, baseUrl);
+    if (!resolved || seenCover.has(resolved)) return;
+    seenCover.add(resolved);
+    coverCandidates.push(resolved);
+  };
+
+  // 1. Meta og:image / twitter:image
+  const metaRe = /<meta\b[^>]*>/gi;
+  let mm;
+  while ((mm = metaRe.exec(rawHtml)) !== null) {
+    const tag = mm[0];
+    const prop = (getAttr(tag, 'property') || getAttr(tag, 'name')).toLowerCase();
+    if (
+      prop === 'og:image' ||
+      prop === 'og:image:secure_url' ||
+      prop === 'og:image:url' ||
+      prop === 'twitter:image' ||
+      prop === 'twitter:image:src'
+    ) {
+      pushCover(getAttr(tag, 'content'));
+    }
+  }
+
+  // 2. <link rel="image_src">
+  const linkImgRe = /<link\b[^>]*rel=["']image_src["'][^>]*>/gi;
+  while ((mm = linkImgRe.exec(rawHtml)) !== null) {
+    pushCover(getAttr(mm[0], 'href'));
+  }
+
+  // 3. JSON-LD image fields
+  const ldRe = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  while ((mm = ldRe.exec(rawHtml)) !== null) {
+    try {
+      const parsed = JSON.parse(mm[1].trim());
+      const visit = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          node.forEach(visit);
+          return;
+        }
+        if (node.image) {
+          if (typeof node.image === 'string') pushCover(node.image);
+          else if (Array.isArray(node.image)) {
+            for (const it of node.image) {
+              if (typeof it === 'string') pushCover(it);
+              else if (it?.url) pushCover(it.url);
+            }
+          } else if (typeof node.image === 'object' && node.image.url) {
+            pushCover(node.image.url);
+          }
+        }
+        if (node['@graph']) visit(node['@graph']);
+      };
+      visit(parsed);
+    } catch {
+      // ignore malformed JSON-LD
+    }
+  }
+
+  // 4. Content images inside <article> or <main>
+  const articleMatch = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(rawHtml);
+  const mainMatch = !articleMatch ? /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(rawHtml) : null;
+  let contentHtml = articleMatch?.[1] ?? mainMatch?.[1] ?? rawHtml;
+  contentHtml = contentHtml.replace(/<(script|style|noscript|nav|header|footer|aside|form|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+
+  const inlineCandidates = [];
+  const seenInline = new Set();
+  const pushInline = (url, alt, caption) => {
+    if (!url || seenInline.has(url)) return;
+    seenInline.add(url);
+    inlineCandidates.push({
+      url,
+      alt: stripHtmlTags(alt).slice(0, 160),
+      caption: stripHtmlTags(caption).slice(0, 200),
+    });
+  };
+
+  // First check <figure> blocks so we preserve <figcaption>
+  const figRe = /<figure\b[^>]*>([\s\S]*?)<\/figure>/gi;
+  while ((mm = figRe.exec(contentHtml)) !== null) {
+    const figHtml = mm[1];
+    const imgMatch = /<img\b[^>]*>/i.exec(figHtml);
+    if (!imgMatch) continue;
+    const imgTag = imgMatch[0];
+    const w = Number.parseInt(getAttr(imgTag, 'width'), 10);
+    const h = Number.parseInt(getAttr(imgTag, 'height'), 10);
+    if ((Number.isFinite(w) && w > 0 && w < 220) || (Number.isFinite(h) && h > 0 && h < 110)) continue;
+    const url =
+      pickBestFromSrcset(getAttr(imgTag, 'srcset') || getAttr(imgTag, 'data-srcset'), baseUrl) ||
+      resolveCandidateImageUrl(
+        getAttr(imgTag, 'data-original') || getAttr(imgTag, 'data-src') || getAttr(imgTag, 'src'),
+        baseUrl,
+      );
+    if (!url) continue;
+    const capMatch = /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i.exec(figHtml);
+    pushInline(url, getAttr(imgTag, 'alt'), capMatch?.[1] ?? '');
+    if (inlineCandidates.length >= 6) break;
+  }
+
+  // Then scan standalone <img> inside contentHtml
+  const imgRe = /<img\b[^>]*>/gi;
+  while ((mm = imgRe.exec(contentHtml)) !== null && inlineCandidates.length < 8) {
+    const imgTag = mm[0];
+    const w = Number.parseInt(getAttr(imgTag, 'width'), 10);
+    const h = Number.parseInt(getAttr(imgTag, 'height'), 10);
+    if ((Number.isFinite(w) && w > 0 && w < 220) || (Number.isFinite(h) && h > 0 && h < 110)) continue;
+    const url =
+      pickBestFromSrcset(getAttr(imgTag, 'srcset') || getAttr(imgTag, 'data-srcset'), baseUrl) ||
+      resolveCandidateImageUrl(
+        getAttr(imgTag, 'data-original') || getAttr(imgTag, 'data-src') || getAttr(imgTag, 'src'),
+        baseUrl,
+      );
+    if (!url) continue;
+    pushInline(url, getAttr(imgTag, 'alt'), '');
+  }
+
+  return { coverCandidates, inlineCandidates };
+}
+
+/**
+ * Verifies an image URL is directly fetchable (HTTP 200/206, content-type: image/*, > 4 KB)
+ * without triggering anti-bot walls or hotlink 403s.
+ */
+export async function verifyImageUrl(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  try {
+    let res = await fetch(url, {
+      method: 'HEAD',
+      headers: { 'User-Agent': USER_AGENT, Accept: 'image/*,*/*;q=0.8' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 405 || res.status === 403) {
+      res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8',
+          Range: 'bytes=0-4095',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(5000),
+      });
+    }
+    if (!res.ok) return false;
+    const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (!ct.startsWith('image/')) return false;
+    const len = Number.parseInt(res.headers.get('content-length') ?? '', 10);
+    if (Number.isFinite(len) && len > 0 && len < 3500) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchRawHtml(url) {
   try {
     const res = await fetch(url, {
       headers: {
         'User-Agent': USER_AGENT,
-        Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
       },
       redirect: 'follow',
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return '';
+    if (!res.ok) return null;
     const ct = (res.headers.get('content-type') ?? '').toLowerCase();
-    if (!ct.includes('text/html') && !ct.includes('application/xhtml')) return '';
-
-    const rawHtml = (await res.text()).slice(0, 350_000);
-    // Prefer <article> or <main> container if present
-    const articleMatch = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(rawHtml);
-    const mainMatch = !articleMatch ? /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(rawHtml) : null;
-    let body = articleMatch?.[1] ?? mainMatch?.[1] ?? rawHtml;
-
-    body = body
-      .replace(/<(script|style|noscript|nav|header|footer|aside|svg|form|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
-
-    // Extract meaningful paragraphs & headings
-    const blocks = [];
-    const blockRe = /<(p|h1|h2|h3|li|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi;
-    let m;
-    while ((m = blockRe.exec(body)) !== null) {
-      const text = stripHtmlTags(m[2]);
-      if (text.length >= 28 && !/^(cookie|subscribe|sign up|log in|share|advertisement)/i.test(text)) {
-        blocks.push(text);
-      }
-      if (blocks.join('\n\n').length >= maxChars) break;
-    }
-
-    const combined = blocks.length >= 2 ? blocks.join('\n\n') : stripHtmlTags(body);
-    return combined.slice(0, maxChars).trim();
+    if (!ct.includes('text/html') && !ct.includes('application/xhtml')) return null;
+    const finalUrl = res.url || url;
+    const html = (await res.text()).slice(0, 420_000);
+    return { html, finalUrl };
   } catch {
-    return '';
+    return null;
   }
+}
+
+function extractReadableTextFromHtml(rawHtml, maxChars) {
+  const articleMatch = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(rawHtml);
+  const mainMatch = !articleMatch ? /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(rawHtml) : null;
+  let body = articleMatch?.[1] ?? mainMatch?.[1] ?? rawHtml;
+
+  body = body.replace(
+    /<(script|style|noscript|nav|header|footer|aside|svg|form|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi,
+    ' ',
+  );
+
+  const blocks = [];
+  const blockRe = /<(p|h1|h2|h3|li|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+  let m;
+  while ((m = blockRe.exec(body)) !== null) {
+    const text = stripHtmlTags(m[2]);
+    if (text.length >= 28 && !/^(cookie|subscribe|sign up|log in|share|advertisement)/i.test(text)) {
+      blocks.push(text);
+    }
+    if (blocks.join('\n\n').length >= maxChars) break;
+  }
+
+  const combined = blocks.length >= 2 ? blocks.join('\n\n') : stripHtmlTags(body);
+  return combined.slice(0, maxChars).trim();
+}
+
+/**
+ * Fetches readable text excerpt AND verified cover + inline images from the original article
+ * (falling back to feed image and related source pages if primary page has no accessible media).
+ */
+export async function fetchArticleContentAndMedia(url, options = {}) {
+  const maxChars = options.maxChars ?? 3800;
+  const feedImageUrl = options.feedImageUrl ?? null;
+  const relatedUrls = Array.isArray(options.relatedUrls) ? options.relatedUrls : [];
+  const skipText = Boolean(options.skipText);
+
+  let excerpt = '';
+  const coverQueue = [];
+  const inlineQueue = [];
+
+  const primaryPage = await fetchRawHtml(url);
+  if (primaryPage) {
+    if (!skipText) {
+      excerpt = extractReadableTextFromHtml(primaryPage.html, maxChars);
+    }
+    const media = extractImagesFromHtml(primaryPage.html, primaryPage.finalUrl);
+    coverQueue.push(...media.coverCandidates);
+    inlineQueue.push(...media.inlineCandidates);
+  }
+
+  if (feedImageUrl) coverQueue.push(feedImageUrl);
+
+  // If primary page yielded no cover candidates, probe up to 2 related source pages for cover/inline images
+  if (coverQueue.length === 0 && inlineQueue.length === 0 && relatedUrls.length > 0) {
+    for (const relUrl of relatedUrls.slice(0, 2)) {
+      const relPage = await fetchRawHtml(relUrl);
+      if (!relPage) continue;
+      const media = extractImagesFromHtml(relPage.html, relPage.finalUrl);
+      coverQueue.push(...media.coverCandidates);
+      inlineQueue.push(...media.inlineCandidates);
+      if (coverQueue.length > 0 || inlineQueue.length > 0) break;
+    }
+  }
+
+  // Deduplicate cover candidates, also allow first inline figure as cover fallback
+  const uniqueCovers = [];
+  const seenCover = new Set();
+  for (const c of [...coverQueue, ...inlineQueue.map((i) => i.url)]) {
+    if (!c || seenCover.has(c)) continue;
+    seenCover.add(c);
+    uniqueCovers.push(c);
+  }
+
+  let coverImageUrl = null;
+  for (const cand of uniqueCovers.slice(0, 4)) {
+    if (await verifyImageUrl(cand)) {
+      coverImageUrl = cand;
+      break;
+    }
+  }
+
+  const verifiedInline = [];
+  const seenPicked = new Set(coverImageUrl ? [coverImageUrl] : []);
+  for (const item of inlineQueue) {
+    if (verifiedInline.length >= 2) break;
+    if (seenPicked.has(item.url)) continue;
+    // Skip near-duplicate URLs sharing exact filename stem with cover
+    if (coverImageUrl && item.url.split('?')[0] === coverImageUrl.split('?')[0]) continue;
+    if (await verifyImageUrl(item.url)) {
+      seenPicked.add(item.url);
+      verifiedInline.push(item);
+    }
+  }
+
+  return {
+    excerpt,
+    coverImageUrl,
+    images: verifiedInline,
+  };
+}
+
+/**
+ * Backwards-compatible wrapper returning readable text excerpt only.
+ */
+export async function fetchArticleExcerpt(url, maxChars = 4000) {
+  const res = await fetchArticleContentAndMedia(url, { maxChars });
+  return res.excerpt;
 }

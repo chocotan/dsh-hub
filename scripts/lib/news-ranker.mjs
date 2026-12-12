@@ -176,12 +176,15 @@ export function clusterAndScoreCandidates(rawCandidates, seenNormalizedUrls = ne
       .join('\n')
       .slice(0, 2200);
 
+    const feedImageUrl = c.members.find((m) => m.feedImageUrl)?.feedImageUrl ?? null;
+
     return {
       title: p.title,
       url: p.url,
       normUrl: p.normUrl,
       sourceName: p.sourceName,
       sourceId: p.sourceId,
+      feedImageUrl,
       relatedSources,
       crossSourceCount: c.sourceIds.size,
       communityScore: c.maxCommunity,

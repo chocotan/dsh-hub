@@ -1,6 +1,6 @@
 import type { UiLocale } from '@dsh/core';
 import { escHtml } from '../html.js';
-import type { AiNewsCategory, SsgNewsArticle, SsgNewsDigest } from '../types.js';
+import type { AiNewsCategory, SsgNewsArticle, SsgNewsDigest, SsgNewsImage } from '../types.js';
 
 export interface ArticleTocEntry {
   id: string;
@@ -8,9 +8,13 @@ export interface ArticleTocEntry {
   level: 2 | 3;
 }
 
+const BOILERPLATE_HEADING_RE =
+  /^(?:事件背景(?:与核心发布)?|背景(?:与核心发布)?|核心发布|关键(?:技术|能力|性能|亮点)(?:与(?:数据|技术|工程)?亮点)?|技术(?:机制|原理|细节|架构)(?:与(?:工程)?亮点)?|核心(?:亮点|速览|要点|能力)|对开发者(?:与(?:行业|生态))?的影响|行业(?:影响|意义|趋势)|影响与(?:展望|意义)|总结(?:与展望)?|结语|Overview|Background|What Happened|Key (?:Highlights|Takeaways|Features|Benchmarks)|Technical (?:Details|Mechanism|Breakdown)|Impact on Developers(?: & Industry)?|Industry Impact|Conclusion|Summary)$/i;
+
 /**
- * Injects deterministic anchor IDs (`sec-1`, `sec-2`, ...) onto `<h2>` and `<h3>` headings
- * in sanitized article HTML and returns an ordered Table of Contents list for the sticky rail.
+ * Strips generic/templated section headings (e.g. "事件背景与核心发布", "对开发者与行业的影响")
+ * so articles read like natural journalism rather than an AI outline, then injects deterministic
+ * anchor IDs (`sec-1`, `sec-2`, ...) onto remaining story-specific `<h2>`/`<h3>` headings for TOC.
  */
 export function enhanceArticleHeadingsAndToc(html: string): {
   html: string;
@@ -20,15 +24,16 @@ export function enhanceArticleHeadingsAndToc(html: string): {
   let idx = 0;
 
   const enhanced = html.replace(/<h([23])([^>]*)>([\s\S]*?)<\/h\1>/gi, (_full, lvl, attrs, inner) => {
-    idx += 1;
-    const id = `sec-${idx}`;
     const plain = String(inner)
       .replace(/<[^>]+>/g, '')
       .replace(/\s+/g, ' ')
       .trim();
-    if (plain) {
-      toc.push({ id, text: plain, level: lvl === '2' ? 2 : 3 });
+    if (!plain || BOILERPLATE_HEADING_RE.test(plain)) {
+      return '';
     }
+    idx += 1;
+    const id = `sec-${idx}`;
+    toc.push({ id, text: plain, level: lvl === '2' ? 2 : 3 });
     const cleanAttrs = String(attrs || '').replace(/\s+id="[^"]*"/gi, '');
     return `<h${lvl}${cleanAttrs} id="${id}">${inner}</h${lvl}>`;
   });
@@ -180,9 +185,57 @@ function renderCategorySchematic(category: AiNewsCategory, seed: number): string
 }
 
 /**
- * Generates a crisp, monochrome technical editorial illustration banner for an AI News article.
- * Pure inline SVG using `currentColor`, so it adapts instantaneously to Light & Dark modes,
- * adds strong visual rhythm without external broken images or stock-photo clutter.
+ * Weaves up to 2 verified additional images extracted from the original article
+ * cleanly into the rendered article prose (after the 1st and 2nd section headings).
+ */
+export function injectInlineArticleImages(params: {
+  html: string;
+  images: readonly SsgNewsImage[];
+  sourceName: string;
+  sourceUrl: string;
+  locale: UiLocale;
+}): string {
+  const { html, images, sourceName, sourceUrl, locale } = params;
+  if (!images || images.length === 0) return html;
+
+  const usable = images.slice(0, 2);
+  const buildFigure = (img: SsgNewsImage, idx: number) => {
+    const captionText = img.caption || img.alt || (locale === 'zh' ? `原文配图 ${idx + 1}` : `Source figure ${idx + 1}`);
+    const altText = img.alt || captionText;
+    return `<figure class="article-inline-figure">
+  <img src="${escHtml(img.url)}" alt="${escHtml(altText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('figure')&&this.closest('figure').remove()" />
+  <figcaption class="editorial-cover-cap mono">
+    <span>${escHtml(captionText.slice(0, 110))}</span>
+    <a href="${escHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(sourceName)} ↗</a>
+  </figcaption>
+</figure>`;
+  };
+
+  // Split right before 2nd and 3rd <h3> (or <h2>) sections so figures sit naturally between sections
+  const headingMatches = [...html.matchAll(/<h[23]\b[^>]*>/gi)];
+  if (headingMatches.length >= 2) {
+    let out = html;
+    // Insert from back to front so indices remain valid
+    const insertionPoints = [
+      usable.length >= 2 && headingMatches[2]?.index !== undefined ? { pos: headingMatches[2].index, fig: buildFigure(usable[1]!, 1) } : null,
+      headingMatches[1]?.index !== undefined ? { pos: headingMatches[1].index, fig: buildFigure(usable[0]!, 0) } : null,
+    ].filter((x): x is { pos: number; fig: string } => Boolean(x));
+
+    for (const pt of insertionPoints) {
+      out = out.slice(0, pt.pos) + pt.fig + '\n' + out.slice(pt.pos);
+    }
+    return out;
+  }
+
+  return `${html}\n${buildFigure(usable[0]!, 0)}`;
+}
+
+/**
+ * Renders the hero visual for an AI News article:
+ * - Prefers the real verified cover image extracted from the original article (`coverImageUrl`),
+ *   with `referrerpolicy="no-referrer"` and automatic graceful fallback to the monochrome SVG schematic
+ *   if the remote host ever fails at load time.
+ * - Falls back directly to the monochrome technical editorial SVG schematic when no source image exists.
  */
 export function renderArticleCoverFigure(params: {
   article: SsgNewsArticle;
@@ -200,8 +253,7 @@ export function renderArticleCoverFigure(params: {
       : `DEEPSEEK GUIDE EDITORIAL · ISSUE #${issueNumber}`
     : 'DEEPSEEK GUIDE EDITORIAL';
 
-  return `<figure class="editorial-cover" aria-label="${escHtml(categoryLabel)}">
-  <svg viewBox="0 0 720 196" width="720" height="196" role="img" aria-hidden="true">
+  const fallbackSvg = `<svg viewBox="0 0 720 196" width="720" height="196" role="img" aria-hidden="true">
     <defs>
       <pattern id="dg-grid-${seed % 997}" width="24" height="24" patternUnits="userSpaceOnUse">
         <path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" stroke-width="0.6" stroke-opacity="0.065" />
@@ -212,7 +264,23 @@ export function renderArticleCoverFigure(params: {
     <line x1="28" y1="168" x2="692" y2="168" stroke="currentColor" stroke-opacity="0.12" />
     <text x="28" y="185" font-size="9.5" font-family="ui-monospace, monospace" fill="currentColor" opacity="0.58">${escHtml(categoryLabel.toUpperCase())}  ·  ${escHtml(article.sourceName)}  ·  ${escHtml(article.digestDate)}</text>
     <text x="692" y="185" text-anchor="end" font-size="9.5" font-family="ui-monospace, monospace" fill="currentColor" opacity="0.46">${escHtml(topTags)}</text>
-  </svg>
+  </svg>`;
+
+  if (article.coverImageUrl) {
+    const title = locale === 'zh' ? article.titleZh : article.titleEn;
+    const srcLabel = locale === 'zh' ? `原文插图 · ${article.sourceName}` : `SOURCE IMAGE · ${article.sourceName}`;
+    return `<figure class="editorial-cover article-hero-figure">
+  <img src="${escHtml(article.coverImageUrl)}" alt="${escHtml(title)}" loading="eager" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" />
+  <div class="editorial-cover-fallback" style="display:none;">${fallbackSvg}</div>
+  <figcaption class="editorial-cover-cap mono">
+    <span>${escHtml(srcLabel)}</span>
+    <a href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${locale === 'zh' ? '查看原文 ↗' : 'Original Source ↗'}</a>
+  </figcaption>
+</figure>`;
+  }
+
+  return `<figure class="editorial-cover" aria-label="${escHtml(categoryLabel)}">
+  ${fallbackSvg}
   <figcaption class="editorial-cover-cap mono">
     <span>${escHtml(captionLeft)}</span>
     <span>HEAT ${Math.round(article.heatScore || 80)}</span>

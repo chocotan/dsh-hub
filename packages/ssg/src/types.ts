@@ -84,6 +84,12 @@ export interface SsgNewsSourceRef {
   url: string;
 }
 
+export interface SsgNewsImage {
+  url: string;
+  alt: string;
+  caption?: string;
+}
+
 export interface SsgNewsArticle {
   id: string;
   digestDate: string;
@@ -102,6 +108,8 @@ export interface SsgNewsArticle {
   sourceName: string;
   sourceUrl: string;
   relatedSources: SsgNewsSourceRef[];
+  coverImageUrl: string | null;
+  images: SsgNewsImage[];
   heatScore: number;
   publishedAt: number;
   createdAt: number;

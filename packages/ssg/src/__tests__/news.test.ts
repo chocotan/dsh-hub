@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 // @ts-ignore JS utility module tested directly
 import { clusterAndScoreCandidates, isAiRelevant, normalizeNewsUrl, slugifyNewsTitle } from '../../../../scripts/lib/news-ranker.mjs';
+// @ts-ignore JS utility module tested directly
+import { extractImagesFromHtml } from '../../../../scripts/lib/news-sources.mjs';
 import { buildStaticSite } from '../index.js';
 
 const tempDirs: string[] = [];
@@ -76,6 +78,26 @@ describe('AI News ranker & clustering engine', () => {
     expect(ranked[0].relatedSources).toHaveLength(1);
     expect(ranked[0].inferredCategory).toBe('av-multimodal');
     expect(ranked[0].heatScore).toBeGreaterThan(ranked[1].heatScore);
+  });
+  it('extracts og:image and content figures while filtering favicons and tracking pixels', () => {
+    const html = `
+      <html><head>
+        <meta property="og:image" content="/assets/hero-benchmark.png" />
+      </head><body>
+        <article>
+          <img src="/icons/favicon.ico" width="16" height="16" />
+          <figure>
+            <img src="https://cdn.example.com/chart-1.png" alt="Throughput chart" width="800" height="450" />
+            <figcaption>Figure 1: Throughput comparison</figcaption>
+          </figure>
+        </article>
+      </body></html>
+    `;
+    const res = extractImagesFromHtml(html, 'https://blog.example.com/posts/v4');
+    expect(res.coverCandidates).toEqual(['https://blog.example.com/assets/hero-benchmark.png']);
+    expect(res.inlineCandidates).toHaveLength(1);
+    expect(res.inlineCandidates[0].url).toBe('https://cdn.example.com/chart-1.png');
+    expect(res.inlineCandidates[0].caption).toBe('Figure 1: Throughput comparison');
   });
 });
 

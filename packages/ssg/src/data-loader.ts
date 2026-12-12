@@ -17,6 +17,7 @@ import type {
   SsgInsightRecord,
   SsgNewsArticle,
   SsgNewsDigest,
+  SsgNewsImage,
   SsgNewsSourceRef,
   SsgPluginRecord,
   SsgReadmeRecord,
@@ -319,6 +320,8 @@ export function loadCatalogFromSqlite(dbPath: string): SsgCatalogData {
         source_name: string;
         source_url: string;
         related_sources_json: string;
+        cover_image_url?: string | null;
+        images_json?: string | null;
         heat_score: number;
         published_at: number;
         created_at: number;
@@ -350,6 +353,10 @@ export function loadCatalogFromSqlite(dbPath: string): SsgCatalogData {
           sourceName: r.source_name,
           sourceUrl: r.source_url,
           relatedSources: safeJsonParse<SsgNewsSourceRef[]>(r.related_sources_json, []),
+          coverImageUrl: r.cover_image_url?.trim() || null,
+          images: safeJsonParse<SsgNewsImage[]>(r.images_json, []).filter(
+            (img): img is SsgNewsImage => Boolean(img && typeof img.url === 'string' && /^https?:\/\//i.test(img.url)),
+          ),
           heatScore: r.heat_score ?? 50,
           publishedAt: r.published_at ?? r.created_at ?? 0,
           createdAt: r.created_at ?? 0,

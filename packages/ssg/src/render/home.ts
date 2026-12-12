@@ -155,7 +155,7 @@ export function renderHomePage(params: {
           const title = isZhNews ? a.titleZh : a.titleEn;
           const takeaway = isZhNews ? a.takeawayZh : a.takeawayEn;
           const catLabel = getNewsCategoryLabel(a.category, newsLocale);
-          return `<article class="home-wire-row">
+          return `<article class="home-wire-row${a.coverImageUrl ? ' has-thumb' : ''}">
         <span class="home-wire-rank mono">${String(idx + 1).padStart(2, '0')}</span>
         <div class="home-wire-body">
           <div class="home-wire-meta mono">
@@ -165,6 +165,11 @@ export function renderHomePage(params: {
           <h3><a href="${escHtml(href)}">${escHtml(title)}</a></h3>
           ${takeaway ? `<p>${escHtml(takeaway)}</p>` : ''}
         </div>
+        ${
+          a.coverImageUrl
+            ? `<a class="home-wire-thumb-link" href="${escHtml(href)}" aria-hidden="true" tabindex="-1"><img class="home-wire-thumb" src="${escHtml(a.coverImageUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement&&this.parentElement.remove()" /></a>`
+            : ''
+        }
       </article>`;
         })
         .join('\n')}

@@ -7,6 +7,7 @@ import type { AiNewsCategory, SsgNewsArticle, SsgNewsDigest } from '../types.js'
 import { renderLayout } from './layout.js';
 import {
   enhanceArticleHeadingsAndToc,
+  injectInlineArticleImages,
   renderArticleCoverFigure,
   renderDigestCoverFigure,
 } from './news-visuals.js';
@@ -130,13 +131,18 @@ ${articles
     const excerpt = isZh ? a.excerptZh : a.excerptEn;
     const catLabel = getNewsCategoryLabel(a.category, locale);
     const readMins = estimateReadMinutes(isZh ? a.contentZhMd : a.contentEnMd, locale);
-    return `<article class="story-row" data-news-cat="${a.category}">
+    return `<article class="story-row${a.coverImageUrl ? ' has-thumb' : ''}" data-news-cat="${a.category}">
   <div class="story-cat">${escHtml(catLabel)}</div>
   <div class="story-main">
     <h3><a href="${escHtml(href)}">${escHtml(title)}</a></h3>
     <p>${escHtml(excerpt)}</p>
+    <div class="story-meta-inline mono muted">${escHtml(a.sourceName)} · ${readMins}m</div>
   </div>
-  <div class="story-src">${escHtml(a.sourceName)} · ${readMins}m</div>
+  ${
+    a.coverImageUrl
+      ? `<a class="story-thumb-link" href="${escHtml(href)}" aria-hidden="true" tabindex="-1"><img class="story-thumb" src="${escHtml(a.coverImageUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement&&this.parentElement.remove()" /></a>`
+      : `<div class="story-src">${escHtml(a.sourceName)} · ${readMins}m</div>`
+  }
 </article>`;
   })
   .join('\n')}
@@ -226,12 +232,19 @@ export async function renderNewsArticlePage(params: {
   const takeaway = isZh ? article.takeawayZh : article.takeawayEn;
   const contentMd = isZh ? article.contentZhMd : article.contentEnMd;
   const rawContentHtml = await renderSafeMarkdown(contentMd);
-  const { html: contentHtml, toc } = enhanceArticleHeadingsAndToc(rawContentHtml);
+  const { html: headedHtml, toc } = enhanceArticleHeadingsAndToc(rawContentHtml);
+  const contentHtml = injectInlineArticleImages({
+    html: headedHtml,
+    images: article.images,
+    sourceName: article.sourceName,
+    sourceUrl: article.sourceUrl,
+    locale,
+  });
   const catLabel = getNewsCategoryLabel(article.category, locale);
   const readMins = estimateReadMinutes(contentMd, locale);
   const relPath = articlePath(article);
   const canonicalUrl = urls.absoluteLocalizedUrl(locale, relPath);
-  const ogImg = buildOgImageUrl(urls, locale);
+  const ogImg = article.coverImageUrl || buildOgImageUrl(urls, locale);
 
   const publishedIso = new Date((article.publishedAt || article.createdAt) * 1000).toISOString();
   const modifiedIso = new Date((article.updatedAt || article.createdAt) * 1000).toISOString();

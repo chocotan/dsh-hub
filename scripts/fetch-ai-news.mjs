@@ -29,7 +29,7 @@ import {
   normalizeNewsUrl,
   slugifyNewsTitle,
 } from './lib/news-ranker.mjs';
-import { collectAllNewsCandidates, fetchArticleExcerpt } from './lib/news-sources.mjs';
+import { collectAllNewsCandidates, fetchArticleContentAndMedia, fetchArticleExcerpt } from './lib/news-sources.mjs';
 
 function loadDotEnv() {
   const envPath = resolve('.env');
@@ -66,6 +66,7 @@ const RPM = argNum('--rpm', 0);
 const CONCURRENCY = RPM > 0 && RPM <= 2 ? 1 : Math.max(1, argNum('--concurrency', 4));
 const FORCE = process.argv.includes('--force');
 const REPAIR_SHORT = process.argv.includes('--repair-short');
+const BACKFILL_IMAGES = process.argv.includes('--backfill-images');
 const DRY_RUN = process.argv.includes('--dry-run');
 
 const DEEPSEEK_API_KEY = (process.env.DEEPSEEK_API_KEY ?? '').trim();
@@ -214,8 +215,8 @@ Rewrite the provided news source material into a standalone, authoritative, publ
 Strict journalism rules:
 1. GROUNDED FACTS ONLY: Base every claim, benchmark score, version number, pricing, and quote strictly on the provided source material. NEVER invent numbers, release dates, or URLs.
 2. ORIGINAL EDITORIAL SYNTHESIS: Do NOT translate sentence-by-sentence or copy boilerplate. Synthesize with crisp structure, sharp technical/business context, and clear takeaways for AI builders & engineers.
-3. Chinese article ("content_zh_md"): 750-1300 Chinese characters in clean Markdown with 3-4 informative ### subheadings (e.g. 事件背景与核心发布 / 关键技术与数据亮点 / 对开发者与行业的影响), concrete bullet points where helpful, zero fluff.
-4. English article ("content_en_md"): 320-550 words in clean Markdown with 3 informative ### subheadings.
+3. Chinese article ("content_zh_md"): 750-1300 Chinese characters in natural, publication-grade tech journalism Markdown (like LatePost / The Information / Ars Technica). Use 2-3 concrete, story-specific ### subheadings that name the actual fact, number, or tension in THIS story (e.g. "十倍降本背后的推理账本", "三周 146 个漏洞是怎么跑出来的"). STRICTLY FORBIDDEN generic/templated headings: NEVER write "事件背景", "核心发布", "关键技术", "技术机制", "核心亮点", "对开发者与行业的影响", "行业影响", "核心速览", or "总结". If a transition flows naturally without a heading, just use crisp paragraphs.
+4. English article ("content_en_md"): 320-550 words in crisp journalism prose with 2-3 story-specific ### subheadings (NEVER generic "Overview", "Background", "Key Highlights", "Technical Details", "Impact on Developers", or "Conclusion").
 5. Also produce punchy editorial titles ("title_zh", "title_en"), 120-180 char list excerpts ("excerpt_zh", "excerpt_en"), one-sentence high-signal takeaways ("takeaway_zh", "takeaway_en"), and 3-5 clean entity tags ("tags").
 
 Return strict JSON:
@@ -315,6 +316,56 @@ async function main() {
   ensureAiNewsTables(db);
 
   const existingDigest = db.prepare(`SELECT issue_number, article_count FROM ai_news_digests WHERE digest_date = ?`).get(DIGEST_DATE);
+  if (BACKFILL_IMAGES) {
+    const rows = FORCE
+      ? db.prepare(`SELECT id, rank, slug, source_name, source_url, related_sources_json FROM ai_news_articles ORDER BY digest_date DESC, rank ASC`).all()
+      : db.prepare(`SELECT id, rank, slug, source_name, source_url, related_sources_json FROM ai_news_articles WHERE cover_image_url IS NULL OR cover_image_url = '' ORDER BY digest_date DESC, rank ASC`).all();
+    console.log(`[news] --backfill-images extracting original article media for ${rows.length} articles...`);
+
+    // Build RSS feed image lookup map from live feeds to assist sites with strict HTML blocks
+    const feedImgByUrl = new Map();
+    try {
+      const { candidates } = await collectAllNewsCandidates({ windowHours: 96 });
+      for (const c of candidates) {
+        if (c.feedImageUrl) feedImgByUrl.set(normalizeNewsUrl(c.url), c.feedImageUrl);
+      }
+    } catch {}
+
+    const updateMedia = db.prepare(`
+      UPDATE ai_news_articles
+      SET cover_image_url = @cover_image_url, images_json = @images_json, updated_at = @now
+      WHERE id = @id
+    `);
+    const now = Math.floor(Date.now() / 1000);
+    let coverHits = 0;
+    let inlineHits = 0;
+    await runPool(rows, 5, async (r) => {
+      let relatedUrls = [];
+      try {
+        relatedUrls = JSON.parse(r.related_sources_json || '[]').map((s) => s.url).filter(Boolean);
+      } catch {}
+      const feedImg = feedImgByUrl.get(normalizeNewsUrl(r.source_url)) ?? null;
+      const media = await fetchArticleContentAndMedia(r.source_url, {
+        skipText: true,
+        feedImageUrl: feedImg,
+        relatedUrls,
+      });
+      if (media.coverImageUrl) coverHits++;
+      if (media.images.length > 0) inlineHits += media.images.length;
+      updateMedia.run({
+        id: r.id,
+        cover_image_url: media.coverImageUrl,
+        images_json: JSON.stringify(media.images),
+        now,
+      });
+      console.log(
+        `  [#${String(r.rank).padStart(2)}] ${r.slug} | cover=${media.coverImageUrl ? 'YES' : 'none'} | inline=${media.images.length}${media.coverImageUrl ? ` | ${media.coverImageUrl.slice(0, 72)}` : ''}`,
+      );
+    });
+    console.log(`[news] Backfill complete: ${coverHits}/${rows.length} cover images, ${inlineHits} inline figures extracted.`);
+    db.close();
+    return;
+  }
   if (REPAIR_SHORT) {
     const shortRows = db
       .prepare(`SELECT * FROM ai_news_articles WHERE digest_date = ? AND (length(content_zh_md) < 700 OR title_zh = title_en) ORDER BY rank ASC`)
@@ -426,14 +477,20 @@ async function main() {
     return;
   }
 
-  // Fetch readable full article excerpts concurrently for all selected hotspots
-  console.log(`[news] Fetching readable article excerpts for ${selected.length} selected hotspots...`);
-  const excerpts = new Array(selected.length).fill('');
+  // Fetch readable full article excerpts & verified original images concurrently for all selected hotspots
+  console.log(`[news] Fetching readable article text & original images for ${selected.length} selected hotspots...`);
+  const mediaList = new Array(selected.length).fill(null);
   await runPool(selected, 6, async (entry, idx) => {
-    excerpts[idx] = await fetchArticleExcerpt(entry.candidate.url, 3800);
+    mediaList[idx] = await fetchArticleContentAndMedia(entry.candidate.url, {
+      maxChars: 3800,
+      feedImageUrl: entry.candidate.feedImageUrl ?? null,
+      relatedUrls: (entry.candidate.relatedSources ?? []).map((s) => s.url).filter(Boolean),
+    });
   });
+  const excerpts = mediaList.map((m) => m?.excerpt ?? '');
   const withExcerpt = excerpts.filter((e) => e.length >= 200).length;
-  console.log(`[news] Extracted full article text for ${withExcerpt}/${selected.length} hotspots.`);
+  const withCover = mediaList.filter((m) => Boolean(m?.coverImageUrl)).length;
+  console.log(`[news] Extracted full text for ${withExcerpt}/${selected.length}, cover images for ${withCover}/${selected.length} hotspots.`);
 
   if (FORCE) {
     db.prepare(`DELETE FROM ai_news_articles WHERE digest_date = ?`).run(DIGEST_DATE);
@@ -445,12 +502,14 @@ async function main() {
       title_zh, title_en, excerpt_zh, excerpt_en, takeaway_zh, takeaway_en,
       content_zh_md, content_en_md, tags_json,
       source_name, source_url, related_sources_json,
+      cover_image_url, images_json,
       heat_score, published_at, created_at, updated_at
     ) VALUES (
       @id, @digest_date, @slug, @rank, @category,
       @title_zh, @title_en, @excerpt_zh, @excerpt_en, @takeaway_zh, @takeaway_en,
       @content_zh_md, @content_en_md, @tags_json,
       @source_name, @source_url, @related_sources_json,
+      @cover_image_url, @images_json,
       @heat_score, @published_at, @now, @now
     )
     ON CONFLICT(id) DO UPDATE SET
@@ -466,6 +525,8 @@ async function main() {
       content_en_md = excluded.content_en_md,
       tags_json = excluded.tags_json,
       related_sources_json = excluded.related_sources_json,
+      cover_image_url = COALESCE(excluded.cover_image_url, ai_news_articles.cover_image_url),
+      images_json = CASE WHEN excluded.images_json != '[]' THEN excluded.images_json ELSE ai_news_articles.images_json END,
       heat_score = excluded.heat_score,
       updated_at = excluded.updated_at
   `);
@@ -521,6 +582,8 @@ async function main() {
       source_name: entry.candidate.sourceName,
       source_url: entry.candidate.url,
       related_sources_json: JSON.stringify(entry.candidate.relatedSources),
+      cover_image_url: mediaList[idx]?.coverImageUrl ?? null,
+      images_json: JSON.stringify(mediaList[idx]?.images ?? []),
       heat_score: entry.candidate.heatScore,
       published_at: entry.candidate.publishedAt,
       now,
