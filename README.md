@@ -4,10 +4,10 @@
 
 Open, zero-backend static plugin store & AI-authored technical encyclopedia for **DeepSeek Harness (DSH)** (`dsh.bundle`) plugins — indexing **15,488+ community plugins** from npm and GitHub.
 
-- **Live Storefront (EN)**: https://choco.properties/dsh-hub/
-- **中文插件商店 (ZH)**: https://choco.properties/dsh-hub/zh/
-- **DSH 0.2.1+ Official Format-1 Index Source**: `https://choco.properties/dsh-hub/index.json`
-- **LLM / AI Crawler Guide**: https://choco.properties/dsh-hub/llms.txt
+- **Live Storefront (EN)**: https://deepseek.guide/
+- **中文插件商店 (ZH)**: https://deepseek.guide/zh/
+- **DSH 0.2.1+ Official Format-1 Index Source**: `https://deepseek.guide/index.json`
+- **LLM / AI Crawler Guide**: https://deepseek.guide/llms.txt
 
 ## Features
 
