@@ -6,15 +6,19 @@ on:
   workflow_dispatch:
     inputs:
       enrich_limit:
-        description: Max plugins to generate AI overview & bilingual README for
+        description: Max plugins to generate 5-section AI overview for
         type: number
-        default: 20
+        default: 30
+      translate_limit:
+        description: Max plugins to auto-translate missing ZH/EN README for per day
+        type: number
+        default: 100
       rpm:
-        description: DeepSeek requests per minute cap (1 = strict 1 TPM)
+        description: DeepSeek requests per minute cap
         type: number
-        default: 1
+        default: 5
       skip_crawl:
-        description: Skip npm/GitHub crawl and only run AI enrichment
+        description: Skip npm/GitHub crawl and only run AI enrichment & translation
         type: boolean
         default: false
 
@@ -29,7 +33,7 @@ concurrency:
 jobs:
   crawl-and-enrich:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -66,9 +70,9 @@ jobs:
         run: |
           node scripts/sync-dsh-catalog.mjs --db data/catalog.sqlite
           node scripts/discover-new.mjs --db data/catalog.sqlite --days 7 --verify-limit 50
-          node scripts/probe-readmes.mjs --db data/catalog.sqlite --indexable-only --limit 150
+          node scripts/probe-readmes.mjs --db data/catalog.sqlite --indexable-only --limit 250
 
-      - name: Generate 5-section AI overviews & bilingual READMEs (rate-limited)
+      - name: Auto-translate up to 100 missing bilingual READMEs & generate AI overviews
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1' }}
@@ -76,16 +80,23 @@ jobs:
           DEEPSEEK_MAX_TOKENS: ${{ vars.DEEPSEEK_MAX_TOKENS || '4096' }}
         run: |
           if [ -z "$DEEPSEEK_API_KEY" ]; then
-            echo "Skipping AI overview generation: DEEPSEEK_API_KEY secret is not configured."
+            echo "Skipping AI enrichment & translation: DEEPSEEK_API_KEY secret is not configured."
             exit 0
           fi
-          LIMIT="${{ inputs.enrich_limit || 20 }}"
-          RPM="${{ inputs.rpm || 1 }}"
+          ENRICH_LIMIT="${{ inputs.enrich_limit || 30 }}"
+          TX_LIMIT="${{ inputs.translate_limit || 100 }}"
+          RPM="${{ inputs.rpm || 5 }}"
+          node scripts/enrich-pending.mjs \
+            --db data/catalog.sqlite \
+            --missing-translation \
+            --translate-only \
+            --limit "$TX_LIMIT" \
+            --rpm "$RPM"
           node scripts/enrich-pending.mjs \
             --db data/catalog.sqlite \
             --missing-overview \
             --translate-readme \
-            --limit "$LIMIT" \
+            --limit "$ENRICH_LIMIT" \
             --rpm "$RPM"
 
       - name: Pack & upload updated snapshot to data-snapshot Release

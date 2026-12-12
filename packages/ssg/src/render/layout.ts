@@ -84,7 +84,7 @@ export function renderLayout(props: LayoutProps): string {
 ${keywords ? `<meta name="keywords" content="${escHtml(keywords)}" />` : ''}
 <meta name="robots" content="${robotsDirective}" />
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
 <link rel="icon" type="image/svg+xml" href="${escHtml(urls.withBase('/favicon.svg'))}" />
 <link rel="canonical" href="${escHtml(canonical)}" />
 ${hreflangs.map((h) => `<link rel="alternate" hreflang="${h.hreflang}" href="${escHtml(h.href)}" />`).join('\n')}

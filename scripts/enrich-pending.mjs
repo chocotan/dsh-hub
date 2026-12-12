@@ -73,6 +73,7 @@ function argStr(flag) {
 
 const RULES_ONLY = process.argv.includes('--rules-only');
 const MISSING_OVERVIEW = process.argv.includes('--missing-overview');
+const MISSING_TRANSLATION = process.argv.includes('--missing-translation');
 const TRANSLATE_README = process.argv.includes('--translate-readme');
 const TRANSLATE_ONLY = process.argv.includes('--translate-only');
 const SLUGS_ARG = argStr('--slugs');
@@ -370,6 +371,21 @@ async function main() {
     rows = db
       .prepare(`${selectCols} WHERE p.status = 'active' AND p.slug IN (${placeholders}) ORDER BY p.stars DESC`)
       .all(...TARGET_SLUGS);
+  } else if (MISSING_TRANSLATION) {
+    rows = db
+      .prepare(
+        `${selectCols}
+         WHERE p.status = 'active'
+           AND (
+             NOT EXISTS (SELECT 1 FROM plugin_readmes r WHERE r.plugin_id = p.id AND r.lang = 'zh-CN' AND LENGTH(TRIM(r.content_md)) > 30)
+             OR NOT EXISTS (SELECT 1 FROM plugin_readmes r WHERE r.plugin_id = p.id AND r.lang = 'en' AND LENGTH(TRIM(r.content_md)) > 30)
+           )
+         ORDER BY
+           (CASE WHEN EXISTS (SELECT 1 FROM plugin_readmes r WHERE r.plugin_id = p.id AND LENGTH(TRIM(r.content_md)) > 30) THEN 0 ELSE 1 END) ASC,
+           p.stars DESC, p.weekly_downloads DESC, p.updated_at DESC
+         LIMIT ?`,
+      )
+      .all(LIMIT);
   } else if (MISSING_OVERVIEW) {
     rows = db
       .prepare(
@@ -394,9 +410,11 @@ async function main() {
   const useAi = !RULES_ONLY && Boolean(DEEPSEEK_API_KEY);
   const modeLabel = TARGET_SLUGS.length > 0
     ? `targeted-slugs (${TARGET_SLUGS.length})`
-    : MISSING_OVERVIEW
-      ? 'missing-overview backfill'
-      : 'pending queue';
+    : MISSING_TRANSLATION
+      ? 'missing-translation backfill'
+      : MISSING_OVERVIEW
+        ? 'missing-overview backfill'
+        : 'pending queue';
 
   console.log(
     `[enrich] Found ${rows.length} plugins [mode=${modeLabel}, limit=${LIMIT}, concurrency=${CONCURRENCY}, engine=${useAi ? `DeepSeek (${DEEPSEEK_MODEL} @ ${DEEPSEEK_BASE_URL})` : 'Tier-1 Rule Classification Only'}]`,
@@ -499,7 +517,7 @@ async function main() {
           }
         }
 
-        if (TRANSLATE_README || TRANSLATE_ONLY) {
+        if (TRANSLATE_README || TRANSLATE_ONLY || MISSING_TRANSLATION) {
           const existingR = listReadmes.all(row.id);
           const hasZh = existingR.some((r) => r.lang === 'zh-CN' && r.content_md?.trim());
           const hasEn = existingR.some((r) => r.lang === 'en' && r.content_md?.trim());
@@ -528,7 +546,7 @@ async function main() {
               console.warn(`  [tx-readme skip] ${row.slug} (${targetLang}): ${txErr instanceof Error ? txErr.message : txErr}`);
             }
           }
-          if (TRANSLATE_ONLY) {
+          if (TRANSLATE_ONLY || MISSING_TRANSLATION) {
             aiEnriched++;
             console.log(`  [${String(idx + 1).padStart(2)}/${rows.length}] [TX-ONLY] ${row.slug}`);
             return;
