@@ -174,9 +174,10 @@ export function clusterAndScoreCandidates(rawCandidates, seenNormalizedUrls = ne
     const combinedSummary = c.members
       .map((m) => `[${m.sourceName}] ${m.title}. ${m.summary || ''}`.trim())
       .join('\n')
-      .slice(0, 2200);
+      .slice(0, 4000);
 
     const feedImageUrl = c.members.find((m) => m.feedImageUrl)?.feedImageUrl ?? null;
+    const hnItemId = c.members.find((m) => m.hnItemId)?.hnItemId ?? null;
 
     return {
       title: p.title,
@@ -184,6 +185,7 @@ export function clusterAndScoreCandidates(rawCandidates, seenNormalizedUrls = ne
       normUrl: p.normUrl,
       sourceName: p.sourceName,
       sourceId: p.sourceId,
+      hnItemId,
       feedImageUrl,
       relatedSources,
       crossSourceCount: c.sourceIds.size,

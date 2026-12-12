@@ -933,15 +933,28 @@ table.data-table tbody tr:hover { background: var(--surface-hover); }
 }
 .prose pre code { background: transparent; border: 0; padding: 0; color: inherit; }
 .prose blockquote {
-  margin: 1em 0;
-  padding: 4px 16px;
-  border-left: 2px solid var(--border-strong);
-  color: var(--text-muted);
+  margin: 1.25em 0;
+  padding: 10px 16px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-2);
 }
+.prose blockquote p { margin: 0; }
 .prose img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); }
-.prose table { width: 100%; border-collapse: collapse; margin: 1.2em 0; font-size: 13.5px; }
-.prose th, .prose td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; }
-.prose th { color: var(--text); font-weight: 600; }
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.35em 0;
+  font-size: 13.5px;
+  display: block;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.prose th, .prose td { border-bottom: 1px solid var(--border); padding: 9px 12px; text-align: left; }
+.prose th { color: var(--text); font-weight: 600; background: var(--surface); white-space: nowrap; }
+.prose tr:last-child td { border-bottom: 0; }
 
 /* Right Frameless Metric Rail (skills.sh exact rhythm) */
 .detail-rail {

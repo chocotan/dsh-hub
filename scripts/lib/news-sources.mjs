@@ -212,6 +212,7 @@ async function fetchOneSource(source, windowSec) {
           defaultCategory: 'industry',
           title: String(hit.title).trim(),
           url,
+          hnItemId: hit.objectID ? String(hit.objectID) : null,
           summary: `Hacker News discussion (${hit.points ?? 0} points, ${hit.num_comments ?? 0} comments).`,
           feedImageUrl: null,
           publishedAt: pub,
@@ -509,6 +510,32 @@ async function fetchRawHtml(url) {
   }
 }
 
+function extractTablesAsMarkdown(html) {
+  const tables = [];
+  const tableRe = /<table\b[^>]*>([\s\S]*?)<\/table>/gi;
+  let tm;
+  while ((tm = tableRe.exec(html)) !== null && tables.length < 4) {
+    const rows = [];
+    const trRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+    let rm;
+    while ((rm = trRe.exec(tm[1])) !== null && rows.length < 18) {
+      const cells = [];
+      const cellRe = /<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi;
+      let cm;
+      while ((cm = cellRe.exec(rm[1])) !== null && cells.length < 10) {
+        cells.push(stripHtmlTags(cm[1]).replace(/\|/g, '/').slice(0, 80));
+      }
+      if (cells.length >= 2 && cells.some(Boolean)) {
+        rows.push(`| ${cells.join(' | ')} |`);
+      }
+    }
+    if (rows.length >= 2) {
+      tables.push(rows.join('\n'));
+    }
+  }
+  return tables;
+}
+
 function extractReadableTextFromHtml(rawHtml, maxChars) {
   const articleMatch = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(rawHtml);
   const mainMatch = !articleMatch ? /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(rawHtml) : null;
@@ -519,30 +546,164 @@ function extractReadableTextFromHtml(rawHtml, maxChars) {
     ' ',
   );
 
+  const tables = extractTablesAsMarkdown(body);
   const blocks = [];
-  const blockRe = /<(p|h1|h2|h3|li|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+  const blockRe = /<(p|h1|h2|h3|h4|li|blockquote|pre)\b[^>]*>([\s\S]*?)<\/\1>/gi;
   let m;
+  let totalLen = 0;
   while ((m = blockRe.exec(body)) !== null) {
-    const text = stripHtmlTags(m[2]);
-    if (text.length >= 28 && !/^(cookie|subscribe|sign up|log in|share|advertisement)/i.test(text)) {
-      blocks.push(text);
+    const tag = m[1].toLowerCase();
+    const rawText = stripHtmlTags(m[2]);
+    if (tag === 'pre') {
+      if (rawText.length >= 20 && rawText.length <= 700) {
+        blocks.push(`\`\`\`\n${rawText}\n\`\`\``);
+        totalLen += rawText.length + 10;
+      }
+    } else {
+      const minLen = tag.startsWith('h') ? 6 : 24;
+      if (rawText.length >= minLen && !/^(cookie|subscribe|sign up|log in|share|advertisement|privacy policy)/i.test(rawText)) {
+        const prefix = tag === 'h2' ? '## ' : tag === 'h3' ? '### ' : tag === 'blockquote' ? '> ' : '';
+        blocks.push(`${prefix}${rawText}`);
+        totalLen += rawText.length + prefix.length + 2;
+      }
     }
-    if (blocks.join('\n\n').length >= maxChars) break;
+    if (totalLen >= maxChars) break;
   }
 
-  const combined = blocks.length >= 2 ? blocks.join('\n\n') : stripHtmlTags(body);
+  let combined = blocks.length >= 2 ? blocks.join('\n\n') : stripHtmlTags(body);
+  if (tables.length > 0 && combined.length < maxChars - 300) {
+    combined += `\n\n[Extracted Tables]\n${tables.join('\n\n')}`;
+  }
   return combined.slice(0, maxChars).trim();
 }
 
+async function fetchHnTopComments(url, hnItemId) {
+  try {
+    let itemId = hnItemId;
+    if (!itemId && url) {
+      const itemMatch = /news\.ycombinator\.com\/item\?id=(\d+)/i.exec(url);
+      if (itemMatch) {
+        itemId = itemMatch[1];
+      } else {
+        const q = encodeURIComponent(url.replace(/^https?:\/\/(?:www\.)?/, '').slice(0, 120));
+        const searchRes = await fetch(`https://hn.algolia.com/api/v1/search?query=${q}&tags=story&hitsPerPage=3`, {
+          headers: { 'User-Agent': USER_AGENT },
+          signal: AbortSignal.timeout(6000),
+        });
+        if (searchRes.ok) {
+          const searchData = await searchRes.json();
+          const hit = (searchData.hits ?? []).find((h) => h.num_comments >= 5) ?? searchData.hits?.[0];
+          if (hit?.objectID) itemId = String(hit.objectID);
+        }
+      }
+    }
+    if (!itemId) return '';
+
+    const res = await fetch(`https://hn.algolia.com/api/v1/items/${encodeURIComponent(itemId)}`, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return '';
+    const item = await res.json();
+    const comments = [];
+    for (const child of item.children ?? []) {
+      if (!child?.text) continue;
+      const text = stripHtmlTags(child.text);
+      if (text.length < 90) continue;
+      const replies = (child.children ?? [])
+        .map((c) => (c?.text ? stripHtmlTags(c.text) : ''))
+        .filter((t) => t.length >= 80)
+        .slice(0, 1);
+      const entry = [`- @${child.author || 'hn_user'}: ${text.slice(0, 520)}`];
+      if (replies[0]) entry.push(`  ↳ Reply: ${replies[0].slice(0, 260)}`);
+      comments.push(entry.join('\n'));
+      if (comments.length >= 8) break;
+    }
+    if (comments.length === 0) return '';
+    return `[Hacker News Top Community Perspectives (${item.points ?? '?'} pts, ${item.children?.length ?? comments.length} top threads)]\n${comments.join('\n')}`;
+  } catch {
+    return '';
+  }
+}
+
+async function fetchGitHubRepoContext(url) {
+  const m = /^https?:\/\/github\.com\/([^/\s]+)\/([^/\s#?]+)/i.exec(url);
+  if (!m) return '';
+  const owner = m[1];
+  const repo = m[2].replace(/\.git$/i, '');
+  const parts = [];
+  const ghHeaders = { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' };
+  if (process.env.GITHUB_TOKEN) ghHeaders.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+
+  try {
+    const [repoRes, relRes, readmeRes] = await Promise.all([
+      fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: ghHeaders, signal: AbortSignal.timeout(6000) }).catch(() => null),
+      fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, { headers: ghHeaders, signal: AbortSignal.timeout(6000) }).catch(() => null),
+      fetch(`https://raw.githubusercontent.com/${owner}/${repo}/HEAD/README.md`, {
+        headers: { 'User-Agent': USER_AGENT },
+        signal: AbortSignal.timeout(6000),
+      }).catch(() => null),
+    ]);
+    if (repoRes?.ok) {
+      const info = await repoRes.json();
+      parts.push(
+        `[GitHub Repository Metadata] ${info.full_name} | Stars: ${info.stargazers_count ?? 0} | Forks: ${info.forks_count ?? 0} | License: ${info.license?.spdx_id ?? 'N/A'} | Language: ${info.language ?? 'N/A'}\nDescription: ${info.description ?? ''}`,
+      );
+    }
+    if (relRes?.ok) {
+      const rel = await relRes.json();
+      if (rel?.tag_name || rel?.body) {
+        parts.push(`[Latest GitHub Release ${rel.tag_name ?? ''}]\n${String(rel.body ?? '').slice(0, 2200)}`);
+      }
+    }
+    if (readmeRes?.ok) {
+      const readme = await readmeRes.text();
+      if (readme.length > 80) {
+        parts.push(`[GitHub README.md]\n${readme.slice(0, 5200)}`);
+      }
+    }
+  } catch {
+    // ignore best-effort GitHub enrichment failures
+  }
+  return parts.join('\n\n');
+}
+
+async function fetchArxivPaperContext(url) {
+  const m = /(?:huggingface\.co\/papers\/|arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5})/i.exec(url);
+  if (!m) return '';
+  const arxivId = m[1];
+  try {
+    const htmlPage = await fetchRawHtml(`https://arxiv.org/html/${arxivId}`);
+    if (htmlPage) {
+      const text = extractReadableTextFromHtml(htmlPage.html, 7500);
+      if (text.length >= 600) {
+        return `[arXiv Full Paper Excerpt (${arxivId})]\n${text}`;
+      }
+    }
+    const absPage = await fetchRawHtml(`https://arxiv.org/abs/${arxivId}`);
+    if (absPage) {
+      const text = extractReadableTextFromHtml(absPage.html, 3000);
+      if (text.length >= 200) {
+        return `[arXiv Abstract (${arxivId})]\n${text}`;
+      }
+    }
+  } catch {
+    // ignore best-effort arXiv enrichment failures
+  }
+  return '';
+}
+
 /**
- * Fetches readable text excerpt AND verified cover + inline images from the original article
- * (falling back to feed image and related source pages if primary page has no accessible media).
+ * Fetches deep multi-source dossier (primary article text + related source coverage +
+ * GitHub/arXiv/HN community context) AND verified cover + inline images.
  */
 export async function fetchArticleContentAndMedia(url, options = {}) {
-  const maxChars = options.maxChars ?? 3800;
+  const maxChars = options.maxChars ?? 10000;
   const feedImageUrl = options.feedImageUrl ?? null;
   const relatedUrls = Array.isArray(options.relatedUrls) ? options.relatedUrls : [];
   const skipText = Boolean(options.skipText);
+  const hnItemId = options.hnItemId ?? null;
+  const sourceName = options.sourceName ?? '';
 
   let excerpt = '';
   const coverQueue = [];
@@ -560,16 +721,43 @@ export async function fetchArticleContentAndMedia(url, options = {}) {
 
   if (feedImageUrl) coverQueue.push(feedImageUrl);
 
-  // If primary page yielded no cover candidates, probe up to 2 related source pages for cover/inline images
-  if (coverQueue.length === 0 && inlineQueue.length === 0 && relatedUrls.length > 0) {
+  const extraSections = [];
+
+  // Fetch up to 2 related cross-source articles for both richer reporting context and cover fallback
+  if (relatedUrls.length > 0) {
     for (const relUrl of relatedUrls.slice(0, 2)) {
       const relPage = await fetchRawHtml(relUrl);
       if (!relPage) continue;
-      const media = extractImagesFromHtml(relPage.html, relPage.finalUrl);
-      coverQueue.push(...media.coverCandidates);
-      inlineQueue.push(...media.inlineCandidates);
-      if (coverQueue.length > 0 || inlineQueue.length > 0) break;
+      if (!skipText) {
+        const relText = extractReadableTextFromHtml(relPage.html, 3200);
+        if (relText.length >= 200) {
+          extraSections.push(`[Related Coverage: ${relUrl}]\n${relText}`);
+        }
+      }
+      if (coverQueue.length === 0 || inlineQueue.length === 0) {
+        const media = extractImagesFromHtml(relPage.html, relPage.finalUrl);
+        coverQueue.push(...media.coverCandidates);
+        inlineQueue.push(...media.inlineCandidates);
+      }
     }
+  }
+
+  // Enrich specialized sources (GitHub README/Release, arXiv HTML paper, Hacker News top comments)
+  if (!skipText) {
+    const [ghCtx, arxivCtx, hnCtx] = await Promise.all([
+      /github\.com\/[^/\s]+\/[^/\s]+/i.test(url) ? fetchGitHubRepoContext(url) : Promise.resolve(''),
+      /(?:huggingface\.co\/papers\/|arxiv\.org\/)/i.test(url) ? fetchArxivPaperContext(url) : Promise.resolve(''),
+      hnItemId || sourceName === 'Hacker News' || /news\.ycombinator\.com/i.test(url)
+        ? fetchHnTopComments(url, hnItemId)
+        : Promise.resolve(''),
+    ]);
+    if (ghCtx) extraSections.push(ghCtx);
+    if (arxivCtx) extraSections.push(arxivCtx);
+    if (hnCtx) extraSections.push(hnCtx);
+  }
+
+  if (!skipText && extraSections.length > 0) {
+    excerpt = [excerpt, ...extraSections].filter(Boolean).join('\n\n').slice(0, 16500);
   }
 
   // Deduplicate cover candidates, also allow first inline figure as cover fallback

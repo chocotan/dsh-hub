@@ -66,6 +66,8 @@ const RPM = argNum('--rpm', 0);
 const CONCURRENCY = RPM > 0 && RPM <= 2 ? 1 : Math.max(1, argNum('--concurrency', 4));
 const FORCE = process.argv.includes('--force');
 const REPAIR_SHORT = process.argv.includes('--repair-short');
+const UPGRADE_DEPTH = process.argv.includes('--upgrade-depth');
+const MIN_ZH_CHARS = argNum('--min-chars', 1800);
 const BACKFILL_IMAGES = process.argv.includes('--backfill-images');
 const DRY_RUN = process.argv.includes('--dry-run');
 
@@ -92,50 +94,76 @@ async function paceAi() {
 
 function extractJsonObject(raw) {
   const trimmed = String(raw ?? '').trim();
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
-  const body = fenced ? fenced[1].trim() : trimmed;
+  // 1. Direct JSON parse first (avoids inner ```sh ... ``` code blocks inside markdown values!)
   try {
-    return JSON.parse(body);
+    return JSON.parse(trimmed);
   } catch {
-    const start = body.indexOf('{');
-    const end = body.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      return JSON.parse(body.slice(start, end + 1));
-    }
-    throw new Error(`Invalid JSON from LLM: ${body.slice(0, 180)}`);
+    // continue
   }
+  // 2. Unwrap only an OUTER markdown code fence anchored at start/end
+  let body = trimmed;
+  if (body.startsWith('```')) {
+    body = body.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+    try {
+      return JSON.parse(body);
+    } catch {
+      // continue
+    }
+  }
+  // 3. Slice outermost { ... }
+  const start = body.indexOf('{');
+  const end = body.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    return JSON.parse(body.slice(start, end + 1));
+  }
+  throw new Error(`Invalid JSON from LLM: ${body.slice(0, 180)}`);
 }
 
 async function callDeepSeekJson(systemPrompt, userPrompt, maxTokens = DEEPSEEK_MAX_TOKENS) {
   if (!DEEPSEEK_API_KEY) throw new Error('DEEPSEEK_API_KEY is not configured');
-  await paceAi();
-  const res = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
-    },
-    body: JSON.stringify({
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await paceAi();
+    const payload = {
       model: DEEPSEEK_MODEL,
       temperature: 0.35,
       max_tokens: maxTokens,
       thinking: { type: 'disabled' },
-      response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`DeepSeek HTTP ${res.status}: ${body.slice(0, 200)}`);
+    };
+    // On retry after empty completion, omit response_format in case proxy choked on json_object mode
+    if (attempt === 1) {
+      payload.response_format = { type: 'json_object' };
+    }
+    const res = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(90_000),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      lastErr = new Error(`DeepSeek HTTP ${res.status}: ${body.slice(0, 200)}`);
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      continue;
+    }
+    const data = await res.json();
+    const choice = data.choices?.[0];
+    const content = choice?.message?.content;
+    if (!content) {
+      lastErr = new Error(`Empty DeepSeek completion content (finish=${choice?.finish_reason ?? 'unknown'})`);
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      continue;
+    }
+    return extractJsonObject(content);
   }
-  const data = await res.json();
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error('Empty DeepSeek completion content');
-  return extractJsonObject(content);
+  throw lastErr ?? new Error('DeepSeek call failed');
 }
 
 async function selectHotspotsWithAi(candidates, targetCount) {
@@ -207,54 +235,133 @@ Output valid JSON only:
   return picked;
 }
 
-async function rewriteStandaloneArticle(entry, articleExcerpt) {
+async function writeDeepChineseArticle(entry, sourceDossier, expandFeedback = '') {
   const c = entry.candidate;
-  const systemPrompt = `You are a senior AI technology journalist writing original, deeply rewritten bilingual news articles for deepseek.guide.
-Rewrite the provided news source material into a standalone, authoritative, publication-grade article in BOTH Chinese and English.
+  const systemPrompt = `You are a chief investigative AI technology reporter writing in-depth Chinese reporting for deepseek.guide (editorial bar: LatePost 晚点 / The Information / SemiAnalysis).
+Write a deeply substantive, high-density standalone Chinese article grounded strictly in the provided multi-source dossier.
 
-Strict journalism rules:
-1. GROUNDED FACTS ONLY: Base every claim, benchmark score, version number, pricing, and quote strictly on the provided source material. NEVER invent numbers, release dates, or URLs.
-2. ORIGINAL EDITORIAL SYNTHESIS: Do NOT translate sentence-by-sentence or copy boilerplate. Synthesize with crisp structure, sharp technical/business context, and clear takeaways for AI builders & engineers.
-3. Chinese article ("content_zh_md"): 750-1300 Chinese characters in natural, publication-grade tech journalism Markdown (like LatePost / The Information / Ars Technica). Use 2-3 concrete, story-specific ### subheadings that name the actual fact, number, or tension in THIS story (e.g. "十倍降本背后的推理账本", "三周 146 个漏洞是怎么跑出来的"). STRICTLY FORBIDDEN generic/templated headings: NEVER write "事件背景", "核心发布", "关键技术", "技术机制", "核心亮点", "对开发者与行业的影响", "行业影响", "核心速览", or "总结". If a transition flows naturally without a heading, just use crisp paragraphs.
-4. English article ("content_en_md"): 320-550 words in crisp journalism prose with 2-3 story-specific ### subheadings (NEVER generic "Overview", "Background", "Key Highlights", "Technical Details", "Impact on Developers", or "Conclusion").
-5. Also produce punchy editorial titles ("title_zh", "title_en"), 120-180 char list excerpts ("excerpt_zh", "excerpt_en"), one-sentence high-signal takeaways ("takeaway_zh", "takeaway_en"), and 3-5 clean entity tags ("tags").
+Strict editorial & depth rules:
+1. LENGTH & DENSITY ("content_zh_md"): Target **2,100–2,800 Chinese characters** of crisp, high-signal journalism Markdown. Every paragraph must carry concrete facts, numbers, mechanisms, named entities, quotes, or sharp technical/business trade-offs — ZERO fluff or padding.
+2. CONCRETE EVIDENCE & TABLES:
+   - Whenever the dossier contains benchmark scores, pricing, token usage, parameter/VRAM specs, funding figures, timelines, or multi-model comparisons, include at least ONE clean Markdown table (\`| 维度 | ... |\`) summarizing those exact verified numbers so engineers can scan the hard data instantly.
+   - If the dossier contains code, CLI commands, API parameters, or hardware requirements, weave the concrete specs or concise snippet naturally into the technical breakdown.
+   - If the dossier includes direct quotes from researchers, founders, testers, or Hacker News developers, include 1–2 attributed direct quotes (using Markdown \`>\` blockquote or inline attribution).
+3. STRUCTURE & SUBHEADINGS:
+   - Open directly with the sharpest verified fact, number, or conflict in paragraph 1 (NO empty throat-clearing).
+   - Use 3–4 concrete, story-specific \`###\` subheadings that name actual numbers, mechanisms, or tensions in THIS story (e.g. "一分差距背后多烧的 23 万 Token", "为什么 40 亿参数反超了云端旗舰", "HN 社区吵翻的三个卡点").
+   - Cover FOUR dimensions naturally (without templated labels): (a) what concretely happened & hard numbers, (b) how it works technically / how the unit economics or architecture work, (c) verified limitations, edge cases, counterpoints, or community skepticism (and explicitly note what primary sources have NOT disclosed yet), (d) concrete engineering or business implications for AI builders (specific stacks, hardware, workflows, costs — never generic slogans).
+4. STRICTLY BANNED AI CLICHÉS & TEMPLATE HEADINGS:
+   - NEVER use generic headings: "事件背景", "核心发布", "关键技术", "技术机制", "核心亮点", "对开发者与行业的影响", "行业影响", "核心速览", "总结", "结语", "背景与概况".
+   - NEVER use hollow AI-filler phrases: "值得注意的是", "标志着", "无疑", "赋能", "重塑格局", "开启新纪元", "里程碑意义", "对工程师而言，真正的信号有三点", "总体来看", "综上所述", "让我们拭目以待", "不仅是……更是……", "掀起波澜", "引发广泛关注".
+5. GROUNDED FACTS ONLY: Base every claim, benchmark score, version number, pricing figure, hardware requirement, and quote strictly on the provided dossier. NEVER fabricate numbers, dates, quotes, or URLs. When information is scarce or unverified (e.g. a single-source rumor), say explicitly what is verified vs. unverified and deepen the piece with concrete technical/ecosystem context rather than inventing facts.
+6. Also produce a punchy editorial headline ("title_zh"), a crisp 130–190 Chinese char list excerpt ("excerpt_zh"), a one-sentence sharp takeaway ("takeaway_zh"), and 3–5 clean entity tags ("tags").
 
-Return strict JSON:
+Return strict JSON only:
 {
   "title_zh": "...",
-  "title_en": "...",
   "excerpt_zh": "...",
-  "excerpt_en": "...",
   "takeaway_zh": "...",
-  "takeaway_en": "...",
-  "content_zh_md": "### ...\\n\\n...",
-  "content_en_md": "### ...\\n\\n...",
+  "content_zh_md": "...",
   "tags": ["DeepSeek", "LLM", "Open Source"]
 }`;
 
   const userPrompt = `Date: ${DIGEST_DATE}
 Category: ${entry.category}
 Primary Source: ${c.sourceName}
+Source URL: ${c.url}
 Headline: ${c.title}
-Cross-Source Coverage (${c.crossSourceCount} sources):
+Cross-Source Summary (${c.crossSourceCount} sources):
 ${c.summary}
 
-Extracted Article Text:
-${articleExcerpt || '(Full HTML unavailable — rely strictly on the verified cross-source summary above without fabricating extra details.)'}`;
+Multi-Source Research Dossier (Primary Article + Related Coverage + Technical/Community Context):
+${(sourceDossier || '').slice(0, 12500) || '(Full HTML unavailable — rely strictly on the verified summary above and explicitly note what details have not yet been publicly disclosed.)'}${expandFeedback ? `\n\n[EDITOR REVISION NOTE]: ${expandFeedback}` : ''}`;
 
-  const parsed = await callDeepSeekJson(systemPrompt, userPrompt, DEEPSEEK_MAX_TOKENS);
+  const parsed = await callDeepSeekJson(systemPrompt, userPrompt, 8192);
   return {
     titleZh: String(parsed.title_zh ?? '').trim() || c.title,
-    titleEn: String(parsed.title_en ?? '').trim() || c.title,
     excerptZh: String(parsed.excerpt_zh ?? '').trim().slice(0, 260) || c.summary.slice(0, 180),
-    excerptEn: String(parsed.excerpt_en ?? '').trim().slice(0, 300) || c.summary.slice(0, 200),
     takeawayZh: String(parsed.takeaway_zh ?? '').trim().slice(0, 220) || c.title,
-    takeawayEn: String(parsed.takeaway_en ?? '').trim().slice(0, 240) || c.title,
-    contentZhMd: String(parsed.content_zh_md ?? '').trim() || `### 核心速览\n\n${c.summary}`,
-    contentEnMd: String(parsed.content_en_md ?? '').trim() || `### Overview\n\n${c.summary}`,
+    contentZhMd: String(parsed.content_zh_md ?? '').trim(),
     tags: Array.isArray(parsed.tags)
       ? parsed.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 5)
       : [entry.category],
+  };
+}
+
+async function writeDeepEnglishArticle(entry, sourceDossier, zhResult) {
+  const c = entry.candidate;
+  const systemPrompt = `You are a senior AI technology journalist writing in-depth English reporting for deepseek.guide (editorial bar: Ars Technica / The Information / SemiAnalysis).
+Write a standalone, high-density English article grounded strictly in the provided multi-source dossier and aligned in factual depth with the Chinese edition.
+
+Strict editorial & depth rules:
+1. LENGTH & DENSITY ("content_en_md"): Target **850–1,250 words** of crisp, authoritative tech journalism Markdown. Pack every section with verified figures, technical mechanics, named quotes, and engineering trade-offs — zero fluff.
+2. CONCRETE EVIDENCE & TABLES:
+   - Whenever benchmarks, pricing, token budgets, specs, or model comparisons appear in the dossier, include a clean Markdown table summarizing the verified numbers.
+   - Include 1–2 attributed direct quotes (blockquote \`>\` or inline) when researchers, founders, or Hacker News engineers are quoted in the dossier.
+   - Explicitly note verified limitations, counterpoints, skepticism, and undisclosed details.
+3. SUBHEADINGS & BANNED CLICHÉS:
+   - Use 3–4 specific, fact-driven \`###\` subheadings tied to this exact story.
+   - NEVER use generic headings ("Overview", "Background", "Key Highlights", "Technical Details", "Impact on Developers", "Conclusion").
+   - NEVER use hollow AI filler ("It is worth noting", "marks a significant milestone", "game-changer", "paradigm shift", "remains to be seen", "not just X, but also Y", "in conclusion").
+4. GROUNDED FACTS ONLY: Never invent numbers, quotes, dates, or URLs.
+5. Also produce a punchy headline ("title_en"), 140–210 char excerpt ("excerpt_en"), and one-sentence sharp takeaway ("takeaway_en").
+
+Return strict JSON only:
+{
+  "title_en": "...",
+  "excerpt_en": "...",
+  "takeaway_en": "...",
+  "content_en_md": "..."
+}`;
+
+  const userPrompt = `Date: ${DIGEST_DATE}
+Category: ${entry.category}
+Primary Source: ${c.sourceName}
+Headline: ${c.title}
+Cross-Source Summary:
+${c.summary}
+
+Multi-Source Research Dossier:
+${(sourceDossier || '').slice(0, 12000)}
+
+Chinese Edition Reference (match its factual depth, tables, and concrete details in natural native English journalism):
+Title: ${zhResult.titleZh}
+${zhResult.contentZhMd.slice(0, 3600)}`;
+
+  const parsed = await callDeepSeekJson(systemPrompt, userPrompt, 6144);
+  return {
+    titleEn: String(parsed.title_en ?? '').trim() || c.title,
+    excerptEn: String(parsed.excerpt_en ?? '').trim().slice(0, 300) || c.summary.slice(0, 200),
+    takeawayEn: String(parsed.takeaway_en ?? '').trim().slice(0, 240) || c.title,
+    contentEnMd: String(parsed.content_en_md ?? '').trim(),
+  };
+}
+
+async function rewriteStandaloneArticle(entry, sourceDossier) {
+  let zh = await writeDeepChineseArticle(entry, sourceDossier);
+  if (zh.contentZhMd.length < 1750) {
+    console.log(`  [depth retry] ${entry.slug} initial zh=${zh.contentZhMd.length}字 (<1750), expanding with more verified facts...`);
+    const expanded = await writeDeepChineseArticle(
+      entry,
+      sourceDossier,
+      `Your previous draft was only ${zh.contentZhMd.length} Chinese characters, which feels too brief and high-level. Expand to 2,200–2,800 Chinese characters by extracting ALL concrete benchmarks, specs, Markdown comparison tables, technical mechanics, direct attributed quotes, HN/community skepticism, undisclosed gaps, and concrete developer trade-offs from the dossier (strictly without fabricating facts).`,
+    );
+    if (expanded.contentZhMd.length > zh.contentZhMd.length) {
+      zh = expanded;
+    }
+  }
+
+  const en = await writeDeepEnglishArticle(entry, sourceDossier, zh);
+  return {
+    titleZh: zh.titleZh,
+    titleEn: en.titleEn,
+    excerptZh: zh.excerptZh,
+    excerptEn: en.excerptEn,
+    takeawayZh: zh.takeawayZh,
+    takeawayEn: en.takeawayEn,
+    contentZhMd: zh.contentZhMd || entry.candidate.summary,
+    contentEnMd: en.contentEnMd || entry.candidate.summary,
+    tags: zh.tags,
   };
 }
 
@@ -286,14 +393,15 @@ Return strict JSON only:
   "trends_en": ["...", "...", "..."]
 }`;
 
+  const cleanPlain = (s) => String(s ?? '').replace(/<[^>]+>/g, '').trim();
   const parsed = await callDeepSeekJson(systemPrompt, `Today's ${articles.length} standalone articles:\n${briefList}`, DEEPSEEK_MAX_TOKENS);
   return {
-    titleZh: String(parsed.title_zh ?? '').trim() || `AI 日报 #${issueNumber}（${DIGEST_DATE}）：今日 ${articles.length} 篇 AI 热点深度解读`,
-    titleEn: String(parsed.title_en ?? '').trim() || `AI Daily Digest #${issueNumber} (${DIGEST_DATE}): Top ${articles.length} AI Stories`,
-    introZh: String(parsed.intro_zh ?? '').trim() || `本期 AI 日报精选 ${DIGEST_DATE} 全球 AI 领域的 ${articles.length} 篇重磅新闻，覆盖大模型、音视频多模态与行业动态。`,
-    introEn: String(parsed.intro_en ?? '').trim() || `Issue #${issueNumber} curates today's ${articles.length} most important developments across LLMs, multimodal AI, companies, and open-source tooling.`,
-    trendsZh: Array.isArray(parsed.trends_zh) && parsed.trends_zh.length > 0 ? parsed.trends_zh.slice(0, 3).map(String) : articles.slice(0, 3).map((a) => a.takeawayZh),
-    trendsEn: Array.isArray(parsed.trends_en) && parsed.trends_en.length > 0 ? parsed.trends_en.slice(0, 3).map(String) : articles.slice(0, 3).map((a) => a.takeawayEn),
+    titleZh: cleanPlain(parsed.title_zh) || `AI 日报 #${issueNumber}（${DIGEST_DATE}）：今日 ${articles.length} 篇 AI 热点深度解读`,
+    titleEn: cleanPlain(parsed.title_en) || `AI Daily Digest #${issueNumber} (${DIGEST_DATE}): Top ${articles.length} AI Stories`,
+    introZh: cleanPlain(parsed.intro_zh) || `本期 AI 日报精选 ${DIGEST_DATE} 全球 AI 领域的 ${articles.length} 篇重磅新闻，覆盖大模型、音视频多模态与行业动态。`,
+    introEn: cleanPlain(parsed.intro_en) || `Issue #${issueNumber} curates today's ${articles.length} most important developments across LLMs, multimodal AI, companies, and open-source tooling.`,
+    trendsZh: Array.isArray(parsed.trends_zh) && parsed.trends_zh.length > 0 ? parsed.trends_zh.slice(0, 3).map(cleanPlain) : articles.slice(0, 3).map((a) => a.takeawayZh),
+    trendsEn: Array.isArray(parsed.trends_en) && parsed.trends_en.length > 0 ? parsed.trends_en.slice(0, 3).map(cleanPlain) : articles.slice(0, 3).map((a) => a.takeawayEn),
   };
 }
 
@@ -363,6 +471,109 @@ async function main() {
       );
     });
     console.log(`[news] Backfill complete: ${coverHits}/${rows.length} cover images, ${inlineHits} inline figures extracted.`);
+    db.close();
+    return;
+  }
+  if (UPGRADE_DEPTH) {
+    const rows = FORCE
+      ? db.prepare(`SELECT * FROM ai_news_articles WHERE digest_date = ? ORDER BY rank ASC`).all(DIGEST_DATE)
+      : db
+          .prepare(`SELECT * FROM ai_news_articles WHERE digest_date = ? AND length(content_zh_md) < ? ORDER BY rank ASC`)
+          .all(DIGEST_DATE, MIN_ZH_CHARS);
+    console.log(
+      `[news] --upgrade-depth upgrading ${rows.length} articles for ${DIGEST_DATE} (minChars=${MIN_ZH_CHARS}, force=${FORCE}, concurrency=${CONCURRENCY})...`,
+    );
+    const updateArticle = db.prepare(`
+      UPDATE ai_news_articles
+      SET title_zh=@title_zh, title_en=@title_en, excerpt_zh=@excerpt_zh, excerpt_en=@excerpt_en,
+          takeaway_zh=@takeaway_zh, takeaway_en=@takeaway_en, content_zh_md=@content_zh_md,
+          content_en_md=@content_en_md, tags_json=@tags_json,
+          cover_image_url=COALESCE(cover_image_url, @cover_image_url),
+          updated_at=@now
+      WHERE id=@id
+    `);
+    const now = Math.floor(Date.now() / 1000);
+    await runPool(rows, Math.min(CONCURRENCY, 4), async (r) => {
+      let relatedSources = [];
+      try {
+        relatedSources = JSON.parse(r.related_sources_json || '[]');
+      } catch {}
+      const relatedUrls = relatedSources.map((s) => s.url).filter(Boolean);
+      const media = await fetchArticleContentAndMedia(r.source_url, {
+        maxChars: 10000,
+        relatedUrls,
+        sourceName: r.source_name,
+      });
+      const entry = {
+        category: r.category,
+        slug: r.slug,
+        candidate: {
+          sourceName: r.source_name,
+          title: r.title_en || r.title_zh,
+          url: r.source_url,
+          crossSourceCount: 1 + relatedUrls.length,
+          summary: `${r.title_en || r.title_zh}\n${r.excerpt_en || r.excerpt_zh}\n${r.content_zh_md}`,
+        },
+      };
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const rw = await rewriteStandaloneArticle(entry, media.excerpt);
+          updateArticle.run({
+            id: r.id,
+            title_zh: rw.titleZh,
+            title_en: rw.titleEn,
+            excerpt_zh: rw.excerptZh,
+            excerpt_en: rw.excerptEn,
+            takeaway_zh: rw.takeawayZh,
+            takeaway_en: rw.takeawayEn,
+            content_zh_md: rw.contentZhMd,
+            content_en_md: rw.contentEnMd,
+            tags_json: JSON.stringify(rw.tags),
+            cover_image_url: media.coverImageUrl,
+            now,
+          });
+          const enWords = rw.contentEnMd.trim().split(/\s+/).length;
+          console.log(
+            `  [upgraded #${String(r.rank).padStart(2)}] ${r.slug} | dossier=${media.excerpt.length}c -> zh=${rw.contentZhMd.length}字, en=${enWords}w | ${rw.titleZh.slice(0, 38)}`,
+          );
+          break;
+        } catch (err) {
+          console.warn(`  [upgrade retry ${attempt}] ${r.slug}: ${err instanceof Error ? err.message : err}`);
+        }
+      }
+    });
+
+    // Refresh Daily Digest intro/trends if digest exists for this date
+    const refreshedRows = db.prepare(`SELECT * FROM ai_news_articles WHERE digest_date = ? ORDER BY rank ASC`).all(DIGEST_DATE);
+    if (existingDigest && refreshedRows.length > 0 && DEEPSEEK_API_KEY) {
+      const digestArticles = refreshedRows.map((r) => ({
+        id: r.id,
+        rank: r.rank,
+        category: r.category,
+        titleZh: r.title_zh,
+        titleEn: r.title_en,
+        takeawayZh: r.takeaway_zh,
+        takeawayEn: r.takeaway_en,
+      }));
+      const digestMeta = await synthesizeDailyDigest(existingDigest.issue_number, digestArticles);
+      db.prepare(`
+        UPDATE ai_news_digests
+        SET title_zh=@title_zh, title_en=@title_en, intro_zh=@intro_zh, intro_en=@intro_en,
+            trends_zh_json=@trends_zh_json, trends_en_json=@trends_en_json, updated_at=@now
+        WHERE digest_date=@digest_date
+      `).run({
+        digest_date: DIGEST_DATE,
+        title_zh: digestMeta.titleZh,
+        title_en: digestMeta.titleEn,
+        intro_zh: digestMeta.introZh,
+        intro_en: digestMeta.introEn,
+        trends_zh_json: JSON.stringify(digestMeta.trendsZh),
+        trends_en_json: JSON.stringify(digestMeta.trendsEn),
+        now,
+      });
+      console.log(`[news] Refreshed Daily AI Digest #${existingDigest.issue_number}: ${digestMeta.titleZh}`);
+    }
+
     db.close();
     return;
   }
@@ -477,14 +688,16 @@ async function main() {
     return;
   }
 
-  // Fetch readable full article excerpts & verified original images concurrently for all selected hotspots
-  console.log(`[news] Fetching readable article text & original images for ${selected.length} selected hotspots...`);
+  // Fetch deep multi-source dossier & verified original images concurrently for all selected hotspots
+  console.log(`[news] Fetching deep multi-source dossiers & original images for ${selected.length} selected hotspots...`);
   const mediaList = new Array(selected.length).fill(null);
   await runPool(selected, 6, async (entry, idx) => {
     mediaList[idx] = await fetchArticleContentAndMedia(entry.candidate.url, {
-      maxChars: 3800,
+      maxChars: 10000,
       feedImageUrl: entry.candidate.feedImageUrl ?? null,
       relatedUrls: (entry.candidate.relatedSources ?? []).map((s) => s.url).filter(Boolean),
+      hnItemId: entry.candidate.hnItemId ?? null,
+      sourceName: entry.candidate.sourceName,
     });
   });
   const excerpts = mediaList.map((m) => m?.excerpt ?? '');
