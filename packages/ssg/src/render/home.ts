@@ -19,7 +19,6 @@ export function renderHomePage(params: {
 }): string {
   const { locale, catalog, urls, config, cssHref, jsHref, catalogJsonHref } = params;
   const dict = getDictionary(locale);
-  const homeHref = urls.localizedPath(locale, '/');
   const searchAction = urls.localizedPath(locale, '/search/');
   const pluginBase = urls.localizedPath(locale, '/plugins');
   const indexUrl = urls.absoluteUrl('/index.json');
@@ -29,35 +28,57 @@ export function renderHomePage(params: {
   const homeSeo =
     locale === 'zh'
       ? {
-          fullTitle: `DSH 插件商店 & 注册表 (${catalog.totalActive.toLocaleString()}+ DeepSeek Harness 插件) — 安装命令与 AI 指南`,
-          description: `收录 ${catalog.totalActive.toLocaleString()}+ 款 DeepSeek Harness (DSH) 社区插件，支持按 GitHub Stars、npm 周下载量与 23 大分类筛选，提供 dsh plugin add 一行安装命令与 AI 项目深度指南。`,
+          fullTitle: `DeepSeek Guide — DSH 开放插件注册表 (${catalog.totalActive.toLocaleString()}+ 插件) 与每日 AI 日报`,
+          description: `收录 ${catalog.totalActive.toLocaleString()}+ 款 DeepSeek Harness (DSH) 社区插件，支持按 GitHub Stars、npm 周下载量与 23 大分类筛选，提供 dsh plugin add 一行安装命令与每日 AI 热点日报。`,
           keywords:
-            'DeepSeek Harness 插件,DSH 插件,DSH 插件商店,DSH 插件市场,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,Cordis 插件',
-          faqHeading: 'DeepSeek Harness (DSH) 插件使用常见问题',
+            'DeepSeek Guide,DeepSeek Harness 插件,DSH 插件,DSH 插件商店,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,AI日报',
+          faqHeading: 'FAQ · DeepSeek Harness 插件使用常见问题',
+          heroDesc: `聚合 <strong>${catalog.totalActive.toLocaleString()}</strong> 款开源 DeepSeek Harness 插件与每日 AI 深度报道。用一行命令为你的 Agent 扩展工具、记忆与工作流能力。`,
+          kicker: 'THE OPEN DEEPSEEK HARNESS REGISTRY',
+          leaderboardLabel: 'PLUGINS LEADERBOARD',
+          allCatsBtn: `全部 ${catalog.categories.length} 分类 ▾`,
         }
       : locale === 'ja'
         ? {
-            fullTitle: `DSH プラグインストア & 登録簿 (${catalog.totalActive.toLocaleString()}+ DeepSeek Harness プラグイン) — 導入ガイド`,
+            fullTitle: `DeepSeek Guide — DSH プラグイン登録簿 (${catalog.totalActive.toLocaleString()}+ 件)`,
             description: `${catalog.totalActive.toLocaleString()}+ 件の DeepSeek Harness (dsh.bundle) プラグインを npm・GitHub から自動収集。Stars・ダウンロード数順の検索、dsh plugin add コマンドと AI 解説を提供。`,
-            keywords: 'DeepSeek Harness プラグイン,DSH プラグイン,DSH プラグインストア,dsh plugin add,dshmarket,dsh.bundle',
-            faqHeading: 'DeepSeek Harness (DSH) プラグイン FAQ',
+            keywords: 'DeepSeek Guide,DeepSeek Harness プラグイン,DSH プラグイン,dsh plugin add,dshmarket,dsh.bundle',
+            faqHeading: 'FAQ · DeepSeek Harness プラグイン',
+            heroDesc: `npm と GitHub の <strong>${catalog.totalActive.toLocaleString()}</strong> 件の DeepSeek Harness プラグインを収録。1 行コマンドで Agent の機能を拡張。`,
+            kicker: 'THE OPEN DEEPSEEK HARNESS REGISTRY',
+            leaderboardLabel: 'PLUGINS LEADERBOARD',
+            allCatsBtn: `全 ${catalog.categories.length} カテゴリ ▾`,
           }
         : {
-            fullTitle: `DSH Plugin Store & Registry (${catalog.totalActive.toLocaleString()}+ DeepSeek Harness Plugins) — dsh plugin add`,
-            description: `Discover ${catalog.totalActive.toLocaleString()}+ verified DeepSeek Harness (DSH) plugins from npm & GitHub. Filter by Stars, weekly downloads, and 23 categories with one-line dsh plugin add commands and AI guides.`,
+            fullTitle: `DeepSeek Guide — Open DeepSeek Harness Plugin Registry (${catalog.totalActive.toLocaleString()}+ Plugins) & Daily AI Digest`,
+            description: `Discover ${catalog.totalActive.toLocaleString()}+ DeepSeek Harness (DSH) plugins from npm & GitHub. Filter by Stars, weekly downloads, and 23 categories with one-line dsh plugin add commands and daily AI news.`,
             keywords:
-              'DeepSeek Harness plugins,DSH plugin,DSH plugin store,DSH plugin market,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,Cordis plugins',
-            faqHeading: 'DeepSeek Harness (DSH) Plugin FAQ',
+              'DeepSeek Guide,DeepSeek Harness plugins,DSH plugin,DSH plugin store,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,AI daily digest',
+            faqHeading: 'FAQ · DeepSeek Harness Plugins',
+            heroDesc: `Indexing <strong>${catalog.totalActive.toLocaleString()}</strong> open-source DeepSeek Harness plugins and daily AI news. Extend your agent with a single install command.`,
+            kicker: 'THE OPEN DEEPSEEK HARNESS REGISTRY',
+            leaderboardLabel: 'PLUGINS LEADERBOARD',
+            allCatsBtn: `All ${catalog.categories.length} categories ▾`,
           };
 
   const homeFaqs = getHomeFaqs(locale, urls);
   const homeJsonLd = buildHomeJsonLd({ locale, urls, topPlugins: top50 });
   const homeOgImage = buildOgImageUrl(urls, locale);
 
-  const catPills = catalog.categories
+  const quickCats = catalog.categories.slice(0, 4);
+  const quickCatLinks = quickCats
     .map(
       (cat) =>
-        `<a class="cat-pill" href="${escHtml(urls.localizedPath(locale, `/categories/${cat.category}/`))}"><span>${escHtml(
+        `<a href="${escHtml(urls.localizedPath(locale, `/categories/${cat.category}/`))}">${escHtml(
+          dict.categoryLabels[cat.category] ?? cat.category,
+        )}</a>`,
+    )
+    .join('\n');
+
+  const allCatPopoverItems = catalog.categories
+    .map(
+      (cat) =>
+        `<a class="cat-pop-item" href="${escHtml(urls.localizedPath(locale, `/categories/${cat.category}/`))}"><span>${escHtml(
           dict.categoryLabels[cat.category] ?? cat.category,
         )}</span><span class="mono muted">${cat.count}</span></a>`,
     )
@@ -71,56 +92,62 @@ export function renderHomePage(params: {
 
   const latestDigest = catalog.newsDigests[0] ?? null;
   const newsLocale = locale === 'zh' ? 'zh' : 'en';
-  const newsStripHtml = latestDigest
-    ? `<section class="panel home-news-strip" aria-label="${escHtml(dict.aiDailyDigest)}">
-  <div class="home-news-strip-left">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;" class="mono">
-      <span class="pill pill-accent">${locale === 'zh' ? `AI 日报 · 第 ${latestDigest.issueNumber} 期` : `AI Daily Digest #${latestDigest.issueNumber}`}</span>
-      <span class="muted">${escHtml(latestDigest.digestDate)} · ${latestDigest.articles.length} ${locale === 'zh' ? '篇深度报道' : 'articles'}</span>
+  const digestColHtml = latestDigest
+    ? `<div class="action-col">
+    <div class="micro-label">
+      <span>${locale === 'zh' ? `AI 日报 · 第 ${latestDigest.issueNumber} 期` : `DAILY AI DIGEST · ISSUE #${latestDigest.issueNumber}`}</span>
+      <a class="micro-link" href="${escHtml(urls.localizedPath(newsLocale, '/news/'))}">${escHtml(latestDigest.digestDate)} · ${locale === 'zh' ? '全部新闻 ↗' : 'All News ↗'}</a>
     </div>
-    <a class="home-news-strip-title" href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">${escHtml(locale === 'zh' ? latestDigest.titleZh : latestDigest.titleEn)}</a>
-  </div>
-  <div class="home-news-strip-actions mono">
-    <a class="pill pill-accent" style="padding:6px 12px;" href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">${locale === 'zh' ? '看本期日报 →' : 'Read Digest →'}</a>
-    <a class="pill" style="padding:6px 12px;" href="${escHtml(urls.localizedPath(newsLocale, '/news/'))}">${locale === 'zh' ? '全部 AI 新闻' : 'All AI News'}</a>
-  </div>
-</section>`
-    : '';
+    <a class="digest-inline" href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">
+      <span class="digest-inline-title">${escHtml(locale === 'zh' ? latestDigest.titleZh : latestDigest.titleEn)}</span>
+      <span class="digest-inline-meta">${latestDigest.articles.length} ${locale === 'zh' ? '篇 →' : 'stories →'}</span>
+    </a>
+  </div>`
+    : `<div class="action-col">
+    <div class="micro-label">
+      <span>${escHtml(dict.indexSourceLabel)}</span>
+      <span>DSH 0.2.1+</span>
+    </div>
+    <div class="cmd-box">
+      <code>${escHtml(indexUrl)}</code>
+      <button type="button" class="copy-btn" data-copy-text="${escHtml(indexUrl)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+        <span class="copy-label">${escHtml(dict.copy)}</span>
+      </button>
+    </div>
+  </div>`;
 
   const bodyHtml = `
 <section class="hero">
-  <div class="hero-left">
-    <div class="hero-kicker mono muted">
-      <span>${catalog.totalActive.toLocaleString()} ${escHtml(dict.allPluginsCount)}</span>
-      <span>·</span>
-      <span>npm · GitHub · dsh.bundle</span>
-    </div>
-    <h1>${escHtml(dict.heroTitle)}</h1>
-    <p class="sec-text">${escHtml(dict.heroSubtitle)}</p>
+  <div>
+    <h1 class="hero-wordmark">DSH HUB</h1>
+    <div class="hero-kicker">${homeSeo.kicker}</div>
   </div>
-  <div class="hero-right">
-    <div class="try-label mono muted">${escHtml(dict.tryItNow)}</div>
-    <div class="cmd-box">
-      <code><span class="cmd-prefix">$</span>dsh plugin --profile web add dshmarket</code>
-      <button type="button" class="copy-btn" data-copy-text="dsh plugin --profile web add dshmarket" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
-        <span class="copy-label">${escHtml(dict.copy)}</span>
-      </button>
-    </div>
-    <div class="index-bar mono">
-      <span class="muted">${escHtml(dict.indexSourceLabel)}:</span>
-      <code class="index-url">${escHtml(indexUrl)}</code>
-      <button type="button" class="copy-btn" style="padding:2px 7px;font-size:11px;" data-copy-text="${escHtml(indexUrl)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
-        <span class="copy-label">${escHtml(dict.copy)}</span>
-      </button>
-    </div>
-  </div>
+  <p class="hero-desc">${homeSeo.heroDesc}</p>
 </section>
 
-${newsStripHtml}
+<section class="action-strip">
+  <div class="action-col">
+    <div class="micro-label">
+      <span>${escHtml(dict.tryItNow)}</span>
+      <button type="button" class="micro-link" data-copy-text="${escHtml(indexUrl)}" data-label-copy="index.json ↗" data-label-copied="${escHtml(dict.copied)}">
+        <span class="copy-label">index.json ↗</span>
+      </button>
+    </div>
+    <div class="cmd-box">
+      <code><span class="cmd-prefix">$</span>dsh plugin --profile web add dshmarket</code>
+      <button type="button" class="copy-btn" title="${escHtml(dict.copy)}" data-copy-text="dsh plugin --profile web add dshmarket" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span class="copy-label">${escHtml(dict.copy)}</span>
+      </button>
+    </div>
+  </div>
+  ${digestColHtml}
+</section>
 
 <section class="search-section">
+  <div class="micro-label"><span>${homeSeo.leaderboardLabel}</span></div>
   <form class="hero-search" action="${escHtml(searchAction)}" method="get">
-    <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
       <circle cx="11" cy="11" r="8" />
       <path d="m21 21-4.3-4.3" />
     </svg>
@@ -128,14 +155,6 @@ ${newsStripHtml}
     <kbd class="kbd-hint mono">/</kbd>
     <div id="hero-search-dropdown" class="search-dropdown" data-catalog-url="${escHtml(catalogJsonHref)}" data-plugin-base="${escHtml(pluginBase)}"></div>
   </form>
-
-  <div class="cat-strip" aria-label="${escHtml(dict.categories)}">
-    <a class="cat-pill active" href="${escHtml(homeHref)}">
-      <span>${escHtml(dict.allLabel)}</span>
-      <span class="mono muted">${catalog.totalActive.toLocaleString()}</span>
-    </a>
-    ${catPills}
-  </div>
 </section>
 
 <div
@@ -150,20 +169,31 @@ ${newsStripHtml}
 >
   <div class="toolbar-row">
     <div class="lb-tabs">
-      <button type="button" data-sort="popular" class="active">${escHtml(dict.popularPlugins)}</button>
+      <button type="button" data-sort="popular" class="active">${escHtml(dict.popularPlugins)} (${catalog.totalActive.toLocaleString()})</button>
       <button type="button" data-sort="downloads">${escHtml(dict.mostDownloaded)}</button>
       <button type="button" data-sort="new">${escHtml(dict.newReleases)}</button>
       <button type="button" data-sort="name">${escHtml(dict.sortNameAZ)}</button>
     </div>
-    <div class="filter-toggles">
-      <button type="button" data-filter="npm" class="toggle-pill">
-        <span class="toggle-box"></span>
-        <span>${escHtml(dict.filterNpmOnly)}</span>
-      </button>
-      <button type="button" data-filter="recent7d" class="toggle-pill">
-        <span class="toggle-box"></span>
-        <span>${escHtml(dict.filterRecent7d)}</span>
-      </button>
+    <div class="toolbar-right">
+      <div class="filter-toggles">
+        <button type="button" data-filter="npm" class="toggle-pill">
+          <span class="toggle-box"></span>
+          <span>${escHtml(dict.filterNpmOnly)}</span>
+        </button>
+        <button type="button" data-filter="recent7d" class="toggle-pill">
+          <span class="toggle-box"></span>
+          <span>${escHtml(dict.filterRecent7d)}</span>
+        </button>
+      </div>
+      <div class="quick-cats" aria-label="${escHtml(dict.categories)}">
+        ${quickCatLinks}
+      </div>
+      <details class="cat-dropdown">
+        <summary>${escHtml(homeSeo.allCatsBtn)}</summary>
+        <div class="cat-popover">
+          ${allCatPopoverItems}
+        </div>
+      </details>
     </div>
   </div>
 
@@ -184,7 +214,7 @@ ${newsStripHtml}
   <div class="faq-list">
     ${homeFaqs
       .map(
-        (item, idx) => `<details class="panel faq-item"${idx === 0 ? ' open' : ''}>
+        (item, idx) => `<details class="faq-item"${idx === 0 ? ' open' : ''}>
       <summary class="faq-q">${escHtml(item.question)}</summary>
       <p class="faq-a">${escHtml(item.answer)}</p>
     </details>`,

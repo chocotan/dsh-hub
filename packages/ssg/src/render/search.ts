@@ -53,16 +53,16 @@ export function renderSearchPage(params: {
       <option value="new">${escHtml(dict.newReleases)}</option>
       <option value="name">${escHtml(dict.sortNameAZ)}</option>
     </select>
-    <label class="toggle-pill" style="height:44px;padding:0 12px;">
+    <label class="toggle-pill" style="height:40px;padding:0 12px;">
       <input id="search-npm-only" type="checkbox" style="accent-color:var(--accent);" />
       <span>${escHtml(dict.filterNpmOnly)}</span>
     </label>
-    <button type="submit" class="btn-primary">${escHtml(dict.searchButton)}</button>
+    <button type="submit" class="btn-primary" style="height:40px;">${escHtml(dict.searchButton)}</button>
   </form>
 
   <div id="search-status" class="mono muted" style="font-size:12.5px;margin-bottom:14px;"></div>
 
-  <div id="search-table-panel" class="table-wrap panel" style="display:none;">
+  <div id="search-table-panel" class="table-wrap" style="display:none;">
     <table class="data-table lb-table">
       <thead>
         <tr>

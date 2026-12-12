@@ -72,7 +72,7 @@ export const APP_CLIENT_SCRIPT = `(() => {
     } catch {}
   });
 
-  // 4. Detail page README tab switching
+  // 4. Detail page tab switching (Installation npm/GitHub + README tabs)
   document.querySelectorAll('[data-tab-group]').forEach((group) => {
     group.addEventListener('click', (ev) => {
       const btn = ev.target && ev.target.closest ? ev.target.closest('[data-tab-target]') : null;
@@ -81,9 +81,16 @@ export const APP_CLIENT_SCRIPT = `(() => {
       group.querySelectorAll('[data-tab-target]').forEach((b) =>
         b.classList.toggle('active', b.getAttribute('data-tab-target') === target),
       );
-      group.querySelectorAll(':scope > .tab-panel, :scope > .doc-body > .tab-panel').forEach((p) =>
+      group.querySelectorAll('.tab-panel').forEach((p) =>
         p.classList.toggle('active', p.id === target),
       );
+    });
+  });
+
+  // Close category popover on outside click
+  document.addEventListener('click', (ev) => {
+    document.querySelectorAll('details.cat-dropdown[open]').forEach((dd) => {
+      if (!dd.contains(ev.target)) dd.removeAttribute('open');
     });
   });
 
@@ -159,7 +166,7 @@ export const APP_CLIENT_SCRIPT = `(() => {
     return items.map((p, idx) => {
       const href = pluginBase + '/' + p.s.split('/').map(encodeURIComponent).join('/') + '/';
       const cmd = dshCmd(p);
-      const sourcePill = p.npm ? '<span class="pill pill-accent">npm</span>' : '<span class="pill">github</span>';
+      const sourcePill = p.npm ? '<span class="status-pass">npm</span>' : '<span class="source-gh">github</span>';
       const secondaryMetric = p.dl > 0 ? fmtNum(p.dl) + '/wk' : fmtDate(p.p);
       return (
         '<tr>' +
@@ -168,23 +175,22 @@ export const APP_CLIENT_SCRIPT = `(() => {
             '<a class="row-link" href="' + esc(href) + '">' +
               '<div class="row-title-line">' +
                 '<span class="row-name">' + esc(p.n) + '</span>' +
+                '<span class="row-slug mono">' + esc(p.s) + '</span>' +
                 (p.v ? '<span class="ver-tag mono">v' + esc(p.v) + '</span>' : '') +
               '</div>' +
-              '<div class="row-slug mono muted">' + esc(p.s) + '</div>' +
-              (p.d ? '<div class="row-tldr sec-text">' + esc(p.d) + '</div>' : '') +
+              (p.d ? '<div class="row-tldr">' + esc(p.d) + '</div>' : '') +
             '</a>' +
           '</td>' +
           '<td class="col-runtime">' + sourcePill + '</td>' +
           '<td class="col-metrics mono">' +
             '<div class="metric-primary" title="' + esc(starsLabel) + '">' +
-              '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' +
+              '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' +
               '<span>' + fmtNum(p.st) + '</span>' +
             '</div>' +
-            '<div class="metric-secondary muted">' + esc(secondaryMetric) + '</div>' +
+            '<div class="metric-secondary">' + esc(secondaryMetric) + '</div>' +
           '</td>' +
           '<td class="col-action">' +
             '<button type="button" class="copy-btn row-copy" title="' + esc(cmd) + '" data-copy-text="' + esc(cmd) + '" data-label-copy="' + esc(copyLabel) + '" data-label-copied="' + esc(copiedLabel) + '">' +
-              '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>' +
               '<span class="copy-label">' + esc(copyLabel) + '</span>' +
             '</button>' +
           '</td>' +

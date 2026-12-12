@@ -69,14 +69,16 @@ jobs:
           node scripts/probe-readmes.mjs --db data/catalog.sqlite --indexable-only --limit 150
 
       - name: Generate 5-section AI overviews & bilingual READMEs (rate-limited)
-        if: ${{ env.HAS_DEEPSEEK == 'true' }}
         env:
-          HAS_DEEPSEEK: ${{ secrets.DEEPSEEK_API_KEY != '' }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1' }}
           DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL || 'deepseek-chat' }}
           DEEPSEEK_MAX_TOKENS: ${{ vars.DEEPSEEK_MAX_TOKENS || '4096' }}
         run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "Skipping AI overview generation: DEEPSEEK_API_KEY secret is not configured."
+            exit 0
+          fi
           LIMIT="${{ inputs.enrich_limit || 20 }}"
           RPM="${{ inputs.rpm || 1 }}"
           node scripts/enrich-pending.mjs \

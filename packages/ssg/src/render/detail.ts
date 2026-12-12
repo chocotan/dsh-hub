@@ -119,28 +119,25 @@ export function renderPluginDetailPage(params: {
   const secondaryGithubCmd =
     npmInstallCmd && githubInstallCmd && githubInstallCmd !== npmInstallCmd ? githubInstallCmd : null;
 
-  const npmComment =
+  const npmHint =
     locale === 'zh'
-      ? '# 从 npm 安装（预构建，推荐）'
+      ? '从 npm 预构建包安装（推荐）'
       : locale === 'ja'
-        ? '# npm からインストール（ビルド済み・推奨）'
-        : '# from npm (prebuilt, recommended)';
+        ? 'npm ビルド済みパッケージから導入（推奨）'
+        : 'Install prebuilt package from npm (recommended)';
 
-  const ghComment =
+  const ghHint =
     locale === 'zh'
-      ? '# 从 GitHub 安装（首次可能提示在 pnpm-workspace.yaml 中确认 allowBuilds）'
+      ? '从 GitHub 源码安装（首次可能提示在 pnpm-workspace.yaml 中确认 allowBuilds）'
       : locale === 'ja'
-        ? '# GitHub からインストール（初回は allowBuilds の承認が必要な場合があります）'
-        : '# from GitHub (first run may prompt for allowBuilds approval)';
-
-  const copyInstallLabel =
-    locale === 'zh' ? '复制安装命令' : locale === 'ja' ? 'コマンドをコピー' : 'Copy install';
+        ? 'GitHub からインストール（初回は allowBuilds の承認が必要な場合があります）'
+        : 'Install from GitHub (first run may prompt for allowBuilds approval)';
 
   const readmeTabs: Array<{ id: string; label: string; html: string; isTranslated: boolean }> = [];
   const langOrder: Array<{ lang: ReadmeLang; label: string }> = [
-    { lang: 'en', label: 'README (EN)' },
-    { lang: 'zh-CN', label: 'README (中文)' },
-    { lang: 'ja', label: 'README (日本語)' },
+    { lang: 'zh-CN', label: '中文' },
+    { lang: 'en', label: 'EN' },
+    { lang: 'ja', label: '日本語' },
   ];
 
   for (const item of langOrder) {
@@ -157,7 +154,7 @@ export function renderPluginDetailPage(params: {
   if (mdCache.changelogHtml && latestVer) {
     readmeTabs.push({
       id: 'doc-changelog',
-      label: `${dict.changelog} (${latestVer.version})`,
+      label: `Changelog (${latestVer.version})`,
       html: mdCache.changelogHtml,
       isTranslated: false,
     });
@@ -172,10 +169,10 @@ export function renderPluginDetailPage(params: {
   const verTag = plugin.latestVersion ? ` v${plugin.latestVersion}` : '';
   const seoFullTitle =
     locale === 'zh'
-      ? `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel}插件安装与介绍 | DSH 插件商店`
+      ? `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel}插件安装与介绍 | DeepSeek Guide`
       : locale === 'ja'
-        ? `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} プラグイン導入ガイド | DSH ストア`
-        : `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} Plugin Install & Guide | DSH Store`;
+        ? `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} プラグイン導入ガイド | DeepSeek Guide`
+        : `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} Plugin Install & Guide | DeepSeek Guide`;
 
   const seoDescription =
     locale === 'zh'
@@ -198,25 +195,68 @@ export function renderPluginDetailPage(params: {
 
   const jsonLd = buildPluginDetailJsonLd({ plugin, canonicalUrl, locale, urls });
 
-  const docsSectionHtml =
-    readmeTabs.length > 0
-      ? `<section class="section-block" data-tab-group="docs">
-  <div class="doc-tabs-bar">
-    <div class="doc-tabs" data-doc-tabs-list>
-      ${readmeTabs
-        .map(
-          (tab) =>
-            `<button type="button" class="doc-tab-btn${tab.id === defaultDocId ? ' active' : ''}" data-tab-target="${escHtml(tab.id)}">${escHtml(tab.label)}</button>`,
-        )
-        .join('')}
-    </div>
+  const copyIconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+
+  const installSectionHtml = `<section class="install-section" data-tab-group="install">
+  <div class="sec-bar">
+    <span class="sec-bar-title">INSTALLATION</span>
     ${
-      missingPreferredReadme && translateIssueHref
-        ? `<a class="translate-readme-btn" href="${escHtml(translateIssueHref)}" target="_blank" rel="noopener noreferrer">✦ ${escHtml(dict.requestTranslateBtn)} ↗</a>`
-        : ''
+      secondaryGithubCmd
+        ? `<div class="seg-switch">
+      <button type="button" class="seg-btn active" data-tab-target="install-npm">npm</button>
+      <button type="button" class="seg-btn" data-tab-target="install-gh">GitHub</button>
+    </div>`
+        : `<span class="mono muted" style="font-size:11.5px;">${npmInstallCmd ? 'npm' : 'GitHub'}</span>`
     }
   </div>
-  <div class="panel doc-body" data-doc-panels>
+  <div class="tab-panel active" id="install-npm">
+    <div class="cmd-box">
+      <code><span class="cmd-prefix">$</span>${escHtml(primaryInstallCmd)}</code>
+      <button type="button" class="copy-btn" title="${escHtml(dict.copy)}" data-copy-text="${escHtml(primaryInstallCmd)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+        ${copyIconSvg}
+        <span class="copy-label">${escHtml(dict.copy)}</span>
+      </button>
+    </div>
+    <div class="install-hint mono">${escHtml(npmInstallCmd ? npmHint : ghHint)}</div>
+  </div>
+  ${
+    secondaryGithubCmd
+      ? `<div class="tab-panel" id="install-gh">
+    <div class="cmd-box">
+      <code><span class="cmd-prefix">$</span>${escHtml(secondaryGithubCmd)}</code>
+      <button type="button" class="copy-btn" title="${escHtml(dict.copy)}" data-copy-text="${escHtml(secondaryGithubCmd)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+        ${copyIconSvg}
+        <span class="copy-label">${escHtml(dict.copy)}</span>
+      </button>
+    </div>
+    <div class="install-hint mono">${escHtml(ghHint)}</div>
+  </div>`
+      : ''
+  }
+</section>`;
+
+  const docsSectionHtml =
+    readmeTabs.length > 0
+      ? `<section class="docs-section" data-tab-group="docs">
+  <div class="sec-bar">
+    <span class="sec-bar-title">README.md</span>
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+      <div class="seg-switch" data-doc-tabs-list>
+        ${readmeTabs
+          .map(
+            (tab) =>
+              `<button type="button" class="seg-btn${tab.id === defaultDocId ? ' active' : ''}" data-tab-target="${escHtml(tab.id)}">${escHtml(tab.label)}</button>`,
+          )
+          .join('')}
+      </div>
+      ${
+        missingPreferredReadme && translateIssueHref
+          ? `<a class="translate-readme-link" href="${escHtml(translateIssueHref)}" target="_blank" rel="noopener noreferrer">${escHtml(dict.requestTranslateBtn)} ↗</a>`
+          : ''
+      }
+    </div>
+  </div>
+  <div class="doc-body" data-doc-panels>
     ${readmeTabs
       .map(
         (tab) => `<div class="tab-panel${tab.id === defaultDocId ? ' active' : ''}" id="${escHtml(tab.id)}">
@@ -236,16 +276,16 @@ export function renderPluginDetailPage(params: {
   </div>
 </section>`
       : plugin.owner && plugin.repo
-        ? `<section class="section-block">
-  <div class="doc-tabs-bar">
-    <div class="doc-tabs"><span class="doc-tab-btn active">README</span></div>
+        ? `<section class="docs-section">
+  <div class="sec-bar">
+    <span class="sec-bar-title">README.md</span>
     ${
       translateIssueHref
-        ? `<a class="translate-readme-btn" href="${escHtml(translateIssueHref)}" target="_blank" rel="noopener noreferrer">✦ ${escHtml(dict.requestTranslateBtn)} ↗</a>`
+        ? `<a class="translate-readme-link" href="${escHtml(translateIssueHref)}" target="_blank" rel="noopener noreferrer">${escHtml(dict.requestTranslateBtn)} ↗</a>`
         : ''
     }
   </div>
-  <div class="panel doc-body">
+  <div class="doc-body">
     <div class="prose" data-readme-fallback data-owner="${escHtml(plugin.owner)}" data-repo="${escHtml(plugin.repo)}" data-branch="${escHtml(plugin.defaultBranch)}" data-subpath="${escHtml(plugin.subpath)}">
       <p class="muted">${escHtml(dict.loadingReadme)}</p>
     </div>
@@ -255,14 +295,14 @@ export function renderPluginDetailPage(params: {
 
   const capabilitiesHtml =
     plugin.insights && plugin.insights.capabilities.length > 0
-      ? `<details class="panel fold-card">
-  <summary class="fold-summary mono"><span>${escHtml(dict.capabilities)}</span><span class="muted">${plugin.insights.capabilities.length}</span></summary>
+      ? `<details class="fold-card">
+  <summary class="fold-summary"><span>${escHtml(dict.capabilities)}</span><span class="muted">${plugin.insights.capabilities.length}</span></summary>
   <div class="fold-body">
     <table class="data-table"><tbody>
       ${plugin.insights.capabilities
         .map(
           (cap) =>
-            `<tr><td style="width:220px;"><code style="color:var(--accent-hover);">${escHtml(cap.tool_name)}</code></td><td class="sec-text">${escHtml(locale === 'zh' ? cap.desc_zh : cap.desc_en)}</td></tr>`,
+            `<tr><td style="width:220px;"><code>${escHtml(cap.tool_name)}</code></td><td class="sec-text">${escHtml(locale === 'zh' ? cap.desc_zh : cap.desc_en)}</td></tr>`,
         )
         .join('')}
     </tbody></table>
@@ -272,8 +312,8 @@ export function renderPluginDetailPage(params: {
 
   const configSchemaHtml =
     latestVer && latestVer.configSchema.length > 0
-      ? `<details class="panel fold-card">
-  <summary class="fold-summary mono"><span>${escHtml(dict.configSchema)}</span><span class="muted">${latestVer.configSchema.length}</span></summary>
+      ? `<details class="fold-card">
+  <summary class="fold-summary"><span>${escHtml(dict.configSchema)}</span><span class="muted">${latestVer.configSchema.length}</span></summary>
   <div class="fold-body">
     <table class="data-table">
       <thead><tr><th>Key</th><th>Required</th><th>Default</th><th>Description</th></tr></thead>
@@ -292,8 +332,8 @@ export function renderPluginDetailPage(params: {
 
   const versionsHtml =
     plugin.versions.length > 0
-      ? `<details class="panel fold-card">
-  <summary class="fold-summary mono"><span>${escHtml(dict.versionsMatrix)}</span><span class="muted">${plugin.versions.length}</span></summary>
+      ? `<details class="fold-card">
+  <summary class="fold-summary"><span>${escHtml(dict.versionsMatrix)}</span><span class="muted">${plugin.versions.length}</span></summary>
   <div class="fold-body">
     <table class="data-table">
       <thead><tr><th>${escHtml(dict.version)}</th><th>${escHtml(dict.compat)}</th><th>${escHtml(dict.runtime)}</th><th>${escHtml(dict.published)}</th></tr></thead>
@@ -301,7 +341,7 @@ export function renderPluginDetailPage(params: {
         ${plugin.versions
           .map(
             (v) =>
-              `<tr><td class="mono">v${escHtml(v.version)}${v.isPrerelease ? ' <span class="pill">pre</span>' : ''}</td><td class="mono muted" style="font-size:12px;">${escHtml(v.harnessCompat ?? '—')}</td><td><span class="pill">${escHtml(v.runtime)}</span></td><td class="mono muted">${formatDateShort(v.publishedAt)}</td></tr>`,
+              `<tr><td class="mono">v${escHtml(v.version)}${v.isPrerelease ? ' <span class="pill">pre</span>' : ''}</td><td class="mono muted" style="font-size:12px;">${escHtml(v.harnessCompat ?? '—')}</td><td class="mono muted">${escHtml(v.runtime)}</td><td class="mono muted">${formatDateShort(v.publishedAt)}</td></tr>`,
           )
           .join('')}
       </tbody>
@@ -310,98 +350,135 @@ export function renderPluginDetailPage(params: {
 </details>`
       : '';
 
+  const hasDownloads = plugin.weeklyDownloads > 0;
+  const heroMetricLabel = hasDownloads ? (locale === 'zh' ? 'WEEKLY DOWNLOADS' : 'WEEKLY DOWNLOADS') : 'GITHUB STARS';
+  const heroMetricValue = hasDownloads
+    ? formatCompactNumber(plugin.weeklyDownloads).toUpperCase()
+    : formatCompactNumber(plugin.stars).toUpperCase();
+
   const bodyHtml = `
 <div class="detail-wrap">
   <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
-    <a href="${escHtml(urls.localizedPath(locale, '/'))}">${escHtml(dict.siteName)}</a>
+    <a href="${escHtml(urls.localizedPath(locale, '/'))}">plugins</a>
     <span class="sep">/</span>
     <a href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${escHtml(categoryLabel)}</a>
     <span class="sep">/</span>
     <span class="sec-text">${escHtml(plugin.displayName)}</span>
   </nav>
 
-  <header class="plate panel">
-    <div class="plate-top">
-      <span class="kicker mono">DeepSeek Harness Plugin</span>
-      <div class="plate-ext-links">
-        ${plugin.npmUrl ? `<a class="ext-link mono" href="${escHtml(plugin.npmUrl)}" target="_blank" rel="noopener noreferrer">npm ↗</a>` : ''}
-        ${plugin.githubUrl ? `<a class="ext-link mono" href="${escHtml(plugin.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>` : ''}
-      </div>
-    </div>
-
-    <h1 class="plate-title">
-      <span class="title-slug-pair">
-        ${plugin.owner ? `<span class="title-owner">${escHtml(plugin.owner)}/</span>` : ''}<span class="title-name">${escHtml(plugin.displayName)}</span>
-      </span>
-      ${plugin.latestVersion ? `<span class="pill pill-accent mono ver-pill">v${escHtml(plugin.latestVersion)}</span>` : ''}
+  <header class="detail-header">
+    <h1 class="detail-title">
+      ${plugin.owner ? `<span class="detail-owner">${escHtml(plugin.owner)}/</span>` : ''}${escHtml(plugin.displayName)}
     </h1>
-
-    <dl class="spec-row">
-      <div class="spec-item"><dt>${escHtml(dict.stars)}</dt><dd class="mono">★ ${formatCompactNumber(plugin.stars)}</dd></div>
-      ${plugin.weeklyDownloads > 0 ? `<div class="spec-item"><dt>${escHtml(dict.downloadsWeek)}</dt><dd class="mono">${formatCompactNumber(plugin.weeklyDownloads)}</dd></div>` : ''}
-      <div class="spec-item"><dt>${escHtml(dict.categories)}</dt><dd><a class="spec-link" href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${escHtml(categoryLabel)}</a></dd></div>
-      ${plugin.npmPackageName ? `<div class="spec-item"><dt>npm</dt><dd class="mono">${escHtml(plugin.npmPackageName)}</dd></div>` : ''}
-      ${latestVer?.harnessCompat ? `<div class="spec-item"><dt>${escHtml(dict.compat)}</dt><dd class="mono spec-compat" title="${escHtml(latestVer.harnessCompat)}">${escHtml(latestVer.harnessCompat)}</dd></div>` : ''}
-      <div class="spec-item"><dt>${escHtml(dict.published)}</dt><dd class="mono">${formatDateShort(plugin.latestPublishedAt)}</dd></div>
-      ${plugin.license ? `<div class="spec-item"><dt>${escHtml(dict.license)}</dt><dd class="mono">${escHtml(plugin.license)}</dd></div>` : ''}
-    </dl>
-
-    ${tldr ? `<p class="plate-desc">${escHtml(tldr)}</p>` : ''}
-
-    ${
-      plugin.insights && plugin.insights.tags.length > 0
-        ? `<div class="tag-row">${plugin.insights.tags
-            .slice(0, 8)
-            .map(
-              (tag) =>
-                `<a class="pill" href="${escHtml(urls.localizedPath(locale, '/search/'))}?q=${encodeURIComponent(tag)}">#${escHtml(tag)}</a>`,
-            )
-            .join('')}</div>`
-        : ''
-    }
+    <div class="detail-subline">
+      <a class="detail-chip" href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${escHtml(categoryLabel)}${plugin.latestVersion ? ` · v${escHtml(plugin.latestVersion)}` : ''}</a>
+    </div>
+    ${tldr ? `<p class="detail-lead">${escHtml(tldr)}</p>` : ''}
   </header>
 
-  <section class="install-hero panel">
-    <div class="install-hero-head"><h2>${escHtml(dict.installTitle)}</h2></div>
-    <div class="install-cmd-group">
-      <div class="cmd-comment mono">${escHtml(npmInstallCmd ? npmComment : ghComment)}</div>
-      <div class="install-bar">
-        <code class="install-code"><span class="cmd-dollar">$</span>${escHtml(primaryInstallCmd)}</code>
-        <button type="button" class="install-copy-btn" data-copy-text="${escHtml(primaryInstallCmd)}" data-label-copy="${escHtml(copyInstallLabel)}" data-label-copied="${escHtml(dict.copied)}">
-          <span class="copy-label">${escHtml(copyInstallLabel)}</span>
-        </button>
-      </div>
+  <div class="detail-grid">
+    <div class="detail-main">
+      ${installSectionHtml}
+
+      ${
+        overviewHtml
+          ? `<section class="summary-section">
+        <div class="sec-bar">
+          <span class="sec-bar-title">SUMMARY · ${escHtml(dict.overviewTitle)}</span>
+        </div>
+        <div class="summary-box"><div class="prose">${overviewHtml}</div></div>
+      </section>`
+          : ''
+      }
+
+      ${docsSectionHtml}
+
+      ${
+        capabilitiesHtml || configSchemaHtml || versionsHtml
+          ? `<div class="secondary-meta-stack">
+        ${capabilitiesHtml}
+        ${configSchemaHtml}
+        ${versionsHtml}
+      </div>`
+          : ''
+      }
     </div>
-    ${
-      secondaryGithubCmd
-        ? `<div class="install-cmd-group secondary-cmd">
-      <div class="cmd-comment mono">${escHtml(ghComment)}</div>
-      <div class="install-bar">
-        <code class="install-code"><span class="cmd-dollar">$</span>${escHtml(secondaryGithubCmd)}</code>
-        <button type="button" class="install-copy-btn" data-copy-text="${escHtml(secondaryGithubCmd)}" data-label-copy="${escHtml(copyInstallLabel)}" data-label-copied="${escHtml(dict.copied)}">
-          <span class="copy-label">${escHtml(copyInstallLabel)}</span>
-        </button>
+
+    <aside class="detail-rail">
+      <div>
+        <div class="rail-label">${heroMetricLabel}</div>
+        <div class="rail-big">${escHtml(heroMetricValue)}</div>
+        <svg class="rail-spark" viewBox="0 0 240 32" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 28 Q50 25 100 20 T180 12 T240 6" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.55" />
+        </svg>
       </div>
-    </div>`
-        : ''
-    }
-  </section>
 
-  ${
-    overviewHtml
-      ? `<section class="section-block">
-    <div class="section-label mono muted">${escHtml(dict.overviewTitle)}</div>
-    <div class="panel overview-card"><div class="prose">${overviewHtml}</div></div>
-  </section>`
-      : ''
-  }
+      ${
+        plugin.githubUrl
+          ? `<div>
+        <div class="rail-label">REPOSITORY</div>
+        <div class="rail-val"><a href="${escHtml(plugin.githubUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(plugin.owner && plugin.repo ? `${plugin.owner}/${plugin.repo}` : plugin.slug)} ↗</a></div>
+      </div>`
+          : ''
+      }
 
-  ${docsSectionHtml}
+      ${
+        hasDownloads
+          ? `<div>
+        <div class="rail-label">GITHUB STARS</div>
+        <div class="rail-val">☆ ${escHtml(formatCompactNumber(plugin.stars).toUpperCase())}</div>
+      </div>`
+          : ''
+      }
 
-  <div class="secondary-meta-stack">
-    ${capabilitiesHtml}
-    ${configSchemaHtml}
-    ${versionsHtml}
+      ${
+        plugin.npmUrl && plugin.npmPackageName
+          ? `<div>
+        <div class="rail-label">NPM PACKAGE</div>
+        <div class="rail-val"><a href="${escHtml(plugin.npmUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(plugin.npmPackageName)} ↗</a></div>
+      </div>`
+          : ''
+      }
+
+      <div>
+        <div class="rail-label">PUBLISHED</div>
+        <div class="rail-val">${escHtml(formatDateShort(plugin.latestPublishedAt))}</div>
+      </div>
+
+      <div>
+        <div class="rail-label">COMPATIBILITY &amp; REGISTRY</div>
+        ${
+          plugin.npmPackageName
+            ? `<div class="rail-audit-row"><span>npm Prebuilt</span><span class="status-pass">PASS</span></div>`
+            : `<div class="rail-audit-row"><span>GitHub Source</span><span class="mono muted">REPO</span></div>`
+        }
+        ${
+          latestVer?.harnessCompat
+            ? `<div class="rail-audit-row"><span>DSH ${escHtml(latestVer.harnessCompat)}</span><span class="status-pass">READY</span></div>`
+            : ''
+        }
+        ${
+          plugin.license
+            ? `<div class="rail-audit-row"><span>${escHtml(dict.license)}</span><span class="mono muted">${escHtml(plugin.license)}</span></div>`
+            : ''
+        }
+      </div>
+
+      ${
+        plugin.insights && plugin.insights.tags.length > 0
+          ? `<div>
+        <div class="rail-label">TAGS</div>
+        <div class="tag-row">${plugin.insights.tags
+          .slice(0, 8)
+          .map(
+            (tag) =>
+              `<a class="tag-item" href="${escHtml(urls.localizedPath(locale, '/search/'))}?q=${encodeURIComponent(tag)}">#${escHtml(tag)}</a>`,
+          )
+          .join('')}</div>
+      </div>`
+          : ''
+      }
+    </aside>
   </div>
 </div>`;
 

@@ -83,8 +83,8 @@ export function renderLayout(props: LayoutProps): string {
 <meta name="description" content="${escHtml(resolvedDescription)}" />
 ${keywords ? `<meta name="keywords" content="${escHtml(keywords)}" />` : ''}
 <meta name="robots" content="${robotsDirective}" />
-<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)" />
-<meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
 <link rel="icon" type="image/svg+xml" href="${escHtml(urls.withBase('/favicon.svg'))}" />
 <link rel="canonical" href="${escHtml(canonical)}" />
 ${hreflangs.map((h) => `<link rel="alternate" hreflang="${h.hreflang}" href="${escHtml(h.href)}" />`).join('\n')}
@@ -109,15 +109,15 @@ ${pvuvTag}
 </head>
 <body>
 <header class="site-header">
-  <div class="wrap header-inner">
-    <div class="brand-group">
-      <a class="brand-mark" href="${escHtml(homeHref)}">
-        <svg class="brand-logo-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9L12 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-          <path d="M12 12 21 7.5M12 12v9.5M12 12 3 7.5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
-        </svg>
-        <span>${escHtml(dict.siteName)}</span>
-      </a>
+  <div class="header-inner">
+    <a class="brand-mark" href="${escHtml(homeHref)}">
+      <svg class="brand-logo-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2.5 22 20.5H2L12 2.5Z" />
+      </svg>
+      <span class="brand-slash" aria-hidden="true">/</span>
+      <span>${escHtml(dict.siteName)}</span>
+    </a>
+    <div class="header-nav-group">
       <nav class="nav-links" aria-label="Primary">
         <a href="${escHtml(homeHref)}"${pathWithoutLocale === '/' ? ' class="active"' : ''}>${escHtml(dict.explore)}</a>
         <a href="${escHtml(newsHref)}"${pathWithoutLocale === '/news/' || (pathWithoutLocale.startsWith('/news/') && !pathWithoutLocale.startsWith('/news/daily')) ? ' class="active"' : ''}>${escHtml(dict.aiNews)}</a>
@@ -125,15 +125,16 @@ ${pvuvTag}
         <a href="${escHtml(searchHref)}"${pathWithoutLocale.startsWith('/search') ? ' class="active"' : ''}>${escHtml(dict.searchButton)}</a>
         <a href="${escHtml(submitHref)}"${pathWithoutLocale.startsWith('/submit') ? ' class="active"' : ''}>${escHtml(dict.submitPlugin)}</a>
       </nav>
-    </div>
-    <div class="header-right">
-      <div class="lang-switch" aria-label="Language">${langSwitchLinks}</div>
-      <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-        </svg>
-      </button>
+      <span class="header-sep" aria-hidden="true"></span>
+      <div class="header-right">
+        <div class="lang-switch" aria-label="Language">${langSwitchLinks}</div>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"></path>
+          </svg>
+        </button>
+      </div>
     </div>
   </div>
 </header>

@@ -54,24 +54,23 @@ export function renderPluginTable(params: {
     <a class="row-link" href="${escHtml(href)}">
       <div class="row-title-line">
         <span class="row-name">${escHtml(p.displayName)}</span>
+        <span class="row-slug mono">${escHtml(p.slug)}</span>
         ${p.latestVersion ? `<span class="ver-tag mono">v${escHtml(p.latestVersion)}</span>` : ''}
-        ${p.aiStatus !== 'ready' ? `<span class="pill">${escHtml(dict.indexingBadge)}</span>` : ''}
       </div>
-      <div class="row-slug mono muted">${escHtml(p.slug)}</div>
-      ${tldr ? `<div class="row-tldr sec-text">${escHtml(tldr)}</div>` : ''}
+      ${tldr ? `<div class="row-tldr">${escHtml(tldr)}</div>` : ''}
     </a>
   </td>
   <td class="col-runtime">
-    ${p.npmPackageName ? '<span class="pill pill-accent">npm</span>' : '<span class="pill">github</span>'}
+    ${p.npmPackageName ? '<span class="status-pass">npm</span>' : '<span class="source-gh">github</span>'}
   </td>
   <td class="col-metrics mono">
     <div class="metric-primary" title="${escHtml(dict.stars)}">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
       </svg>
       <span>${formatCompactNumber(p.stars)}</span>
     </div>
-    <div class="metric-secondary muted">${
+    <div class="metric-secondary">${
       p.weeklyDownloads > 0
         ? `${formatCompactNumber(p.weeklyDownloads)}/wk`
         : formatDateShort(p.latestPublishedAt)
@@ -86,10 +85,6 @@ export function renderPluginTable(params: {
       data-label-copy="${escHtml(dict.copyCmdShort)}"
       data-label-copied="${escHtml(dict.copied)}"
     >
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <polyline points="4 17 10 11 4 5" />
-        <line x1="12" y1="19" x2="20" y2="19" />
-      </svg>
       <span class="copy-label">${escHtml(dict.copyCmdShort)}</span>
     </button>
   </td>
@@ -97,7 +92,7 @@ export function renderPluginTable(params: {
     })
     .join('\n');
 
-  return `<div class="table-wrap panel">
+  return `<div class="table-wrap">
 <table class="data-table lb-table">
 <thead>
   <tr>

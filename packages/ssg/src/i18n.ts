@@ -69,8 +69,8 @@ export interface UiDictionary {
 }
 
 const EN_DICT: UiDictionary = {
-  siteName: 'DSH Registry',
-  tagline: 'DeepSeek Harness Plugin Index & AI Encyclopedia',
+  siteName: 'DeepSeek Guide',
+  tagline: 'DeepSeek Harness Plugin Index & Daily AI Digest',
   heroTitle: 'The Open Plugin Registry for DeepSeek Harness',
   heroSubtitle:
     'Auto-indexed dsh.bundle plugins from npm & GitHub with AI-authored project overviews, version compatibility matrices, and one-line install commands.',
@@ -181,8 +181,8 @@ const EN_DICT: UiDictionary = {
 };
 
 const ZH_DICT: UiDictionary = {
-  siteName: 'DSH 插件注册表',
-  tagline: 'DeepSeek Harness 插件索引与 AI 百科站',
+  siteName: 'DeepSeek Guide',
+  tagline: 'DeepSeek Harness 开放插件注册表与每日 AI 日报',
   heroTitle: 'DeepSeek Harness 开放插件注册表',
   heroSubtitle: '自动聚合 npm 官方库与 GitHub 上的 dsh.bundle 插件，提供 AI 原创项目深度综述、版本兼容矩阵与一行 dsh 安装命令。',
   tryItNow: '快速体验',
@@ -292,8 +292,8 @@ const ZH_DICT: UiDictionary = {
 };
 
 const JA_DICT: UiDictionary = {
-  siteName: 'DSH プラグイン登録簿',
-  tagline: 'DeepSeek Harness プラグイン索引 & AI 百科',
+  siteName: 'DeepSeek Guide',
+  tagline: 'DeepSeek Harness プラグイン索引 & AI デイリー',
   heroTitle: 'DeepSeek Harness オープン・プラグイン登録簿',
   heroSubtitle: 'npm と GitHub から dsh.bundle プラグインを自動収集。AI による詳細解説、バージョン互換表、1 行インストールコマンドを提供。',
   tryItNow: '今すぐ試す',

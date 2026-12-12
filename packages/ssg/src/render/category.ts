@@ -75,7 +75,7 @@ export function renderCategoryPage(params: {
 >
   <div class="page-header">
     <div>
-      <h1>${escHtml(label)} <span class="pill pill-accent" style="vertical-align:middle;margin-left:8px;">${plugins.length.toLocaleString()}</span></h1>
+      <h1>${escHtml(label)}<span class="badge-count">(${plugins.length.toLocaleString()})</span></h1>
       ${guidance ? `<p>${escHtml(guidance)}</p>` : ''}
     </div>
     <div class="cat-sort-tabs">

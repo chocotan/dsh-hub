@@ -78,13 +78,16 @@ jobs:
           echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
 
       - name: Generate AI overview & bilingual README for submitted plugin
-        if: ${{ steps.ingest.outputs.slug != '' && env.HAS_DEEPSEEK == 'true' }}
+        if: ${{ steps.ingest.outputs.slug != '' }}
         env:
-          HAS_DEEPSEEK: ${{ secrets.DEEPSEEK_API_KEY != '' }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1' }}
           DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL || 'deepseek-chat' }}
         run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "Skipping AI overview: DEEPSEEK_API_KEY secret is not configured."
+            exit 0
+          fi
           node scripts/enrich-pending.mjs \
             --db data/catalog.sqlite \
             --slugs "${{ steps.ingest.outputs.slug }}" \
@@ -111,8 +114,6 @@ jobs:
         run: |
           BASE="${SITE_URL:-https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}}"
           BASE="${BASE%/}"
-          gh issue comment "${{ github.event.issue.number }}" --body "✅ Plugin \`${SLUG}\` verified (\`dsh.bundle\`) and indexed! GitHub Pages rebuild has been triggered:
-
-- 中文页: ${BASE}/zh/plugins/${SLUG}/
-- English: ${BASE}/plugins/${SLUG}/"
+          BODY=$(printf '✅ Plugin `%s` verified (`dsh.bundle`) and indexed! GitHub Pages rebuild has been triggered:\n\n- 中文页: %s/zh/plugins/%s/\n- English: %s/plugins/%s/' "$SLUG" "$BASE" "$SLUG" "$BASE" "$SLUG")
+          gh issue comment "${{ github.event.issue.number }}" --body "$BODY"
           gh issue close "${{ github.event.issue.number }}"

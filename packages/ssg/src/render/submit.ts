@@ -96,7 +96,7 @@ export function renderSubmitPage(params: {
     <div id="submit-result" style="margin-top:16px;font-size:13.5px;"></div>
   </div>
 
-  <aside class="panel guide-card">
+  <aside class="guide-card">
     <div class="guide-title">${escHtml(copy.guideTitle)}</div>
     <ul class="guide-list">
       ${copy.guideItems.map((item) => `<li>${escHtml(item)}</li>`).join('')}
