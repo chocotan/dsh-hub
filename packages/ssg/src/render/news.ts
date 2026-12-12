@@ -5,6 +5,11 @@ import { getDictionary } from '../i18n.js';
 import { buildOgImageUrl } from '../seo.js';
 import type { AiNewsCategory, SsgNewsArticle, SsgNewsDigest } from '../types.js';
 import { renderLayout } from './layout.js';
+import {
+  enhanceArticleHeadingsAndToc,
+  renderArticleCoverFigure,
+  renderDigestCoverFigure,
+} from './news-visuals.js';
 
 export const NEWS_CATEGORY_ORDER: readonly AiNewsCategory[] = [
   'llm',
@@ -200,6 +205,8 @@ ${articles
 
 /**
  * 2. Standalone News Article Page (`/zh/news/YYYY-MM-DD/<slug>/` & `/news/YYYY-MM-DD/<slug>/`)
+ *    - 70/30 layout matching Plugin Detail pages (Article Column + Rich Sticky Sidebar)
+ *    - Deterministic monochrome technical editorial cover graphic + auto-generated TOC
  */
 export async function renderNewsArticlePage(params: {
   locale: UiLocale;
@@ -218,7 +225,8 @@ export async function renderNewsArticlePage(params: {
   const excerpt = isZh ? article.excerptZh : article.excerptEn;
   const takeaway = isZh ? article.takeawayZh : article.takeawayEn;
   const contentMd = isZh ? article.contentZhMd : article.contentEnMd;
-  const contentHtml = await renderSafeMarkdown(contentMd);
+  const rawContentHtml = await renderSafeMarkdown(contentMd);
+  const { html: contentHtml, toc } = enhanceArticleHeadingsAndToc(rawContentHtml);
   const catLabel = getNewsCategoryLabel(article.category, locale);
   const readMins = estimateReadMinutes(contentMd, locale);
   const relPath = articlePath(article);
@@ -265,10 +273,16 @@ export async function renderNewsArticlePage(params: {
     ],
   };
 
-  const peers = sameDayArticles.filter((a) => a.id !== article.id).slice(0, 6);
+  const peers = sameDayArticles.filter((a) => a.id !== article.id).slice(0, 5);
+  const coverFigureHtml = renderArticleCoverFigure({
+    article,
+    categoryLabel: catLabel,
+    locale,
+    issueNumber: digest?.issueNumber ?? null,
+  });
 
   const bodyHtml = `
-<article class="article-measure">
+<div class="detail-wrap">
   <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
     <a href="${escHtml(urls.localizedPath(locale, '/'))}">${escHtml(dict.siteName)}</a>
     <span class="sep">/</span>
@@ -277,69 +291,115 @@ export async function renderNewsArticlePage(params: {
     <span class="sec-text">${escHtml(article.digestDate)}</span>
   </nav>
 
-  <header style="padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:24px;">
-    <div class="article-meta-bar">
-      <span>${escHtml(catLabel)} · ${escHtml(article.digestDate)} · ${readMins} ${isZh ? '分钟阅读' : 'min read'}</span>
+  <div class="article-grid">
+    <article class="article-main">
+      <header class="article-head">
+        <div class="article-meta-bar">
+          <span>${escHtml(catLabel)} · ${escHtml(article.digestDate)} · ${readMins} ${isZh ? '分钟阅读' : 'min read'}</span>
+          ${
+            digest
+              ? `<a class="link" href="${escHtml(urls.localizedPath(locale, digestPath(digest.digestDate)))}">${isZh ? `收录于 AI 日报 #${digest.issueNumber} →` : `Featured in Digest #${digest.issueNumber} →`}</a>`
+              : ''
+          }
+        </div>
+        <h1 class="news-article-h1">${escHtml(title)}</h1>
+        <p class="detail-lead" style="margin-top:0;">${escHtml(excerpt)}</p>
+      </header>
+
+      ${coverFigureHtml}
+
+      <div class="takeaway-box">
+        <div class="takeaway-label">${isZh ? '核心看点' : 'KEY TAKEAWAY'}</div>
+        <p>${escHtml(takeaway)}</p>
+      </div>
+
+      <div class="news-article-body">
+        <div class="prose">${contentHtml}</div>
+
+        <footer class="news-sources-box">
+          <div class="micro-label"><span>${isZh ? '原文信源与参考报道' : 'Primary Source & References'}</span></div>
+          <div class="source-links-row">
+            <a class="ext-link mono" href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(article.sourceName)} ↗</a>
+            ${article.relatedSources
+              .map(
+                (s) =>
+                  `<a class="ext-link mono" href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escHtml(s.name)} ↗</a>`,
+              )
+              .join('')}
+          </div>
+        </footer>
+      </div>
+    </article>
+
+    <aside class="detail-rail article-rail">
       ${
-        digest
-          ? `<a class="link" href="${escHtml(urls.localizedPath(locale, digestPath(digest.digestDate)))}">${isZh ? `收录于 AI 日报 #${digest.issueNumber} →` : `Featured in Digest #${digest.issueNumber} →`}</a>`
+        toc.length > 0
+          ? `<div class="rail-section">
+        <div class="rail-label">${isZh ? '文章目录 · ON THIS PAGE' : 'ON THIS PAGE'}</div>
+        <nav class="rail-toc" aria-label="Table of contents">
+          ${toc
+            .map(
+              (item, idx) =>
+                `<a class="rail-toc-link" href="#${escHtml(item.id)}"><span class="mono muted">${String(idx + 1).padStart(2, '0')}</span><span>${escHtml(item.text)}</span></a>`,
+            )
+            .join('\n')}
+        </nav>
+      </div>`
           : ''
       }
-    </div>
 
-    <h1 class="news-article-h1">${escHtml(title)}</h1>
-    <p class="detail-lead" style="margin-top:0;">${escHtml(excerpt)}</p>
+      ${
+        digest
+          ? `<div class="rail-edition-box">
+        <div class="rail-label">${isZh ? `所属期刊 · ISSUE #${digest.issueNumber}` : `FEATURED IN · ISSUE #${digest.issueNumber}`}</div>
+        <div class="rail-edition-title">
+          <a href="${escHtml(urls.localizedPath(locale, digestPath(digest.digestDate)))}">${escHtml(isZh ? digest.titleZh : digest.titleEn)}</a>
+        </div>
+        <a class="link mono" style="font-size:12px;" href="${escHtml(urls.localizedPath(locale, digestPath(digest.digestDate)))}">${isZh ? `查看第 ${digest.issueNumber} 期完整日报 →` : `Open Digest #${digest.issueNumber} →`}</a>
+      </div>`
+          : ''
+      }
 
-    ${
-      article.tags.length > 0
-        ? `<div class="tag-row" style="margin-top:16px;">${article.tags
-            .map((t) => `<span class="tag-item">#${escHtml(t)}</span>`)
-            .join('')}</div>`
-        : ''
-    }
-  </header>
-
-  <div class="takeaway-box">
-    <div class="takeaway-label">${isZh ? '核心看点' : 'KEY TAKEAWAY'}</div>
-    <p>${escHtml(takeaway)}</p>
-  </div>
-
-  <div class="news-article-body">
-    <div class="prose">${contentHtml}</div>
-
-    <footer class="news-sources-box">
-      <div class="micro-label"><span>${isZh ? '原文信源与参考报道' : 'Primary Source & References'}</span></div>
-      <div class="source-links-row">
-        <a class="ext-link mono" href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(article.sourceName)} ↗</a>
-        ${article.relatedSources
-          .map(
-            (s) =>
-              `<a class="ext-link mono" href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escHtml(s.name)} ↗</a>`,
-          )
-          .join('')}
+      <div class="rail-section">
+        <div class="rail-label">${isZh ? '文章信息 · METADATA' : 'METADATA'}</div>
+        <div class="rail-audit-row"><span class="muted">${isZh ? '栏目' : 'Section'}</span><span class="mono">${escHtml(catLabel)}</span></div>
+        <div class="rail-audit-row"><span class="muted">${isZh ? '日期' : 'Date'}</span><span class="mono">${escHtml(article.digestDate)}</span></div>
+        <div class="rail-audit-row"><span class="muted">${isZh ? '阅读' : 'Read'}</span><span class="mono">${readMins} ${isZh ? '分钟' : 'min'}</span></div>
+        <div class="rail-audit-row"><span class="muted">${isZh ? '信源' : 'Source'}</span><a class="link mono" href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(article.sourceName)} ↗</a></div>
       </div>
-    </footer>
-  </div>
 
-  ${
-    peers.length > 0
-      ? `<section style="margin-top:44px;">
-    <div class="micro-label"><span>${isZh ? `${article.digestDate} 同日其他热点报道` : `More AI News from ${article.digestDate}`}</span></div>
-    <div class="related-news-list">
-      ${peers
-        .map((p) => {
-          const pHref = urls.localizedPath(locale, articlePath(p));
-          return `<a class="related-news-row" href="${escHtml(pHref)}">
-        <span class="related-news-title">${escHtml(isZh ? p.titleZh : p.titleEn)}</span>
-        <span class="mono muted" style="font-size:11.5px;white-space:nowrap;">${escHtml(getNewsCategoryLabel(p.category, locale))}</span>
-      </a>`;
-        })
-        .join('\n')}
-    </div>
-  </section>`
-      : ''
-  }
-</article>`;
+      ${
+        article.tags.length > 0
+          ? `<div class="rail-section">
+        <div class="rail-label">TAGS</div>
+        <div class="tag-row">${article.tags
+          .map((t) => `<span class="tag-item">#${escHtml(t)}</span>`)
+          .join('')}</div>
+      </div>`
+          : ''
+      }
+
+      ${
+        peers.length > 0
+          ? `<div class="rail-section">
+        <div class="rail-label">${isZh ? '同日其他热点' : 'MORE FROM TODAY'}</div>
+        <div class="rail-peers">
+          ${peers
+            .map((p) => {
+              const pHref = urls.localizedPath(locale, articlePath(p));
+              return `<a class="rail-peer-link" href="${escHtml(pHref)}">
+            <span class="rail-peer-cat mono">${escHtml(getNewsCategoryLabel(p.category, locale))}</span>
+            <span class="rail-peer-title">${escHtml(isZh ? p.titleZh : p.titleEn)}</span>
+          </a>`;
+            })
+            .join('\n')}
+        </div>
+      </div>`
+          : ''
+      }
+    </aside>
+  </div>
+</div>`;
 
   return renderLayout({
     locale,
@@ -362,6 +422,7 @@ export async function renderNewsArticlePage(params: {
 
 /**
  * 3. Standalone Daily AI Digest Issue Page (`/zh/news/daily/YYYY-MM-DD/` & `/news/daily/YYYY-MM-DD/`)
+ *    - 70/30 layout with Sticky Issue Index Rail + Topic Distribution Visual
  */
 export function renderDailyDigestPage(params: {
   locale: UiLocale;
@@ -387,6 +448,15 @@ export function renderDailyDigestPage(params: {
   for (const a of digest.articles) {
     grouped.get(a.category)?.push(a);
   }
+
+  const digestCoverHtml = renderDigestCoverFigure({
+    digest,
+    counts: NEWS_CATEGORY_ORDER.map((cat) => ({
+      label: getNewsCategoryLabel(cat, locale),
+      count: grouped.get(cat)?.length ?? 0,
+    })),
+    locale,
+  });
 
   const sectionsHtml = NEWS_CATEGORY_ORDER.map((cat) => {
     const list = grouped.get(cat) ?? [];
@@ -434,7 +504,7 @@ export function renderDailyDigestPage(params: {
   };
 
   const bodyHtml = `
-<div class="article-measure">
+<div class="detail-wrap">
   <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
     <a href="${escHtml(urls.localizedPath(locale, '/'))}">${escHtml(dict.siteName)}</a>
     <span class="sep">/</span>
@@ -445,53 +515,90 @@ export function renderDailyDigestPage(params: {
     <span class="sec-text">${escHtml(digest.digestDate)}</span>
   </nav>
 
-  <header style="margin-bottom:28px;">
-    <div class="article-meta-bar">
-      <span>${isZh ? `AI 日报 · 第 ${digest.issueNumber} 期` : `AI DAILY DIGEST · ISSUE #${digest.issueNumber}`}</span>
-      <span>${escHtml(digest.digestDate)} · ${digest.articles.length} ${isZh ? '篇深度报道' : 'stories'}</span>
+  <div class="article-grid">
+    <div class="article-main">
+      <header style="margin-bottom:24px;">
+        <div class="article-meta-bar">
+          <span>${isZh ? `AI 日报 · 第 ${digest.issueNumber} 期` : `AI DAILY DIGEST · ISSUE #${digest.issueNumber}`}</span>
+          <span>${escHtml(digest.digestDate)} · ${digest.articles.length} ${isZh ? '篇深度报道' : 'stories'}</span>
+        </div>
+        <h1 class="news-article-h1">${escHtml(title)}</h1>
+        <p class="detail-lead" style="margin-top:0;">${escHtml(intro)}</p>
+      </header>
+
+      ${digestCoverHtml}
+
+      ${
+        trends.length > 0
+          ? `<div class="trends-box">
+        <div class="takeaway-label">${isZh ? '今日 3 大趋势速览' : "TODAY'S 3 KEY TRENDS"}</div>
+        <ul>
+          ${trends.map((t) => `<li>${escHtml(t)}</li>`).join('')}
+        </ul>
+      </div>`
+          : ''
+      }
+
+      <div data-news-filter-root>
+        <div class="news-cats" style="padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:28px;">
+          <button type="button" class="news-cat-btn active" data-news-filter="all">${escHtml(dict.allLabel)} (${digest.articles.length})</button>
+          ${NEWS_CATEGORY_ORDER.filter((c) => (grouped.get(c)?.length ?? 0) > 0)
+            .map(
+              (cat) =>
+                `<button type="button" class="news-cat-btn" data-news-filter="${cat}">${escHtml(getNewsCategoryLabel(cat, locale))} (${grouped.get(cat)?.length ?? 0})</button>`,
+            )
+            .join('\n')}
+        </div>
+
+        ${sectionsHtml}
+      </div>
+
+      <nav class="digest-nav-footer mono" aria-label="Issue navigation">
+        ${
+          prevDigest
+            ? `<a class="link" href="${escHtml(urls.localizedPath(locale, digestPath(prevDigest.digestDate)))}">← ${isZh ? `上一期 #${prevDigest.issueNumber} (${prevDigest.digestDate})` : `Prev #${prevDigest.issueNumber}`}</a>`
+            : '<span></span>'
+        }
+        <a class="link" href="${escHtml(urls.localizedPath(locale, '/news/daily/'))}">${isZh ? '往期 AI 日报总览' : 'All Daily Issues'}</a>
+        ${
+          nextDigest
+            ? `<a class="link" href="${escHtml(urls.localizedPath(locale, digestPath(nextDigest.digestDate)))}">${isZh ? `下一期 #${nextDigest.issueNumber} (${nextDigest.digestDate})` : `Next #${nextDigest.issueNumber}`} →</a>`
+            : '<span></span>'
+        }
+      </nav>
     </div>
-    <h1 class="news-article-h1">${escHtml(title)}</h1>
-    <p class="detail-lead" style="margin-top:0;">${escHtml(intro)}</p>
 
-    ${
-      trends.length > 0
-        ? `<div class="trends-box">
-      <div class="takeaway-label">${isZh ? '今日 3 大趋势速览' : "TODAY'S 3 KEY TRENDS"}</div>
-      <ul>
-        ${trends.map((t) => `<li>${escHtml(t)}</li>`).join('')}
-      </ul>
-    </div>`
-        : ''
-    }
-  </header>
+    <aside class="detail-rail article-rail">
+      <div class="rail-section">
+        <div class="rail-label">${isZh ? '本期概览 · ISSUE STATS' : 'ISSUE STATS'}</div>
+        <div class="rail-big">#${String(digest.issueNumber).padStart(2, '0')}</div>
+        <div class="rail-audit-row"><span class="muted">${isZh ? '日期' : 'Date'}</span><span class="mono">${escHtml(digest.digestDate)}</span></div>
+        <div class="rail-audit-row"><span class="muted">${isZh ? '深度报道' : 'Stories'}</span><span class="mono">${digest.articles.length}</span></div>
+        <div class="rail-audit-row"><span class="muted">${isZh ? 'RSS 订阅' : 'Feed'}</span><a class="link mono" href="${escHtml(urls.localizedPath(locale, '/news/feed.xml'))}">feed.xml ↗</a></div>
+      </div>
 
-  <div data-news-filter-root>
-    <div class="news-cats" style="padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:28px;">
-      <button type="button" class="news-cat-btn active" data-news-filter="all">${escHtml(dict.allLabel)} (${digest.articles.length})</button>
-      ${NEWS_CATEGORY_ORDER.filter((c) => (grouped.get(c)?.length ?? 0) > 0)
-        .map(
-          (cat) =>
-            `<button type="button" class="news-cat-btn" data-news-filter="${cat}">${escHtml(getNewsCategoryLabel(cat, locale))} (${grouped.get(cat)?.length ?? 0})</button>`,
-        )
-        .join('\n')}
-    </div>
+      <div class="rail-section">
+        <div class="rail-label">${isZh ? '板块跳转 · SECTIONS' : 'SECTIONS'}</div>
+        <nav class="rail-toc">
+          ${NEWS_CATEGORY_ORDER.filter((c) => (grouped.get(c)?.length ?? 0) > 0)
+            .map(
+              (cat) =>
+                `<a class="rail-toc-link" href="#cat-${cat}"><span>${escHtml(getNewsCategoryLabel(cat, locale))}</span><span class="mono muted toc-count">${grouped.get(cat)?.length ?? 0}</span></a>`,
+            )
+            .join('\n')}
+        </nav>
+      </div>
 
-    ${sectionsHtml}
+      <div class="rail-section">
+        <div class="rail-label">${isZh ? '快速导航' : 'QUICK LINKS'}</div>
+        <div class="rail-peers">
+          <a class="rail-peer-link" href="${escHtml(urls.localizedPath(locale, '/news/'))}"><span class="rail-peer-title">${isZh ? 'AI 热点新闻中心 →' : 'AI News Hub →'}</span></a>
+          <a class="rail-peer-link" href="${escHtml(urls.localizedPath(locale, '/news/daily/'))}"><span class="rail-peer-title">${isZh ? '往期 AI 日报归档 →' : 'All Daily Issues →'}</span></a>
+          <a class="rail-peer-link" href="${escHtml(urls.localizedPath(locale, '/'))}"><span class="rail-peer-title">${isZh ? '返回 DSH 插件榜 →' : 'Back to DSH Plugins →'}</span></a>
+        </div>
+      </div>
+    </aside>
   </div>
-
-  <nav class="digest-nav-footer mono" aria-label="Issue navigation">
-    ${
-      prevDigest
-        ? `<a class="link" href="${escHtml(urls.localizedPath(locale, digestPath(prevDigest.digestDate)))}">← ${isZh ? `上一期 #${prevDigest.issueNumber} (${prevDigest.digestDate})` : `Prev #${prevDigest.issueNumber}`}</a>`
-        : '<span></span>'
-    }
-    <a class="link" href="${escHtml(urls.localizedPath(locale, '/news/daily/'))}">${isZh ? '往期 AI 日报总览' : 'All Daily Issues'}</a>
-    ${
-      nextDigest
-        ? `<a class="link" href="${escHtml(urls.localizedPath(locale, digestPath(nextDigest.digestDate)))}">${isZh ? `下一期 #${nextDigest.issueNumber} (${nextDigest.digestDate})` : `Next #${nextDigest.issueNumber}`} →</a>`
-        : '<span></span>'
-    }
-  </nav>
 </div>`;
 
   return renderLayout({
