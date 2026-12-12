@@ -154,7 +154,7 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
   const catalogZhHash = shortHash(catalogZhJson);
   emitFile('/data/catalog.en.json', catalogEnJson);
   emitFile('/data/catalog.zh.json', catalogZhJson);
-  const catalogHrefFor = (loc: 'en' | 'zh' | 'ja') =>
+  const catalogHrefFor = (loc: 'en' | 'zh') =>
     loc === 'zh'
       ? `${urls.withBase('/data/catalog.zh.json')}?v=${catalogZhHash}`
       : `${urls.withBase('/data/catalog.en.json')}?v=${catalogEnHash}`;
@@ -170,8 +170,8 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     }
   }
 
-  // 4. Emit Home, Search, Submit, Category pages (ZH default at root /, EN at /en/, JA at /ja/)
-  for (const locale of ['zh', 'en', 'ja'] as const) {
+  // 4. Emit Home, Search, Submit, Category pages (ZH default at root /, EN at /en/)
+  for (const locale of ['zh', 'en'] as const) {
     const prefix = locale === 'zh' ? '' : `${locale}/`;
     const catHref = catalogHrefFor(locale);
 
@@ -360,7 +360,7 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
       jsHref,
       urls,
       config,
-      bodyHtml: `<script>(()=>{const p=location.pathname;if(p==='/zh'||p.startsWith('/zh/')){location.replace((p.slice(3)||'/')+location.search+location.hash);}})();</script>
+      bodyHtml: `<script>(()=>{const p=location.pathname;if(p==='/zh'||p.startsWith('/zh/')||p==='/ja'||p.startsWith('/ja/')){location.replace((p.slice(3)||'/')+location.search+location.hash);}})();</script>
 <div class="panel" style="padding:48px 28px;text-align:center;">
   <h1 style="margin:0 0 12px;font-size:28px;">404 — 页面未找到</h1>
   <p class="sec-text" style="margin:0 0 22px;">该链接可能已迁移或尚未收录。</p>

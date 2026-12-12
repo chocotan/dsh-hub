@@ -98,16 +98,16 @@ ${altXml}
   </url>`);
   };
 
-  // Homepages (ZH default at /, EN at /en/, JA at /ja/)
-  const homeAlts = urls.buildHreflangLinks('/', ['zh', 'en', 'ja']);
-  for (const loc of ['zh', 'en', 'ja'] as const) {
+  // Homepages (ZH default at /, EN at /en/)
+  const homeAlts = urls.buildHreflangLinks('/', ['zh', 'en']);
+  for (const loc of ['zh', 'en'] as const) {
     pushUrl(urls.absoluteLocalizedUrl(loc, '/'), homeAlts, today, 'daily', '1.0');
   }
 
   // Category pages (ZH, EN)
   for (const cat of catalog.categories) {
     const p = `/categories/${cat.category}/`;
-    const alts = urls.buildHreflangLinks(p, ['zh', 'en', 'ja']);
+    const alts = urls.buildHreflangLinks(p, ['zh', 'en']);
     for (const loc of ['zh', 'en'] as const) {
       pushUrl(urls.absoluteLocalizedUrl(loc, p), alts, today, 'daily', '0.85');
     }
@@ -164,8 +164,8 @@ export function buildRobotsTxt(urls: SiteUrlHelper): string {
     'Allow: /',
     'Disallow: /search/',
     'Disallow: /en/search/',
-    'Disallow: /ja/search/',
     'Disallow: /zh/',
+    'Disallow: /ja/',
     '',
     `Sitemap: ${urls.absoluteUrl('/sitemap.xml')}`,
     '',
@@ -175,14 +175,13 @@ export function buildRobotsTxt(urls: SiteUrlHelper): string {
 export function buildLlmsTxt(catalog: SsgCatalogData, urls: SiteUrlHelper): string {
   const top25 = catalog.plugins.slice(0, 25);
   return [
-    '# DSH Plugin Store & Registry (DeepSeek Harness)',
+    '# DeepSeek Guide — DSH Plugin Registry & Daily AI Digest',
     '',
-    `> Open static plugin directory and AI-authored technical encyclopedia indexing ${catalog.totalActive.toLocaleString()} verified DeepSeek Harness (dsh.bundle) plugins from npm and GitHub.`,
+    `> Open static plugin directory and daily AI news publication indexing ${catalog.totalActive.toLocaleString()} verified DeepSeek Harness (dsh.bundle) plugins from npm and GitHub.`,
     '',
     '## Key Endpoints',
-    `- English Storefront: ${urls.absoluteLocalizedUrl('en', '/')}`,
-    `- Chinese Storefront (中文): ${urls.absoluteLocalizedUrl('zh', '/')}`,
-    `- Japanese Storefront (日本語): ${urls.absoluteLocalizedUrl('ja', '/')}`,
+    `- Chinese Storefront (中文, Default): ${urls.absoluteLocalizedUrl('zh', '/')}`,
+    `- English Storefront (EN): ${urls.absoluteLocalizedUrl('en', '/')}`,
     `- AI News Hub (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/')} , ${urls.absoluteLocalizedUrl('zh', '/news/')}`,
     `- AI Daily Digest Archive (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/daily/')} , ${urls.absoluteLocalizedUrl('zh', '/news/daily/')}`,
     `- AI News RSS (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/feed.xml')} , ${urls.absoluteLocalizedUrl('zh', '/news/feed.xml')}`,

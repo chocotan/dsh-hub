@@ -137,7 +137,6 @@ export function renderPluginDetailPage(params: {
   const langOrder: Array<{ lang: ReadmeLang; label: string }> = [
     { lang: 'zh-CN', label: '中文' },
     { lang: 'en', label: 'EN' },
-    { lang: 'ja', label: '日本語' },
   ];
 
   for (const item of langOrder) {

@@ -30,7 +30,7 @@ export function renderLayout(props: LayoutProps): string {
     description,
     keywords,
     pathWithoutLocale,
-    hreflangLocales = ['zh', 'en', 'ja'],
+    hreflangLocales = ['zh', 'en'],
     jsonLd,
     ogImage,
     ogType = 'website',
@@ -47,8 +47,8 @@ export function renderLayout(props: LayoutProps): string {
   const canonical = urls.absoluteLocalizedUrl(locale, pathWithoutLocale);
   const hreflangs = urls.buildHreflangLinks(pathWithoutLocale, hreflangLocales);
   const homeHref = urls.localizedPath(locale, '/');
-  const newsHref = urls.localizedPath(locale === 'ja' ? 'zh' : locale, '/news/');
-  const dailyHref = urls.localizedPath(locale === 'ja' ? 'zh' : locale, '/news/daily/');
+  const newsHref = urls.localizedPath(locale, '/news/');
+  const dailyHref = urls.localizedPath(locale, '/news/daily/');
   const searchHref = urls.localizedPath(locale, '/search/');
   const submitHref = urls.localizedPath(locale, '/submit/');
   const resolvedTitle = fullTitle ?? `${title} — ${dict.siteName}`;

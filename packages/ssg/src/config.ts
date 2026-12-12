@@ -65,7 +65,7 @@ export function createSiteUrlHelper(siteUrlInput: string, explicitBasePath?: str
 
   function buildHreflangLinks(
     pathWithoutLocale: string,
-    locales: readonly UiLocale[] = ['zh', 'en', 'ja'],
+    locales: readonly UiLocale[] = ['zh', 'en'],
   ): Array<{ hreflang: string; href: string }> {
     const links: Array<{ hreflang: string; href: string }> = [];
     for (const loc of locales) {
