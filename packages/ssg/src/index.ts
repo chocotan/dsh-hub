@@ -11,6 +11,7 @@ import {
   buildLatestNewsJson,
   buildLlmsTxt,
   buildNewsRssFeedXml,
+  buildNewsSitemapXml,
   buildRobotsTxt,
   buildRssFeedXml,
   buildSitemapXml,
@@ -337,9 +338,10 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
   }
   emitFile('/data/news-latest.json', buildLatestNewsJson(catalog, urls));
 
-  // 6. Emit ecosystem & SEO files (index.json, sitemap.xml, robots.txt, llms.txt, 404.html, .nojekyll, CNAME)
+  // 6. Emit ecosystem & SEO files (index.json, sitemap.xml, news-sitemap.xml, robots.txt, llms.txt, 404.html, .nojekyll, CNAME)
   emitFile('/index.json', buildDshIndexJson(catalog, urls));
   emitFile('/sitemap.xml', buildSitemapXml(catalog, urls));
+  emitFile('/news-sitemap.xml', buildNewsSitemapXml(catalog, urls));
   emitFile('/robots.txt', buildRobotsTxt(urls));
   emitFile('/llms.txt', buildLlmsTxt(catalog, urls));
   emitFile('/.nojekyll', '');

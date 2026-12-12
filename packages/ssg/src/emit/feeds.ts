@@ -168,8 +168,54 @@ export function buildRobotsTxt(urls: SiteUrlHelper): string {
     'Disallow: /ja/',
     '',
     `Sitemap: ${urls.absoluteUrl('/sitemap.xml')}`,
+    `Sitemap: ${urls.absoluteUrl('/news-sitemap.xml')}`,
     '',
   ].join('\n');
+}
+
+/**
+ * Emits Google News Sitemap (`/news-sitemap.xml`) following Google's official News Sitemap spec:
+ * includes standalone AI news articles from the latest 48 hours (or latest digest date if >48h),
+ * with `zh-cn` and `en` `<news:publication>` metadata for rapid Search/Discover indexing.
+ */
+export function buildNewsSitemapXml(catalog: SsgCatalogData, urls: SiteUrlHelper): string {
+  const nowMs = Date.parse(catalog.generatedAtIso) || Date.now();
+  const cutoffSec = Math.floor(nowMs / 1000) - 48 * 3600;
+
+  let recent = catalog.newsArticles.filter((a) => (a.publishedAt || a.createdAt || 0) >= cutoffSec);
+  if (recent.length === 0 && catalog.newsArticles.length > 0) {
+    const latestDate = catalog.newsArticles[0]!.digestDate;
+    recent = catalog.newsArticles.filter((a) => a.digestDate === latestDate);
+  }
+
+  const entries: string[] = [];
+  for (const a of recent.slice(0, 200)) {
+    const p = articlePath(a);
+    const pubSec = a.publishedAt || a.createdAt || Math.floor(nowMs / 1000);
+    const pubIso = new Date(pubSec * 1000).toISOString();
+
+    for (const loc of ['zh', 'en'] as const) {
+      const langCode = loc === 'zh' ? 'zh-cn' : 'en';
+      const title = loc === 'zh' ? a.titleZh : a.titleEn;
+      entries.push(`  <url>
+    <loc>${escHtml(urls.absoluteLocalizedUrl(loc, p))}</loc>
+    <news:news>
+      <news:publication>
+        <news:name>DeepSeek Guide</news:name>
+        <news:language>${langCode}</news:language>
+      </news:publication>
+      <news:publication_date>${escHtml(pubIso)}</news:publication_date>
+      <news:title>${escHtml(title)}</news:title>
+    </news:news>
+  </url>`);
+    }
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+${entries.join('\n')}
+</urlset>
+`;
 }
 
 export function buildLlmsTxt(catalog: SsgCatalogData, urls: SiteUrlHelper): string {
@@ -189,6 +235,7 @@ export function buildLlmsTxt(catalog: SsgCatalogData, urls: SiteUrlHelper): stri
     `- Client Search Catalog (EN / ZH): ${urls.absoluteUrl('/data/catalog.en.json')} , ${urls.absoluteUrl('/data/catalog.zh.json')}`,
     `- RSS Feed (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/feed.xml')} , ${urls.absoluteLocalizedUrl('zh', '/feed.xml')}`,
     `- XML Sitemap: ${urls.absoluteUrl('/sitemap.xml')}`,
+    `- Google News Sitemap (48h): ${urls.absoluteUrl('/news-sitemap.xml')}`,
     '',
     '## Install Syntax',
     '- From npm (prebuilt, recommended): `dsh plugin --profile web add <npm-package>`',

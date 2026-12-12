@@ -207,5 +207,13 @@ describe('@dsh/ssg standalone AI news articles + Daily AI Digest rendering', () 
     const sitemap = readFileSync(join(outDir, 'sitemap.xml'), 'utf8');
     expect(sitemap).toContain('https://deepseek.guide/news/2026-12-12/deepseek-v4-launch/');
     expect(sitemap).toContain('https://deepseek.guide/news/daily/2026-12-12/');
+    const newsSitemap = readFileSync(join(outDir, 'news-sitemap.xml'), 'utf8');
+    expect(newsSitemap).toContain('xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"');
+    expect(newsSitemap).toContain('<news:language>zh-cn</news:language>');
+    expect(newsSitemap).toContain('<news:language>en</news:language>');
+    expect(newsSitemap).toContain('DeepSeek 发布新一代开源大模型 V4');
+    expect(newsSitemap).not.toMatch(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/);
+    const robots = readFileSync(join(outDir, 'robots.txt'), 'utf8');
+    expect(robots).toContain('Sitemap: https://deepseek.guide/news-sitemap.xml');
   });
 });
