@@ -70,9 +70,24 @@ async function fetchTextSafe(url, timeoutMs = 8000) {
   }
 }
 
+function extractLinkedReadmePaths(md) {
+  const zhLinks = [];
+  const enLinks = [];
+  const re = /\[([^\]]{1,40})\]\(([^)\s#]+\.md)\)/gi;
+  let m;
+  while ((m = re.exec(String(md ?? '').slice(0, 2500))) !== null) {
+    const label = m[1].toLowerCase();
+    const href = m[2].replace(/^\.\//, '');
+    if (/^https?:\/\//i.test(href) || href.startsWith('..')) continue;
+    if (/中文|简体|zh|cn/i.test(label) || /(?:zh|cn)/i.test(href)) zhLinks.push(href);
+    else if (/english|en\b/i.test(label) || /(?:^|[._-])en(?:[._-]|$)/i.test(href)) enLinks.push(href);
+  }
+  return { zhLinks, enLinks };
+}
+
 async function probePluginReadmes(row) {
   const found = {};
-  const branch = row.default_branch || 'main';
+  const branch = row.default_branch || 'HEAD';
   const sub = (row.subpath || '').replace(/^\/+|\/+$/g, '');
   const base =
     row.owner && row.repo
@@ -80,18 +95,36 @@ async function probePluginReadmes(row) {
       : null;
 
   if (base) {
+    let primaryMd = null;
     for (const fname of ['README.md', 'readme.md', 'Readme.md']) {
       const text = await fetchTextSafe(`${base}/${fname}`);
       if (text) {
-        const lang = detectReadmeLang(text);
-        found[lang] = text.slice(0, 60_000);
+        primaryMd = text.slice(0, 60_000);
+        const lang = detectReadmeLang(primaryMd);
+        found[lang] = primaryMd;
         break;
       }
     }
 
-    // Probe native secondary language READMEs
+    const linked = extractLinkedReadmePaths(primaryMd);
+
+    // Probe native secondary language READMEs (checking explicit links inside README.md first)
     if (!found['zh-CN']) {
-      for (const fname of ['README.zh-CN.md', 'README_zh-CN.md', 'README.zh.md', 'README_ZH.md', 'README_CN.md']) {
+      const zhCandidates = Array.from(
+        new Set([
+          ...linked.zhLinks,
+          'README.zh-CN.md',
+          'README.zh.md',
+          'README_zh-CN.md',
+          'README_zh.md',
+          'README_ZH.md',
+          'README_CN.md',
+          'README-zh.md',
+          'README-zh-CN.md',
+          'README.zh-Hans.md',
+        ]),
+      );
+      for (const fname of zhCandidates) {
         const text = await fetchTextSafe(`${base}/${fname}`, 4500);
         if (text) {
           found['zh-CN'] = text.slice(0, 60_000);
@@ -100,7 +133,17 @@ async function probePluginReadmes(row) {
       }
     }
     if (!found.en) {
-      for (const fname of ['README.en.md', 'README_EN.md', 'README.en-US.md']) {
+      const enCandidates = Array.from(
+        new Set([
+          ...linked.enLinks,
+          'README.en.md',
+          'README_EN.md',
+          'README.en-US.md',
+          'README-en.md',
+          'README_en.md',
+        ]),
+      );
+      for (const fname of enCandidates) {
         const text = await fetchTextSafe(`${base}/${fname}`, 4500);
         if (text) {
           found.en = text.slice(0, 60_000);
@@ -165,7 +208,10 @@ async function main() {
       : '';
     const missingFilter = FORCE
       ? ''
-      : `AND NOT EXISTS (SELECT 1 FROM plugin_readmes r WHERE r.plugin_id = p.id AND length(r.content_md) > 600)`;
+      : `AND (
+           NOT EXISTS (SELECT 1 FROM plugin_readmes r WHERE r.plugin_id = p.id AND r.lang = 'zh-CN' AND length(r.content_md) > 300)
+           OR NOT EXISTS (SELECT 1 FROM plugin_readmes r WHERE r.plugin_id = p.id AND r.lang = 'en' AND length(r.content_md) > 300)
+         )`;
     rows = db
       .prepare(
         `SELECT p.id, p.slug, p.owner, p.repo, p.subpath, p.default_branch, p.stars, p.weekly_downloads,
