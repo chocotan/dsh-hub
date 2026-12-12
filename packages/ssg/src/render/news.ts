@@ -78,8 +78,8 @@ export function renderNewsHubPage(params: {
     ? '每日 AI 热点新闻与深度解读 — LLM 大模型、音视频多模态与行业动态 | DeepSeek Guide'
     : 'Daily AI News & Deep Analysis — LLMs, Video/Audio Models & AI Industry | DeepSeek Guide';
   const description = isZh
-    ? '每日精选 10–20 篇深度洗稿的全球 AI 热点独立报道，覆盖 LLM 大模型、音视频多模态模型、AI 公司融资与业界趋势，并附每日一期 AI 日报汇总。'
-    : '10–20 deeply rewritten standalone AI news articles every day covering LLMs, audio/video multimodal models, AI companies, and industry trends, paired with a Daily AI Digest.';
+    ? '每日精选 10–20 篇全球 AI 热点深度解读，覆盖 LLM 大模型、音视频多模态模型、AI 公司融资与业界趋势，并附每日一期 AI 日报汇总。'
+    : '10–20 curated in-depth AI news articles every day covering LLMs, audio/video multimodal models, AI companies, and industry trends, paired with a Daily AI Digest.';
 
   const digestBannerHtml = latestDigest
     ? `<section class="panel digest-spotlight">
@@ -419,7 +419,7 @@ export function renderDailyDigestPage(params: {
           <p class="sec-text" style="margin:6px 0 10px;">${escHtml(isZh ? a.excerptZh : a.excerptEn)}</p>
           <div class="news-card-takeaway" style="margin-bottom:10px;"><strong>${isZh ? '核心看点：' : 'Takeaway: '}</strong>${escHtml(isZh ? a.takeawayZh : a.takeawayEn)}</div>
           <div class="digest-entry-links mono">
-            <a class="link" style="font-weight:600;" href="${escHtml(href)}">${isZh ? '阅读深度洗稿全文 →' : 'Read full deep article →'}</a>
+            <a class="link" style="font-weight:600;" href="${escHtml(href)}">${isZh ? '阅读深度全文 →' : 'Read full article →'}</a>
             <span class="muted">·</span>
             <a class="muted" href="${escHtml(a.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(a.sourceName)} ↗</a>
           </div>
@@ -556,7 +556,7 @@ export function renderDailyArchivePage(params: {
 <div class="page-header">
   <div>
     <h1>${escHtml(dict.aiDailyDigest)} <span class="pill pill-accent" style="vertical-align:middle;margin-left:8px;">${digests.length}</span></h1>
-    <p>${isZh ? '每日汇总当日 10–20 篇深度洗稿 AI 热点，按期永久归档。' : 'Every daily issue summarizing 10–20 standalone deeply rewritten AI news stories.'}</p>
+    <p>${isZh ? '每日汇总当日 10–20 篇 AI 热点深度解读，按期永久归档。' : 'Every daily issue summarizing 10–20 curated in-depth AI news stories.'}</p>
   </div>
   <a class="pill" style="padding:6px 12px;" href="${escHtml(urls.localizedPath(locale, '/news/feed.xml'))}">RSS</a>
 </div>

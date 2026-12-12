@@ -76,7 +76,7 @@ export function renderHomePage(params: {
   <div class="home-news-strip-left">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;" class="mono">
       <span class="pill pill-accent">${locale === 'zh' ? `AI 日报 · 第 ${latestDigest.issueNumber} 期` : `AI Daily Digest #${latestDigest.issueNumber}`}</span>
-      <span class="muted">${escHtml(latestDigest.digestDate)} · ${latestDigest.articles.length} ${locale === 'zh' ? '篇深度洗稿' : 'articles'}</span>
+      <span class="muted">${escHtml(latestDigest.digestDate)} · ${latestDigest.articles.length} ${locale === 'zh' ? '篇深度报道' : 'articles'}</span>
     </div>
     <a class="home-news-strip-title" href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">${escHtml(locale === 'zh' ? latestDigest.titleZh : latestDigest.titleEn)}</a>
   </div>

@@ -268,7 +268,7 @@ export function buildNewsRssFeedXml(catalog: SsgCatalogData, urls: SiteUrlHelper
 <channel>
   <title>${isZh ? 'DeepSeek Guide · 每日 AI 热点新闻与日报' : 'DeepSeek Guide · Daily AI News & Digest'}</title>
   <link>${escHtml(urls.absoluteLocalizedUrl(locale, '/news/'))}</link>
-  <description>${isZh ? '每日 10-20 篇深度洗稿 AI 热点报道与独立 AI 日报特刊。' : '10-20 standalone deeply rewritten AI news stories & daily digest issues.'}</description>
+  <description>${isZh ? '每日 10–20 篇 AI 热点深度报道与独立 AI 日报特刊。' : '10–20 curated in-depth AI news stories & daily digest issues.'}</description>
   <lastBuildDate>${new Date(catalog.generatedAtIso).toUTCString()}</lastBuildDate>
 ${itemsXml}
 </channel>

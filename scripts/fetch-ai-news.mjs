@@ -213,7 +213,7 @@ Rewrite the provided news source material into a standalone, authoritative, publ
 
 Strict journalism rules:
 1. GROUNDED FACTS ONLY: Base every claim, benchmark score, version number, pricing, and quote strictly on the provided source material. NEVER invent numbers, release dates, or URLs.
-2. ORIGINAL REWRITE (洗稿): Do NOT translate sentence-by-sentence or copy boilerplate. Synthesize with crisp structure, sharp technical/business context, and clear takeaways for AI builders & engineers.
+2. ORIGINAL EDITORIAL SYNTHESIS: Do NOT translate sentence-by-sentence or copy boilerplate. Synthesize with crisp structure, sharp technical/business context, and clear takeaways for AI builders & engineers.
 3. Chinese article ("content_zh_md"): 750-1300 Chinese characters in clean Markdown with 3-4 informative ### subheadings (e.g. 事件背景与核心发布 / 关键技术与数据亮点 / 对开发者与行业的影响), concrete bullet points where helpful, zero fluff.
 4. English article ("content_en_md"): 320-550 words in clean Markdown with 3 informative ### subheadings.
 5. Also produce punchy editorial titles ("title_zh", "title_en"), 120-180 char list excerpts ("excerpt_zh", "excerpt_en"), one-sentence high-signal takeaways ("takeaway_zh", "takeaway_en"), and 3-5 clean entity tags ("tags").
