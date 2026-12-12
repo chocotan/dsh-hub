@@ -6,11 +6,25 @@ import { APP_CLIENT_SCRIPT } from './client-scripts.js';
 import { createSiteUrlHelper, type SsgConfig } from './config.js';
 import { loadCatalogFromSqlite } from './data-loader.js';
 import { serializeCompactCatalog } from './emit/catalog-json.js';
-import { buildDshIndexJson, buildLlmsTxt, buildRobotsTxt, buildRssFeedXml, buildSitemapXml } from './emit/feeds.js';
+import {
+  buildDshIndexJson,
+  buildLatestNewsJson,
+  buildLlmsTxt,
+  buildNewsRssFeedXml,
+  buildRobotsTxt,
+  buildRssFeedXml,
+  buildSitemapXml,
+} from './emit/feeds.js';
 import { renderCategoryPage } from './render/category.js';
 import { preRenderPluginMarkdown, renderPluginDetailPage } from './render/detail.js';
 import { renderHomePage } from './render/home.js';
 import { renderLayout } from './render/layout.js';
+import {
+  renderDailyArchivePage,
+  renderDailyDigestPage,
+  renderNewsArticlePage,
+  renderNewsHubPage,
+} from './render/news.js';
 import { renderSearchPage } from './render/search.js';
 import { renderSubmitPage } from './render/submit.js';
 import { APP_STYLESHEET } from './styles.js';
@@ -237,6 +251,81 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
       emitFile(`${prefix}plugins/${plugin.slug}/index.html`, html);
     }
   }
+
+  // 5b. Emit AI News Hub, Standalone News Articles, Daily Digest Issues & News RSS (EN + ZH)
+  const digestByDate = new Map(catalog.newsDigests.map((d) => [d.digestDate, d]));
+  const articlesByDate = new Map<string, typeof catalog.newsArticles>();
+  for (const a of catalog.newsArticles) {
+    let arr = articlesByDate.get(a.digestDate);
+    if (!arr) {
+      arr = [];
+      articlesByDate.set(a.digestDate, arr);
+    }
+    arr.push(a);
+  }
+
+  for (const locale of ['en', 'zh'] as const) {
+    const prefix = locale === 'en' ? '' : `${locale}/`;
+    emitFile(
+      `${prefix}news/index.html`,
+      renderNewsHubPage({
+        locale,
+        articles: catalog.newsArticles,
+        digests: catalog.newsDigests,
+        urls,
+        config,
+        cssHref,
+        jsHref,
+      }),
+    );
+    emitFile(
+      `${prefix}news/daily/index.html`,
+      renderDailyArchivePage({
+        locale,
+        digests: catalog.newsDigests,
+        urls,
+        config,
+        cssHref,
+        jsHref,
+      }),
+    );
+    emitFile(`${prefix}news/feed.xml`, buildNewsRssFeedXml(catalog, urls, locale));
+
+    for (let i = 0; i < catalog.newsDigests.length; i++) {
+      const digest = catalog.newsDigests[i]!;
+      const nextDigest = i > 0 ? catalog.newsDigests[i - 1]! : null;
+      const prevDigest = i + 1 < catalog.newsDigests.length ? catalog.newsDigests[i + 1]! : null;
+      emitFile(
+        `${prefix}news/daily/${digest.digestDate}/index.html`,
+        renderDailyDigestPage({
+          locale,
+          digest,
+          prevDigest,
+          nextDigest,
+          urls,
+          config,
+          cssHref,
+          jsHref,
+        }),
+      );
+    }
+
+    for (const article of catalog.newsArticles) {
+      if (!article.slug || article.slug.includes('..') || article.slug.includes('/')) continue;
+      const html = await renderNewsArticlePage({
+        locale,
+        article,
+        digest: digestByDate.get(article.digestDate) ?? null,
+        sameDayArticles: articlesByDate.get(article.digestDate) ?? [],
+        urls,
+        config,
+        cssHref,
+        jsHref,
+      });
+      emitFile(`${prefix}news/${article.digestDate}/${article.slug}/index.html`, html);
+    }
+  }
+  emitFile('/data/news-latest.json', buildLatestNewsJson(catalog, urls));
 
   // 6. Emit ecosystem & SEO files (index.json, sitemap.xml, robots.txt, llms.txt, 404.html, .nojekyll, CNAME)
   emitFile('/index.json', buildDshIndexJson(catalog, urls));

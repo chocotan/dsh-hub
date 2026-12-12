@@ -106,6 +106,7 @@ export async function translateMarkdownReadme(
         model,
         temperature: 0.2,
         max_tokens: maxTokens,
+        thinking: { type: 'disabled' },
         messages: [
           {
             role: 'system',

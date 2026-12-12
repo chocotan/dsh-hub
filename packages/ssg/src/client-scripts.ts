@@ -482,5 +482,20 @@ export const APP_CLIENT_SCRIPT = `(() => {
       window.open(url, '_blank', 'noopener,noreferrer');
     });
   }
+  // 11. AI News & Daily Digest category filter pills
+  document.querySelectorAll('[data-news-filter-root]').forEach((root) => {
+    const pills = root.querySelectorAll('[data-news-filter]');
+    const items = root.querySelectorAll('[data-news-cat]');
+    pills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const target = pill.getAttribute('data-news-filter') || 'all';
+        pills.forEach((p) => p.classList.toggle('active', p === pill));
+        items.forEach((el) => {
+          const cat = el.getAttribute('data-news-cat') || '';
+          el.style.display = target === 'all' || cat === target ? '' : 'none';
+        });
+      });
+    });
+  });
 })();
 `.trim();

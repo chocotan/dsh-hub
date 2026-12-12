@@ -40,11 +40,19 @@ function encodeNpmName(pkg) {
 }
 
 function detectReadmeLang(md) {
-  const sample = md.slice(0, 2500);
-  const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  const kana = (sample.match(/[\u3040-\u30ff]/g) ?? []).length;
+  // Strip HTML tags, URLs, and code blocks so shields.io badge walls don't fool CJK ratio detection
+  const stripped = String(md ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 3500);
+  const cjk = (stripped.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const kana = (stripped.match(/[\u3040-\u30ff]/g) ?? []).length;
   if (kana >= 15) return 'ja';
-  if (cjk >= 40 && cjk / Math.max(1, sample.length) > 0.12) return 'zh-CN';
+  if (cjk >= 30 && cjk / Math.max(1, stripped.length) > 0.08) return 'zh-CN';
   return 'en';
 }
 
@@ -157,7 +165,7 @@ async function main() {
       : '';
     const missingFilter = FORCE
       ? ''
-      : `AND NOT EXISTS (SELECT 1 FROM plugin_readmes r WHERE r.plugin_id = p.id AND length(r.content_md) > 40)`;
+      : `AND NOT EXISTS (SELECT 1 FROM plugin_readmes r WHERE r.plugin_id = p.id AND length(r.content_md) > 600)`;
     rows = db
       .prepare(
         `SELECT p.id, p.slug, p.owner, p.repo, p.subpath, p.default_branch, p.stars, p.weekly_downloads,

@@ -2,6 +2,7 @@ import { DSH_PRIMARY_CATEGORIES, type UiLocale } from '@dsh/core';
 import type { SiteUrlHelper } from '../config.js';
 import { escHtml } from '../html.js';
 import { getDictionary } from '../i18n.js';
+import { articlePath, digestPath } from '../render/news.js';
 import { pickLocalizedTldr } from '../render/table.js';
 import type { SsgCatalogData } from '../types.js';
 
@@ -112,6 +113,28 @@ ${altXml}
     }
   }
 
+  // AI News Hub, Daily Digest Archive, Daily Issues & Standalone News Articles (EN, ZH)
+  const newsHubAlts = urls.buildHreflangLinks('/news/', ['en', 'zh']);
+  const dailyIdxAlts = urls.buildHreflangLinks('/news/daily/', ['en', 'zh']);
+  for (const loc of ['en', 'zh'] as const) {
+    pushUrl(urls.absoluteLocalizedUrl(loc, '/news/'), newsHubAlts, today, 'daily', '0.9');
+    pushUrl(urls.absoluteLocalizedUrl(loc, '/news/daily/'), dailyIdxAlts, today, 'daily', '0.85');
+  }
+  for (const d of catalog.newsDigests) {
+    const p = digestPath(d.digestDate);
+    const alts = urls.buildHreflangLinks(p, ['en', 'zh']);
+    for (const loc of ['en', 'zh'] as const) {
+      pushUrl(urls.absoluteLocalizedUrl(loc, p), alts, d.digestDate, 'weekly', '0.85');
+    }
+  }
+  for (const a of catalog.newsArticles) {
+    const p = articlePath(a);
+    const alts = urls.buildHreflangLinks(p, ['en', 'zh']);
+    for (const loc of ['en', 'zh'] as const) {
+      pushUrl(urls.absoluteLocalizedUrl(loc, p), alts, a.digestDate, 'weekly', '0.8');
+    }
+  }
+
   // Indexable high-signal plugins (EN, ZH)
   for (const p of catalog.plugins) {
     if (!p.isIndexable) continue;
@@ -159,6 +182,9 @@ export function buildLlmsTxt(catalog: SsgCatalogData, urls: SiteUrlHelper): stri
     `- English Storefront: ${urls.absoluteLocalizedUrl('en', '/')}`,
     `- Chinese Storefront (中文): ${urls.absoluteLocalizedUrl('zh', '/')}`,
     `- Japanese Storefront (日本語): ${urls.absoluteLocalizedUrl('ja', '/')}`,
+    `- AI News Hub (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/')} , ${urls.absoluteLocalizedUrl('zh', '/news/')}`,
+    `- AI Daily Digest Archive (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/daily/')} , ${urls.absoluteLocalizedUrl('zh', '/news/daily/')}`,
+    `- AI News RSS (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/feed.xml')} , ${urls.absoluteLocalizedUrl('zh', '/news/feed.xml')}`,
     `- DSH 0.2.1+ Format-1 Index Source: ${urls.absoluteUrl('/index.json')}`,
     `- Client Search Catalog (EN / ZH): ${urls.absoluteUrl('/data/catalog.en.json')} , ${urls.absoluteUrl('/data/catalog.zh.json')}`,
     `- RSS Feed (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/feed.xml')} , ${urls.absoluteLocalizedUrl('zh', '/feed.xml')}`,
@@ -215,4 +241,81 @@ ${itemsXml}
 </channel>
 </rss>
 `;
+}
+
+export function buildNewsRssFeedXml(catalog: SsgCatalogData, urls: SiteUrlHelper, locale: 'en' | 'zh'): string {
+  const isZh = locale === 'zh';
+  const itemsXml = catalog.newsArticles
+    .slice(0, 60)
+    .map((a) => {
+      const link = urls.absoluteLocalizedUrl(locale, articlePath(a));
+      const pubDate = new Date((a.publishedAt || a.createdAt || Math.floor(Date.now() / 1000)) * 1000).toUTCString();
+      const title = isZh ? a.titleZh : a.titleEn;
+      const desc = isZh ? a.excerptZh : a.excerptEn;
+      return `  <item>
+    <title>${escHtml(title)}</title>
+    <link>${escHtml(link)}</link>
+    <guid isPermaLink="true">${escHtml(link)}</guid>
+    <pubDate>${pubDate}</pubDate>
+    <category>${escHtml(a.category)}</category>
+    <description>${escHtml(desc)}</description>
+  </item>`;
+    })
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>${isZh ? 'DeepSeek Guide · 每日 AI 热点新闻与日报' : 'DeepSeek Guide · Daily AI News & Digest'}</title>
+  <link>${escHtml(urls.absoluteLocalizedUrl(locale, '/news/'))}</link>
+  <description>${isZh ? '每日 10-20 篇深度洗稿 AI 热点报道与独立 AI 日报特刊。' : '10-20 standalone deeply rewritten AI news stories & daily digest issues.'}</description>
+  <lastBuildDate>${new Date(catalog.generatedAtIso).toUTCString()}</lastBuildDate>
+${itemsXml}
+</channel>
+</rss>
+`;
+}
+
+export function buildLatestNewsJson(catalog: SsgCatalogData, urls: SiteUrlHelper): string {
+  const latest = catalog.newsDigests[0] ?? null;
+  return (
+    JSON.stringify(
+      {
+        generatedAt: catalog.generatedAtIso,
+        latestDigest: latest
+          ? {
+              digestDate: latest.digestDate,
+              issueNumber: latest.issueNumber,
+              titleZh: latest.titleZh,
+              titleEn: latest.titleEn,
+              introZh: latest.introZh,
+              introEn: latest.introEn,
+              trendsZh: latest.trendsZh,
+              trendsEn: latest.trendsEn,
+              urlZh: urls.absoluteLocalizedUrl('zh', digestPath(latest.digestDate)),
+              urlEn: urls.absoluteLocalizedUrl('en', digestPath(latest.digestDate)),
+              articleCount: latest.articles.length,
+            }
+          : null,
+        articles: catalog.newsArticles.slice(0, 30).map((a) => ({
+          id: a.id,
+          digestDate: a.digestDate,
+          slug: a.slug,
+          rank: a.rank,
+          category: a.category,
+          titleZh: a.titleZh,
+          titleEn: a.titleEn,
+          takeawayZh: a.takeawayZh,
+          takeawayEn: a.takeawayEn,
+          tags: a.tags,
+          sourceName: a.sourceName,
+          sourceUrl: a.sourceUrl,
+          urlZh: urls.absoluteLocalizedUrl('zh', articlePath(a)),
+          urlEn: urls.absoluteLocalizedUrl('en', articlePath(a)),
+        })),
+      },
+      null,
+      2,
+    ) + '\n'
+  );
 }

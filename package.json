@@ -12,6 +12,7 @@
     "snapshot:pack": "node scripts/snapshot.mjs pack",
     "snapshot:unpack": "node scripts/snapshot.mjs unpack",
     "probe:readmes": "node scripts/probe-readmes.mjs --indexable-only",
+    "news:daily": "node scripts/fetch-ai-news.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
     "test:watch": "vitest",

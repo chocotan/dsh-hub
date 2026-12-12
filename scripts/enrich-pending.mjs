@@ -112,11 +112,18 @@ function encodeNpmName(pkg) {
 }
 
 function detectReadmeLang(md) {
-  const sample = md.slice(0, 2500);
-  const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  const kana = (sample.match(/[\u3040-\u30ff]/g) ?? []).length;
+  const stripped = String(md ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 3500);
+  const cjk = (stripped.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const kana = (stripped.match(/[\u3040-\u30ff]/g) ?? []).length;
   if (kana >= 15) return 'ja';
-  if (cjk >= 40 && cjk / Math.max(1, sample.length) > 0.12) return 'zh-CN';
+  if (cjk >= 30 && cjk / Math.max(1, stripped.length) > 0.08) return 'zh-CN';
   return 'en';
 }
 
@@ -169,7 +176,8 @@ async function fetchLiveArtifacts(row) {
 
     const [pkgText, primaryMd, zhMd, enMd] = await Promise.all([
       fetchTextSafe(pkgUrl, 5000),
-      readme ? Promise.resolve(null) : fetchFirstAvailable(primaryUrls, 5000),
+      // Always prefer GitHub README over cached/npm stubs when both exist
+      fetchFirstAvailable(primaryUrls, 5000),
       fetchFirstAvailable(zhUrls, 5000),
       fetchFirstAvailable(enUrls, 5000),
     ]);
@@ -178,6 +186,7 @@ async function fetchLiveArtifacts(row) {
     if (primaryMd) {
       const clipped = primaryMd.slice(0, 120_000);
       fetchedReadmes[detectReadmeLang(clipped)] = clipped;
+      readme = clipped;
     }
     if (zhMd && !fetchedReadmes['zh-CN']) {
       fetchedReadmes['zh-CN'] = zhMd.slice(0, 120_000);
@@ -307,6 +316,7 @@ async function callDeepSeekEditorial(row, artifacts, ruleHint, retryFeedback = n
       model: DEEPSEEK_MODEL,
       temperature: 0.3,
       max_tokens: DEEPSEEK_MAX_TOKENS,
+      thinking: { type: 'disabled' },
       messages,
     }),
     signal: AbortSignal.timeout(120_000),

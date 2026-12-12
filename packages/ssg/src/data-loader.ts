@@ -11,9 +11,13 @@ import {
   type Runtime,
 } from '@dsh/core';
 import type {
+  AiNewsCategory,
   CategoryStat,
   SsgCatalogData,
   SsgInsightRecord,
+  SsgNewsArticle,
+  SsgNewsDigest,
+  SsgNewsSourceRef,
   SsgPluginRecord,
   SsgReadmeRecord,
   SsgSourceRecord,
@@ -290,6 +294,117 @@ export function loadCatalogFromSqlite(dbPath: string): SsgCatalogData {
     }
     categories.sort((a, b) => b.count - a.count);
 
+    // Load standalone AI news articles & daily digest issues if tables exist
+    const newsArticles: SsgNewsArticle[] = [];
+    const newsDigests: SsgNewsDigest[] = [];
+    const hasNewsTables = Boolean(
+      db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_news_articles'`).get(),
+    );
+    if (hasNewsTables) {
+      interface RawArticleRow {
+        id: string;
+        digest_date: string;
+        slug: string;
+        rank: number;
+        category: string;
+        title_zh: string;
+        title_en: string;
+        excerpt_zh: string;
+        excerpt_en: string;
+        takeaway_zh: string;
+        takeaway_en: string;
+        content_zh_md: string;
+        content_en_md: string;
+        tags_json: string;
+        source_name: string;
+        source_url: string;
+        related_sources_json: string;
+        heat_score: number;
+        published_at: number;
+        created_at: number;
+        updated_at: number;
+      }
+      const validNewsCats = new Set<AiNewsCategory>(['llm', 'av-multimodal', 'ai-company', 'industry']);
+      const byDate = new Map<string, SsgNewsArticle[]>();
+      for (const r of db
+        .prepare(`SELECT * FROM ai_news_articles ORDER BY digest_date DESC, rank ASC`)
+        .all() as RawArticleRow[]) {
+        const cat: AiNewsCategory = validNewsCats.has(r.category as AiNewsCategory)
+          ? (r.category as AiNewsCategory)
+          : 'industry';
+        const article: SsgNewsArticle = {
+          id: r.id,
+          digestDate: r.digest_date,
+          slug: r.slug,
+          rank: r.rank,
+          category: cat,
+          titleZh: r.title_zh,
+          titleEn: r.title_en,
+          excerptZh: r.excerpt_zh,
+          excerptEn: r.excerpt_en,
+          takeawayZh: r.takeaway_zh,
+          takeawayEn: r.takeaway_en,
+          contentZhMd: r.content_zh_md,
+          contentEnMd: r.content_en_md,
+          tags: safeJsonParse<string[]>(r.tags_json, []),
+          sourceName: r.source_name,
+          sourceUrl: r.source_url,
+          relatedSources: safeJsonParse<SsgNewsSourceRef[]>(r.related_sources_json, []),
+          heatScore: r.heat_score ?? 50,
+          publishedAt: r.published_at ?? r.created_at ?? 0,
+          createdAt: r.created_at ?? 0,
+          updatedAt: r.updated_at ?? 0,
+        };
+        newsArticles.push(article);
+        let list = byDate.get(article.digestDate);
+        if (!list) {
+          list = [];
+          byDate.set(article.digestDate, list);
+        }
+        list.push(article);
+      }
+
+      const hasDigests = Boolean(
+        db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_news_digests'`).get(),
+      );
+      if (hasDigests) {
+        interface RawDigestRow {
+          digest_date: string;
+          issue_number: number;
+          title_zh: string;
+          title_en: string;
+          intro_zh: string;
+          intro_en: string;
+          trends_zh_json: string;
+          trends_en_json: string;
+          article_ids_json: string;
+          article_count: number;
+          created_at: number;
+          updated_at: number;
+        }
+        for (const r of db
+          .prepare(`SELECT * FROM ai_news_digests ORDER BY digest_date DESC`)
+          .all() as RawDigestRow[]) {
+          const articlesForDate = byDate.get(r.digest_date) ?? [];
+          newsDigests.push({
+            digestDate: r.digest_date,
+            issueNumber: r.issue_number,
+            titleZh: r.title_zh,
+            titleEn: r.title_en,
+            introZh: r.intro_zh,
+            introEn: r.intro_en,
+            trendsZh: safeJsonParse<string[]>(r.trends_zh_json, []),
+            trendsEn: safeJsonParse<string[]>(r.trends_en_json, []),
+            articleIds: safeJsonParse<string[]>(r.article_ids_json, []),
+            articleCount: r.article_count || articlesForDate.length,
+            articles: articlesForDate,
+            createdAt: r.created_at ?? 0,
+            updatedAt: r.updated_at ?? 0,
+          });
+        }
+      }
+    }
+
     return {
       plugins,
       categories,
@@ -297,6 +412,8 @@ export function loadCatalogFromSqlite(dbPath: string): SsgCatalogData {
       totalActive: plugins.length,
       indexableCount,
       editorialOverviewCount,
+      newsArticles,
+      newsDigests,
       generatedAtIso: new Date().toISOString(),
     };
   } finally {

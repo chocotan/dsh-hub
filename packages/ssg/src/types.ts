@@ -77,6 +77,53 @@ export interface CategoryStat {
   count: number;
 }
 
+export type AiNewsCategory = 'llm' | 'av-multimodal' | 'ai-company' | 'industry';
+
+export interface SsgNewsSourceRef {
+  name: string;
+  url: string;
+}
+
+export interface SsgNewsArticle {
+  id: string;
+  digestDate: string;
+  slug: string;
+  rank: number;
+  category: AiNewsCategory;
+  titleZh: string;
+  titleEn: string;
+  excerptZh: string;
+  excerptEn: string;
+  takeawayZh: string;
+  takeawayEn: string;
+  contentZhMd: string;
+  contentEnMd: string;
+  tags: string[];
+  sourceName: string;
+  sourceUrl: string;
+  relatedSources: SsgNewsSourceRef[];
+  heatScore: number;
+  publishedAt: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SsgNewsDigest {
+  digestDate: string;
+  issueNumber: number;
+  titleZh: string;
+  titleEn: string;
+  introZh: string;
+  introEn: string;
+  trendsZh: string[];
+  trendsEn: string[];
+  articleIds: string[];
+  articleCount: number;
+  articles: SsgNewsArticle[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface SsgCatalogData {
   plugins: SsgPluginRecord[];
   categories: CategoryStat[];
@@ -84,6 +131,8 @@ export interface SsgCatalogData {
   totalActive: number;
   indexableCount: number;
   editorialOverviewCount: number;
+  newsArticles: SsgNewsArticle[];
+  newsDigests: SsgNewsDigest[];
   generatedAtIso: string;
 }
 

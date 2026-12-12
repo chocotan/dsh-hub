@@ -47,6 +47,8 @@ export function renderLayout(props: LayoutProps): string {
   const canonical = urls.absoluteLocalizedUrl(locale, pathWithoutLocale);
   const hreflangs = urls.buildHreflangLinks(pathWithoutLocale, hreflangLocales);
   const homeHref = urls.localizedPath(locale, '/');
+  const newsHref = urls.localizedPath(locale === 'ja' ? 'en' : locale, '/news/');
+  const dailyHref = urls.localizedPath(locale === 'ja' ? 'en' : locale, '/news/daily/');
   const searchHref = urls.localizedPath(locale, '/search/');
   const submitHref = urls.localizedPath(locale, '/submit/');
   const resolvedTitle = fullTitle ?? `${title} — ${dict.siteName}`;
@@ -118,6 +120,8 @@ ${pvuvTag}
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="${escHtml(homeHref)}"${pathWithoutLocale === '/' ? ' class="active"' : ''}>${escHtml(dict.explore)}</a>
+        <a href="${escHtml(newsHref)}"${pathWithoutLocale === '/news/' || (pathWithoutLocale.startsWith('/news/') && !pathWithoutLocale.startsWith('/news/daily')) ? ' class="active"' : ''}>${escHtml(dict.aiNews)}</a>
+        <a href="${escHtml(dailyHref)}"${pathWithoutLocale.startsWith('/news/daily') ? ' class="active"' : ''}>${escHtml(dict.aiDailyDigest)}</a>
         <a href="${escHtml(searchHref)}"${pathWithoutLocale.startsWith('/search') ? ' class="active"' : ''}>${escHtml(dict.searchButton)}</a>
         <a href="${escHtml(submitHref)}"${pathWithoutLocale.startsWith('/submit') ? ' class="active"' : ''}>${escHtml(dict.submitPlugin)}</a>
       </nav>
@@ -140,6 +144,8 @@ ${bodyHtml}
   <div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
     <span>${escHtml(dict.siteName)} · ${escHtml(dict.tagline)}</span>
     <span style="display:flex;gap:16px;flex-wrap:wrap;">
+      <a href="${escHtml(newsHref)}">${escHtml(dict.aiNews)}</a>
+      <a href="${escHtml(dailyHref)}">${escHtml(dict.aiDailyDigest)}</a>
       <a href="${escHtml(submitHref)}">${escHtml(dict.submitPlugin)}</a>
       <a href="${escHtml(urls.withBase('/index.json'))}">index.json</a>
       <a href="${escHtml(urls.withBase('/llms.txt'))}">llms.txt</a>

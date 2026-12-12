@@ -24,6 +24,8 @@ export interface UiDictionary {
   searchPlaceholder: string;
   searchButton: string;
   submitPlugin: string;
+  aiNews: string;
+  aiDailyDigest: string;
   categories: string;
   newReleases: string;
   popularPlugins: string;
@@ -79,6 +81,8 @@ const EN_DICT: UiDictionary = {
   searchPlaceholder: 'Search by plugin title, owner/repo, or npm package...',
   searchButton: 'Search',
   submitPlugin: 'Submit',
+  aiNews: 'AI News',
+  aiDailyDigest: 'Daily Digest',
   categories: 'Categories',
   newReleases: 'Newest',
   popularPlugins: 'Popular',
@@ -188,6 +192,8 @@ const ZH_DICT: UiDictionary = {
   searchPlaceholder: '按插件标题、owner/repo 或 npm 包名搜索...',
   searchButton: '搜索',
   submitPlugin: '提交插件',
+  aiNews: 'AI 新闻',
+  aiDailyDigest: 'AI 日报',
   categories: '分类',
   newReleases: '最新收录',
   popularPlugins: 'Star 排行',
@@ -297,6 +303,8 @@ const JA_DICT: UiDictionary = {
   searchPlaceholder: 'プラグイン名・owner/repo・npm パッケージ名で検索...',
   searchButton: '検索',
   submitPlugin: '登録',
+  aiNews: 'AI ニュース',
+  aiDailyDigest: 'AI 日報',
   categories: 'カテゴリ',
   newReleases: '新着',
   popularPlugins: '人気順',

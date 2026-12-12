@@ -5,6 +5,7 @@ import { getDictionary } from '../i18n.js';
 import { buildHomeJsonLd, buildOgImageUrl, getHomeFaqs } from '../seo.js';
 import type { SsgCatalogData } from '../types.js';
 import { renderLayout } from './layout.js';
+import { digestPath } from './news.js';
 import { renderPluginTable } from './table.js';
 
 export function renderHomePage(params: {
@@ -68,6 +69,24 @@ export function renderHomePage(params: {
       : `Page 1 / ${totalPages} · ${catalog.totalActive.toLocaleString()} plugins`;
   const nextLabel = locale === 'zh' ? '下一页' : locale === 'ja' ? '次へ' : 'Next';
 
+  const latestDigest = catalog.newsDigests[0] ?? null;
+  const newsLocale = locale === 'zh' ? 'zh' : 'en';
+  const newsStripHtml = latestDigest
+    ? `<section class="panel home-news-strip" aria-label="${escHtml(dict.aiDailyDigest)}">
+  <div class="home-news-strip-left">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;" class="mono">
+      <span class="pill pill-accent">${locale === 'zh' ? `AI 日报 · 第 ${latestDigest.issueNumber} 期` : `AI Daily Digest #${latestDigest.issueNumber}`}</span>
+      <span class="muted">${escHtml(latestDigest.digestDate)} · ${latestDigest.articles.length} ${locale === 'zh' ? '篇深度洗稿' : 'articles'}</span>
+    </div>
+    <a class="home-news-strip-title" href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">${escHtml(locale === 'zh' ? latestDigest.titleZh : latestDigest.titleEn)}</a>
+  </div>
+  <div class="home-news-strip-actions mono">
+    <a class="pill pill-accent" style="padding:6px 12px;" href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">${locale === 'zh' ? '看本期日报 →' : 'Read Digest →'}</a>
+    <a class="pill" style="padding:6px 12px;" href="${escHtml(urls.localizedPath(newsLocale, '/news/'))}">${locale === 'zh' ? '全部 AI 新闻' : 'All AI News'}</a>
+  </div>
+</section>`
+    : '';
+
   const bodyHtml = `
 <section class="hero">
   <div class="hero-left">
@@ -96,6 +115,8 @@ export function renderHomePage(params: {
     </div>
   </div>
 </section>
+
+${newsStripHtml}
 
 <section class="search-section">
   <form class="hero-search" action="${escHtml(searchAction)}" method="get">
