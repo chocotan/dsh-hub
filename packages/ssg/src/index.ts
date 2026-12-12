@@ -1,0 +1,304 @@
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { APP_CLIENT_SCRIPT } from './client-scripts.js';
+import { createSiteUrlHelper, type SsgConfig } from './config.js';
+import { loadCatalogFromSqlite } from './data-loader.js';
+import { serializeCompactCatalog } from './emit/catalog-json.js';
+import { buildDshIndexJson, buildLlmsTxt, buildRobotsTxt, buildRssFeedXml, buildSitemapXml } from './emit/feeds.js';
+import { renderCategoryPage } from './render/category.js';
+import { preRenderPluginMarkdown, renderPluginDetailPage } from './render/detail.js';
+import { renderHomePage } from './render/home.js';
+import { renderLayout } from './render/layout.js';
+import { renderSearchPage } from './render/search.js';
+import { renderSubmitPage } from './render/submit.js';
+import { APP_STYLESHEET } from './styles.js';
+import type { BuildSummary } from './types.js';
+
+function shortHash(content: string): string {
+  return createHash('sha256').update(content).digest('hex').slice(0, 10);
+}
+
+function getArg(flag: string, argv = process.argv): string {
+  const idx = argv.indexOf(flag);
+  if (idx !== -1 && argv[idx + 1] && !argv[idx + 1]!.startsWith('--')) {
+    return argv[idx + 1]!.trim();
+  }
+  return '';
+}
+
+function resolveDefaultDbPath(): string {
+  const explicit = getArg('--db') || (process.env.DSH_SQLITE_PATH ?? '').trim();
+  if (explicit) return resolve(explicit);
+
+  const snapshotDb = resolve('data/catalog.sqlite');
+  if (existsSync(snapshotDb)) return snapshotDb;
+
+  const wranglerDir = resolve('.wrangler/state/v3/d1/miniflare-D1DatabaseObject');
+  if (existsSync(wranglerDir)) {
+    const files = readdirSync(wranglerDir)
+      .filter((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite')
+      .sort();
+    if (files.length > 0) return join(wranglerDir, files[0]!);
+  }
+  throw new Error('No SQLite database found. Pass --db <path> or unpack snapshot to data/catalog.sqlite.');
+}
+
+function resolveDefaultConfig(): SsgConfig {
+  const githubRepo = (getArg('--github-repo') || process.env.GITHUB_REPO || process.env.GITHUB_REPOSITORY || '').trim();
+  const customDomain = (getArg('--custom-domain') || process.env.CUSTOM_DOMAIN || '').trim();
+
+  let siteUrl = (getArg('--site-url') || process.env.SITE_URL || '').trim();
+  if (!siteUrl) {
+    if (customDomain) {
+      siteUrl = `https://${customDomain}`;
+    } else if (githubRepo && githubRepo.includes('/')) {
+      const [owner, repo] = githubRepo.split('/');
+      siteUrl =
+        repo?.toLowerCase() === `${owner?.toLowerCase()}.github.io`
+          ? `https://${owner}.github.io`
+          : `https://${owner}.github.io/${repo}`;
+    } else {
+      siteUrl = 'https://dsh-plugin-store.github.io';
+    }
+  }
+
+  const explicitBasePath = getArg('--base-path') || process.env.BASE_PATH;
+  const helper = createSiteUrlHelper(siteUrl, explicitBasePath || undefined);
+
+  return {
+    siteUrl: helper.siteUrl,
+    origin: helper.origin,
+    basePath: helper.basePath,
+    githubRepo,
+    customDomain,
+    pvuvSiteId: (process.env.PVUV_SITE_ID ?? '').trim(),
+    pvuvScriptUrl: (process.env.PVUV_SCRIPT_URL ?? '').trim(),
+    pvuvIngestUrl: (process.env.PVUV_INGEST_URL ?? '').trim(),
+    outDir: resolve(getArg('--out') || 'dist'),
+    dbPath: resolveDefaultDbPath(),
+    publicAssetsDir: resolve(getArg('--public-dir') || 'apps/web/public'),
+  };
+}
+
+export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> {
+  const startedAt = Date.now();
+  const urls = createSiteUrlHelper(config.siteUrl, config.basePath);
+
+  console.log(`[ssg] Loading catalog from ${config.dbPath}...`);
+  const catalog = loadCatalogFromSqlite(config.dbPath);
+  console.log(
+    `[ssg] Loaded ${catalog.totalActive.toLocaleString()} active plugins (${catalog.indexableCount.toLocaleString()} indexable, ${catalog.editorialOverviewCount} v3-editorial) in ${Date.now() - startedAt}ms`,
+  );
+
+  // Clean output directory cleanly
+  if (existsSync(config.outDir)) {
+    rmSync(config.outDir, { recursive: true, force: true });
+  }
+  mkdirSync(config.outDir, { recursive: true });
+
+  const createdDirs = new Set<string>([config.outDir]);
+  let filesWritten = 0;
+  let totalBytes = 0;
+
+  const emitFile = (relPath: string, content: string) => {
+    const cleanRel = relPath.replace(/^\/+/, '');
+    const fullPath = join(config.outDir, cleanRel);
+    const dir = dirname(fullPath);
+    if (!createdDirs.has(dir)) {
+      mkdirSync(dir, { recursive: true });
+      createdDirs.add(dir);
+    }
+    writeFileSync(fullPath, content, 'utf8');
+    filesWritten++;
+    totalBytes += Buffer.byteLength(content, 'utf8');
+  };
+
+  // 1. Copy public static assets (favicon.svg, og-en.png, og-zh.png)
+  if (existsSync(config.publicAssetsDir)) {
+    for (const fname of readdirSync(config.publicAssetsDir)) {
+      const src = join(config.publicAssetsDir, fname);
+      const dst = join(config.outDir, fname);
+      copyFileSync(src, dst);
+      filesWritten++;
+    }
+  }
+
+  // 2. Emit hashed external CSS & JS
+  const cssFile = `/assets/app.${shortHash(APP_STYLESHEET)}.css`;
+  const jsFile = `/assets/app.${shortHash(APP_CLIENT_SCRIPT)}.js`;
+  emitFile(cssFile, APP_STYLESHEET);
+  emitFile(jsFile, APP_CLIENT_SCRIPT);
+  const cssHref = urls.withBase(cssFile);
+  const jsHref = urls.withBase(jsFile);
+
+  // 3. Emit compact client search JSONs (global EN/ZH + per-category)
+  const catalogEnJson = serializeCompactCatalog(catalog.plugins, 'en');
+  const catalogZhJson = serializeCompactCatalog(catalog.plugins, 'zh');
+  const catalogEnHash = shortHash(catalogEnJson);
+  const catalogZhHash = shortHash(catalogZhJson);
+  emitFile('/data/catalog.en.json', catalogEnJson);
+  emitFile('/data/catalog.zh.json', catalogZhJson);
+  const catalogHrefFor = (loc: 'en' | 'zh' | 'ja') =>
+    loc === 'zh'
+      ? `${urls.withBase('/data/catalog.zh.json')}?v=${catalogZhHash}`
+      : `${urls.withBase('/data/catalog.en.json')}?v=${catalogEnHash}`;
+
+  const catJsonHrefMap = new Map<string, string>();
+  for (const stat of catalog.categories) {
+    const list = catalog.byCategory.get(stat.category) ?? [];
+    for (const loc of ['en', 'zh'] as const) {
+      const json = serializeCompactCatalog(list, loc);
+      const rel = `/data/cat/${stat.category}.${loc}.json`;
+      emitFile(rel, json);
+      catJsonHrefMap.set(`${stat.category}:${loc}`, `${urls.withBase(rel)}?v=${shortHash(json)}`);
+    }
+  }
+
+  // 4. Emit Home, Search, Submit, Category pages (EN, ZH, JA)
+  for (const locale of ['en', 'zh', 'ja'] as const) {
+    const prefix = locale === 'en' ? '' : `${locale}/`;
+    const catHref = catalogHrefFor(locale);
+
+    emitFile(
+      `${prefix}index.html`,
+      renderHomePage({
+        locale,
+        catalog,
+        urls,
+        config,
+        cssHref,
+        jsHref,
+        catalogJsonHref: catHref,
+      }),
+    );
+
+    emitFile(
+      `${prefix}search/index.html`,
+      renderSearchPage({
+        locale,
+        urls,
+        config,
+        cssHref,
+        jsHref,
+        catalogJsonHref: catHref,
+      }),
+    );
+
+    emitFile(
+      `${prefix}submit/index.html`,
+      renderSubmitPage({
+        locale,
+        urls,
+        config,
+        cssHref,
+        jsHref,
+      }),
+    );
+
+    emitFile(`${prefix}feed.xml`, buildRssFeedXml(catalog, urls, locale));
+
+    for (const stat of catalog.categories) {
+      const list = catalog.byCategory.get(stat.category) ?? [];
+      const catDataLoc = locale === 'zh' ? 'zh' : 'en';
+      emitFile(
+        `${prefix}categories/${stat.category}/index.html`,
+        renderCategoryPage({
+          locale,
+          category: stat.category,
+          plugins: list,
+          urls,
+          config,
+          cssHref,
+          jsHref,
+          catCatalogJsonHref: catJsonHrefMap.get(`${stat.category}:${catDataLoc}`) ?? catHref,
+        }),
+      );
+    }
+  }
+
+  // 5. Emit all plugin detail pages (EN + ZH) with pre-rendered markdown reuse
+  for (const plugin of catalog.plugins) {
+    // Reject unsafe path segments defensively
+    if (!plugin.slug || plugin.slug.includes('..')) continue;
+    const mdCache = await preRenderPluginMarkdown(plugin);
+    for (const locale of ['en', 'zh'] as const) {
+      const prefix = locale === 'en' ? '' : `${locale}/`;
+      const html = renderPluginDetailPage({
+        locale,
+        plugin,
+        mdCache,
+        urls,
+        config,
+        cssHref,
+        jsHref,
+      });
+      emitFile(`${prefix}plugins/${plugin.slug}/index.html`, html);
+    }
+  }
+
+  // 6. Emit ecosystem & SEO files (index.json, sitemap.xml, robots.txt, llms.txt, 404.html, .nojekyll, CNAME)
+  emitFile('/index.json', buildDshIndexJson(catalog, urls));
+  emitFile('/sitemap.xml', buildSitemapXml(catalog, urls));
+  emitFile('/robots.txt', buildRobotsTxt(urls));
+  emitFile('/llms.txt', buildLlmsTxt(catalog, urls));
+  emitFile('/.nojekyll', '');
+  if (config.customDomain) {
+    emitFile('/CNAME', `${config.customDomain}\n`);
+  }
+
+  // Friendly 404 page
+  emitFile(
+    '/404.html',
+    renderLayout({
+      locale: 'en',
+      title: 'Page Not Found',
+      description: 'The requested plugin or page could not be found.',
+      pathWithoutLocale: '/404.html',
+      noindex: true,
+      cssHref,
+      jsHref,
+      urls,
+      config,
+      bodyHtml: `<div class="panel" style="padding:48px 28px;text-align:center;">
+  <h1 style="margin:0 0 12px;font-size:28px;">404 — Page Not Found</h1>
+  <p class="sec-text" style="margin:0 0 22px;">This plugin URL may have moved or is not indexed yet.</p>
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+    <a class="btn-primary" style="display:inline-flex;align-items:center;" href="${urls.localizedPath('en', '/')}">Back to Registry</a>
+    <a class="pill" style="padding:10px 18px;" href="${urls.localizedPath('zh', '/')}">返回中文首页</a>
+  </div>
+</div>`,
+    }),
+  );
+
+  const durationMs = Date.now() - startedAt;
+  const summary: BuildSummary = {
+    totalPlugins: catalog.totalActive,
+    indexablePlugins: catalog.indexableCount,
+    editorialOverviews: catalog.editorialOverviewCount,
+    filesWritten,
+    totalBytes,
+    durationMs,
+    cssFile,
+    catalogEnBytes: Buffer.byteLength(catalogEnJson, 'utf8'),
+    catalogZhBytes: Buffer.byteLength(catalogZhJson, 'utf8'),
+  };
+
+  console.log(
+    `[ssg] Build complete in ${(durationMs / 1000).toFixed(2)}s | files=${filesWritten.toLocaleString()} | size=${(totalBytes / 1048576).toFixed(2)} MB | siteUrl=${urls.siteUrl}`,
+  );
+  console.log(
+    `[ssg] Catalog JSON: en=${(summary.catalogEnBytes / 1048576).toFixed(2)} MB, zh=${(summary.catalogZhBytes / 1048576).toFixed(2)} MB`,
+  );
+
+  return summary;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const cfg = resolveDefaultConfig();
+  buildStaticSite(cfg).catch((err) => {
+    console.error('[ssg] Build FAILED:', err);
+    process.exit(1);
+  });
+}

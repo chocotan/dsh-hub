@@ -1,0 +1,75 @@
+---
+import type { UiLocale } from '@dsh/core';
+import type { SearchResult } from '@dsh/db';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getDictionary, localizedPath } from '../lib/i18n.js';
+import { buildTagJsonLd } from '../lib/seo.js';
+import PluginTable from './PluginTable.astro';
+
+export interface Props {
+  locale: UiLocale;
+  tag: string;
+  result: SearchResult;
+  siteOrigin?: string;
+}
+
+const {
+  locale,
+  tag,
+  result,
+  siteOrigin = 'https://dsh-plugin-web.uzumakitenye.workers.dev',
+} = Astro.props;
+const dict = getDictionary(locale);
+const basePath = localizedPath(locale, `/tags/${encodeURIComponent(tag)}`);
+const totalPages = Math.max(1, Math.ceil(result.total / result.limit));
+const prevText = locale === 'zh' ? '上一页' : locale === 'ja' ? '前へ' : 'Prev';
+const nextText = locale === 'zh' ? '下一页' : locale === 'ja' ? '次へ' : 'Next';
+const tagDesc =
+  locale === 'zh'
+    ? `包含 #${tag} 标签的 ${result.total.toLocaleString()} 款 DeepSeek Harness (DSH) 插件合集与一键安装命令。`
+    : `Explore ${result.total.toLocaleString()} DeepSeek Harness (DSH) plugins tagged #${tag} with install commands and AI overviews.`;
+const tagJsonLd = buildTagJsonLd({ locale, tag, items: result.items, siteOrigin });
+---
+
+<BaseLayout
+  locale={locale}
+  title={`#${tag} — DeepSeek Harness Plugins`}
+  description={tagDesc}
+  keywords={`${tag},DeepSeek Harness,DSH plugin,dsh.bundle`}
+  pathWithoutLocale={`/tags/${encodeURIComponent(tag)}`}
+  siteOrigin={siteOrigin}
+  jsonLd={tagJsonLd}
+  noindex={result.total < 3}
+>
+  <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
+    <a href={localizedPath(locale, '/')}>{dict.siteName}</a>
+    <span class="sep">/</span>
+    <span class="sec-text">tags</span>
+    <span class="sep">/</span>
+    <span class="sec-text">#{tag}</span>
+  </nav>
+
+  <div class="page-header">
+    <div>
+      <h1>
+        #{tag} <span class="pill pill-accent" style="vertical-align:middle;margin-left:8px;">{result.total.toLocaleString()}</span>
+      </h1>
+    </div>
+  </div>
+
+  <PluginTable
+    plugins={result.items}
+    locale={locale}
+    startRank={(result.page - 1) * result.limit + 1}
+  />
+
+  {totalPages > 1 && (
+    <nav class="pager-bar mono" aria-label="Pagination">
+      {result.page > 1 && <a class="pill" href={`${basePath}?page=${result.page - 1}`}>← {prevText}</a>}
+      <span class="muted">
+        {locale === 'zh' ? `第 ${result.page} / ${totalPages} 页` : `Page ${result.page} / ${totalPages}`}
+      </span>
+      {result.page < totalPages && <a class="pill" href={`${basePath}?page=${result.page + 1}`}>{nextText} →</a>}
+    </nav>
+  )}
+</BaseLayout>

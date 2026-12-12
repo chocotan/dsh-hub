@@ -1,0 +1,32 @@
+---
+import PluginDetailView from '../../../components/PluginDetailView.astro';
+import { applyCacheHeader } from '../../../lib/cache.js';
+import { getWebEnv } from '../../../lib/env.js';
+import { isSupportedLocaleParam, splitPluginSlugAndVersion } from '../../../lib/i18n.js';
+import { getCachedPluginDetail, putCachedPluginDetail } from '../../../lib/kv-cache.js';
+import { ensurePluginReadmes, maybeEnqueueOverviewEnrich } from '../../../lib/readme-fallback.js';
+
+const lang = Astro.params.lang;
+if (!isSupportedLocaleParam(lang)) {
+  return new Response('Not Found', { status: 404 });
+}
+
+const raw = Astro.params.slug ?? '';
+const { slug, version } = splitPluginSlugAndVersion(raw);
+if (!slug) return new Response('Not Found', { status: 404 });
+
+const env = await getWebEnv();
+const { value: rawDetail, hit } = await getCachedPluginDetail(env.DB, env.CACHE_KV, slug, version);
+if (!rawDetail || (version && !rawDetail.selectedVersion)) {
+  return new Response('Plugin Not Found', { status: 404 });
+}
+const detail = await ensurePluginReadmes(env.DB, rawDetail, { kv: env.CACHE_KV });
+if (detail !== rawDetail) {
+  await putCachedPluginDetail(env.CACHE_KV, slug, detail, version);
+}
+await maybeEnqueueOverviewEnrich(env, detail);
+applyCacheHeader(Astro.response.headers, 'DETAIL');
+Astro.response.headers.set('X-DSH-Cache', hit ? 'HIT' : 'MISS');
+---
+
+<PluginDetailView locale={lang} detail={detail} siteOrigin={env.SITE_ORIGIN} />

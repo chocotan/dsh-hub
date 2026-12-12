@@ -1,0 +1,576 @@
+---
+import type { UiLocale } from '@dsh/core';
+import { getWebEnv } from '../lib/env.js';
+import {
+  buildHreflangLinks,
+  getDictionary,
+  localeToHtmlLang,
+  localizedPath,
+} from '../lib/i18n.js';
+
+export interface Props {
+  locale: UiLocale;
+  title: string;
+  /** Optional override for exact `<title>` without appending `— siteName` */
+  fullTitle?: string;
+  description: string;
+  keywords?: string;
+  pathWithoutLocale: string;
+  siteOrigin?: string;
+  jsonLd?: Record<string, unknown>;
+  ogImage?: string;
+  ogType?: 'website' | 'article';
+  noindex?: boolean;
+}
+
+const {
+  locale,
+  title,
+  fullTitle,
+  description,
+  keywords,
+  pathWithoutLocale,
+  siteOrigin = 'https://dsh-plugin-web.uzumakitenye.workers.dev',
+  jsonLd,
+  ogImage,
+  ogType = 'website',
+  noindex = false,
+} = Astro.props;
+
+const dict = getDictionary(locale);
+const htmlLang = localeToHtmlLang(locale);
+const originClean = siteOrigin.replace(/\/+$/, '');
+const canonical = `${originClean}${localizedPath(locale, pathWithoutLocale)}`;
+const hreflangs = buildHreflangLinks(originClean, pathWithoutLocale);
+const homeHref = localizedPath(locale, '/');
+const searchHref = localizedPath(locale, '/search');
+const submitHref = localizedPath(locale, '/submit');
+const resolvedTitle = fullTitle ?? `${title} — ${dict.siteName}`;
+const resolvedDescription = description.replace(/\s+/g, ' ').trim().slice(0, 165);
+const resolvedOgImage =
+  ogImage ?? (locale === 'zh' ? `${originClean}/og-zh.png` : `${originClean}/og-en.png`);
+const ogLocale = locale === 'zh' ? 'zh_CN' : locale === 'ja' ? 'ja_JP' : 'en_US';
+const robotsDirective = noindex
+  ? 'noindex, follow'
+  : 'index, follow, max-image-preview:large, max-snippet:-1';
+
+const runtimeEnv = await getWebEnv().catch(() => null);
+const pvuvSiteId = runtimeEnv?.PVUV_SITE_ID?.trim() || '';
+const pvuvScriptUrl = runtimeEnv?.PVUV_SCRIPT_URL?.trim() || '';
+const pvuvIngestUrl = runtimeEnv?.PVUV_INGEST_URL?.trim() || '';
+---
+
+<!doctype html>
+<html lang={htmlLang} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{resolvedTitle}</title>
+    <meta name="description" content={resolvedDescription} />
+    {keywords && <meta name="keywords" content={keywords} />}
+    <meta name="robots" content={robotsDirective} />
+    <meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={canonical} />
+    {hreflangs.map((h) => <link rel="alternate" hreflang={h.hreflang} href={h.href} />)}
+    <link rel="alternate" type="application/rss+xml" title={dict.siteName} href={localizedPath(locale, '/feed.xml')} />
+    <meta property="og:site_name" content={dict.siteName} />
+    <meta property="og:locale" content={ogLocale} />
+    <meta property="og:title" content={resolvedTitle} />
+    <meta property="og:description" content={resolvedDescription} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:image" content={resolvedOgImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={resolvedTitle} />
+    <meta name="twitter:description" content={resolvedDescription} />
+    <meta name="twitter:image" content={resolvedOgImage} />
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    {pvuvSiteId && pvuvScriptUrl && (
+      <script
+        defer
+        src={pvuvScriptUrl}
+        data-site={pvuvSiteId}
+        data-api={pvuvIngestUrl || undefined}
+      ></script>
+    )}
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('dsh-theme');
+          if (saved === 'light' || saved === 'dark') {
+            document.documentElement.setAttribute('data-theme', saved);
+          }
+        } catch {}
+      })();
+    </script>
+    <style is:global>
+      :root,
+      [data-theme="light"] {
+        --bg: #f6f3ec;
+        --surface: #ffffff;
+        --surface-2: #efeae0;
+        --surface-hover: #f7f4ee;
+        --border: #e4ddd0;
+        --border-strong: #cec5b4;
+        --text: #1c1917;
+        --text-2: #57534e;
+        --text-muted: #7c7469;
+        --accent: #c84b31;
+        --accent-hover: #a83a22;
+        --accent-soft: rgba(200, 75, 49, 0.09);
+        --accent-border: rgba(200, 75, 49, 0.28);
+        --on-accent: #ffffff;
+        --ok: #15803d;
+        --warn: #b45309;
+        --danger: #b91c1c;
+        --code-bg: #1e1b18;
+        --code-border: #332e29;
+        --code-text: #f3efe8;
+        --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.05), 0 1px 1px rgba(28, 25, 23, 0.03);
+        --shadow-md: 0 8px 24px rgba(28, 25, 23, 0.08);
+        --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Code", Menlo, Monaco, Consolas, monospace;
+        --sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      [data-theme="dark"] {
+        --bg: #161412;
+        --surface: #1f1c19;
+        --surface-2: #282420;
+        --surface-hover: #2c2723;
+        --border: #322d27;
+        --border-strong: #494139;
+        --text: #f3efe8;
+        --text-2: #bbb2a5;
+        --text-muted: #8c8376;
+        --accent: #e06a52;
+        --accent-hover: #ec826c;
+        --accent-soft: rgba(224, 106, 82, 0.14);
+        --accent-border: rgba(224, 106, 82, 0.36);
+        --on-accent: #161412;
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --danger: #f87171;
+        --code-bg: #100e0d;
+        --code-border: #2e2924;
+        --code-text: #f3efe8;
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+        --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.45);
+      }
+      * { box-sizing: border-box; }
+      html { color-scheme: light; }
+      html[data-theme="dark"] { color-scheme: dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--text);
+        font-size: 14px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      a { color: inherit; text-decoration: none; }
+      a.link { color: var(--accent); }
+      a.link:hover { color: var(--accent-hover); text-decoration: underline; }
+      code, pre { font-family: var(--mono); font-size: 12.5px; }
+      .wrap { max-width: 1080px; width: 100%; margin: 0 auto; padding: 0 24px; }
+
+      /* Sticky Warm Editorial Header */
+      header.site-header {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        height: 62px;
+        background: color-mix(in srgb, var(--bg) 88%, transparent);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+      .header-inner {
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .brand-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .brand-mark {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: -0.025em;
+        color: var(--text);
+      }
+      .brand-logo-icon { color: var(--accent); flex-shrink: 0; }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: 18px;
+        font-size: 13.5px;
+        color: var(--text-2);
+      }
+      .nav-links a {
+        padding: 5px 10px;
+        border-radius: 6px;
+        transition: color 150ms ease, background 150ms ease;
+      }
+      .nav-links a:hover { color: var(--text); background: var(--surface-2); }
+      .nav-links a.active { color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+      }
+      .lang-switch {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 2px;
+        background: var(--surface);
+      }
+      .lang-switch a {
+        padding: 3px 8px;
+        border-radius: 5px;
+        color: var(--text-muted);
+        transition: all 150ms ease;
+      }
+      .lang-switch a:hover { color: var(--text); }
+      .lang-switch a.active {
+        background: var(--surface-2);
+        color: var(--text);
+        font-weight: 600;
+      }
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--surface);
+        color: var(--text-2);
+        cursor: pointer;
+        transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+      }
+      .icon-btn:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-2); }
+
+      /* Generous Main Breathing Room + Sticky Footer Layout */
+      main.wrap {
+        flex: 1 0 auto;
+        padding: 48px 24px 88px;
+      }
+
+      /* Shared Primitives */
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-sm);
+      }
+      .page-breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+        color: var(--text-muted);
+      }
+      .page-breadcrumb a:hover { color: var(--accent); }
+      .page-breadcrumb .sep { opacity: 0.45; }
+      .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 16px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 24px;
+      }
+      .page-header h1 {
+        margin: 0;
+        font-size: clamp(24px, 2.75vw, 30px);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.2;
+      }
+      .page-header p {
+        margin: 8px 0 0;
+        font-size: 14.5px;
+        color: var(--text-2);
+        max-width: 680px;
+      }
+      .pager-bar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        margin-top: 24px;
+        font-size: 12.5px;
+      }
+      .pager-bar a:hover {
+        border-color: var(--accent-border);
+        color: var(--accent);
+      }
+      .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+      .muted { color: var(--text-muted); }
+      .sec-text { color: var(--text-2); }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text-2);
+        font-size: 11.5px;
+        font-family: var(--mono);
+        white-space: nowrap;
+      }
+      .pill-accent {
+        border-color: var(--accent-border);
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .cmd-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 14px;
+        background: var(--code-bg);
+        border: 1px solid var(--code-border);
+        border-radius: 8px;
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--code-text);
+      }
+      .cmd-box code {
+        overflow-x: auto;
+        white-space: nowrap;
+        scrollbar-width: none;
+        color: var(--code-text);
+      }
+      .cmd-prefix { color: var(--accent); user-select: none; margin-right: 7px; font-weight: 700; }
+      .copy-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-family: var(--sans);
+        font-weight: 500;
+        border: 1px solid var(--border-strong);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--text-2);
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: all 150ms ease;
+      }
+      .copy-btn:hover { color: var(--text); border-color: var(--accent-border); background: var(--surface-hover); }
+      .cmd-box .copy-btn {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.16);
+        color: #f3efe8;
+      }
+      .cmd-box .copy-btn:hover {
+        background: rgba(255, 255, 255, 0.15);
+        border-color: rgba(255, 255, 255, 0.3);
+        color: #ffffff;
+      }
+
+      /* Tables & Prose */
+      table.data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+      table.data-table th {
+        text-align: left;
+        padding: 11px 14px;
+        font-size: 11.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted);
+        border-bottom: 1px solid var(--border);
+        background: var(--surface-hover);
+      }
+      table.data-table td {
+        padding: 13px 14px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+      }
+      table.data-table tr:last-child td { border-bottom: 0; }
+      table.data-table tbody tr { transition: background 120ms ease; }
+      table.data-table tbody tr:hover { background: var(--surface-hover); }
+
+      .prose { color: var(--text-2); font-size: 14.5px; line-height: 1.75; }
+      .prose h1, .prose h2, .prose h3 {
+        color: var(--text);
+        letter-spacing: -0.02em;
+        margin: 1.45em 0 0.65em;
+        line-height: 1.3;
+      }
+      .prose h1 { font-size: 21px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+      .prose h2 { font-size: 17px; }
+      .prose h3 { font-size: 15px; }
+      .prose a { color: var(--accent); }
+      .prose a:hover { color: var(--accent-hover); text-decoration: underline; }
+      .prose code {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        padding: 1px 5px;
+        border-radius: 4px;
+        color: var(--text);
+      }
+      .prose pre {
+        background: var(--code-bg);
+        border: 1px solid var(--code-border);
+        color: var(--code-text);
+        padding: 14px 16px;
+        border-radius: 8px;
+        overflow-x: auto;
+      }
+      .prose pre code { background: transparent; border: 0; padding: 0; color: inherit; }
+      .prose blockquote {
+        margin: 1em 0;
+        padding: 4px 16px;
+        border-left: 3px solid var(--accent);
+        color: var(--text-muted);
+      }
+      .prose img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
+      .prose table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+      .prose th, .prose td { border: 1px solid var(--border); padding: 8px 11px; text-align: left; }
+
+      footer.site-footer {
+        flex-shrink: 0;
+        border-top: 1px solid var(--border);
+        background: color-mix(in srgb, var(--surface-2) 45%, var(--bg));
+        padding: 22px 0;
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+      footer.site-footer a:hover { color: var(--accent); }
+
+      @media (max-width: 680px) {
+        .nav-links { display: none; }
+        .wrap { padding: 0 16px; }
+        main.wrap { padding: 32px 16px 64px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <div class="brand-group">
+          <a class="brand-mark" href={homeHref}>
+            <svg class="brand-logo-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9L12 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              <path d="M12 12 21 7.5M12 12v9.5M12 12 3 7.5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+            </svg>
+            <span>{dict.siteName}</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary">
+            <a href={homeHref} class={pathWithoutLocale === '/' ? 'active' : ''}>{dict.explore}</a>
+            <a href={searchHref} class={pathWithoutLocale === '/search' ? 'active' : ''}>{dict.searchButton}</a>
+            <a href={submitHref} class={pathWithoutLocale === '/submit' ? 'active' : ''}>{dict.submitPlugin}</a>
+          </nav>
+        </div>
+
+        <div class="header-right">
+          <div class="lang-switch" aria-label="Language">
+            <a href={localizedPath('en', pathWithoutLocale)} class={locale === 'en' ? 'active' : ''}>EN</a>
+            <a href={localizedPath('zh', pathWithoutLocale)} class={locale === 'zh' ? 'active' : ''}>中文</a>
+            <a href={localizedPath('ja', pathWithoutLocale)} class={locale === 'ja' ? 'active' : ''}>日本語</a>
+          </div>
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <span>{dict.siteName} · {dict.tagline}</span>
+        <span style="display:flex;gap:16px;flex-wrap:wrap;">
+          <a href={submitHref}>{dict.submitPlugin}</a>
+          <a href="/index.json">index.json</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href={localizedPath(locale, '/feed.xml')}>RSS</a>
+          <a href="/sitemap.xml">Sitemap</a>
+        </span>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        const themeBtn = document.getElementById('theme-toggle');
+        if (themeBtn) {
+          themeBtn.addEventListener('click', () => {
+            const cur = document.documentElement.getAttribute('data-theme') || 'light';
+            const next = cur === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', next);
+            try { localStorage.setItem('dsh-theme', next); } catch {}
+          });
+        }
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+          const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+          const input = document.getElementById('hero-search-input');
+          if (input) {
+            e.preventDefault();
+            input.focus();
+          }
+        });
+
+        document.querySelectorAll('[data-copy-text]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const text = btn.getAttribute('data-copy-text') || '';
+            try {
+              await navigator.clipboard.writeText(text);
+              if (typeof window.pvuv === 'function') {
+                window.pvuv('event', 'copy_install_cmd', { command: text.slice(0, 120) });
+              }
+              const orig = btn.getAttribute('data-label-copy') || 'Copy';
+              const done = btn.getAttribute('data-label-copied') || 'Copied';
+              const span = btn.querySelector('.copy-label');
+              if (span) span.textContent = done;
+              else btn.textContent = done;
+              setTimeout(() => {
+                if (span) span.textContent = orig;
+                else btn.textContent = orig;
+              }, 1400);
+            } catch {}
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

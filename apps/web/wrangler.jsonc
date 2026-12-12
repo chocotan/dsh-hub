@@ -1,0 +1,45 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dsh-plugin-web",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dsh-plugin-store",
+      "database_id": "e3acb0d6-ce1e-4fd5-bce6-54d4e5e76f6b",
+      "migrations_dir": "../../packages/db/migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE_KV",
+      "id": "da78a8c33c0a41b295a4ce569bba2cd9"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "SYNC_QUEUE",
+        "queue": "sync-queue"
+      },
+      {
+        "binding": "ENRICH_QUEUE",
+        "queue": "enrich-queue"
+      }
+    ]
+  },
+  "vars": {
+    "SITE_ORIGIN": "https://dsh-plugin-web.uzumakitenye.workers.dev",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "DEEPSEEK_BASE_URL": "https://jkl.ooo/v1",
+    "DEEPSEEK_MODEL": "deepseek-v4.1-flash-1017",
+    "DEEPSEEK_MAX_TOKENS": "4096",
+    "PVUV_SCRIPT_URL": "https://pvuv-console.uzumakitenye.workers.dev/f.js",
+    "PVUV_INGEST_URL": "https://pvuv-ingest.uzumakitenye.workers.dev",
+    "PVUV_SITE_ID": ""
+  }
+}

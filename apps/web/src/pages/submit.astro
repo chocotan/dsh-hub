@@ -1,0 +1,10 @@
+---
+import SubmitView from '../components/SubmitView.astro';
+import { applyCacheHeader } from '../lib/cache.js';
+import { getWebEnv } from '../lib/env.js';
+
+const env = await getWebEnv();
+applyCacheHeader(Astro.response.headers, 'LISTING');
+---
+
+<SubmitView locale="en" turnstileSiteKey={env.TURNSTILE_SITE_KEY} siteOrigin={env.SITE_ORIGIN} />

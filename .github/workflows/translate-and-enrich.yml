@@ -1,0 +1,141 @@
+name: Translate README & AI Enrich On-Demand
+
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: Comma-separated plugin slugs (e.g. bowenliang123/dsh-context)
+        type: string
+        required: true
+      rpm:
+        description: DeepSeek RPM limit (default 1 TPM)
+        type: number
+        default: 1
+      translate_only:
+        description: Only translate README without regenerating 5-section overview
+        type: boolean
+        default: false
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: data-pipeline
+  cancel-in-progress: false
+
+jobs:
+  translate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.issue.labels.*.name, 'translate-request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Parse & validate requested plugin slugs
+        id: parse
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SLUGS: ${{ inputs.slugs }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+        run: |
+          node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const eventName = process.env.EVENT_NAME;
+          let raw = '';
+          if (eventName === 'workflow_dispatch') {
+            raw = process.env.INPUT_SLUGS || '';
+          } else {
+            const body = process.env.ISSUE_BODY || '';
+            const m = /###\s*Plugin Slug\s*\r?\n+([^\r\n]+)/i.exec(body);
+            raw = m ? m[1].trim() : '';
+            if (!raw) {
+              const t = /\[Translate\]\s+([A-Za-z0-9._@/-]+)/i.exec(process.env.ISSUE_TITLE || '');
+              raw = t ? t[1].trim() : '';
+            }
+          }
+          const slugs = raw
+            .split(',')
+            .map((s) => s.trim().replace(/^\/+|\/+$/g, ''))
+            .filter((s) => /^[A-Za-z0-9._@-]+(?:\/[A-Za-z0-9._@-]+){1,4}$/.test(s))
+            .slice(0, 10);
+          if (slugs.length === 0) {
+            console.error('No valid plugin slug found.');
+            process.exit(1);
+          }
+          console.log('slugs=' + slugs.join(','));
+          console.log('first_slug=' + slugs[0]);
+          NODE
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download & unpack snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist-data data
+          gh release download data-snapshot --pattern 'dsh-catalog.sqlite.gz' --dir dist-data --clobber
+          node scripts/snapshot.mjs unpack --in dist-data/dsh-catalog.sqlite.gz --out data/catalog.sqlite
+
+      - name: Run DeepSeek translation & editorial overview
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1' }}
+          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL || 'deepseek-chat' }}
+          DEEPSEEK_MAX_TOKENS: ${{ vars.DEEPSEEK_MAX_TOKENS || '4096' }}
+        run: |
+          EXTRA=""
+          if [ "${{ inputs.translate_only }}" = "true" ]; then
+            EXTRA="--translate-only"
+          fi
+          node scripts/enrich-pending.mjs \
+            --db data/catalog.sqlite \
+            --slugs "${{ steps.parse.outputs.slugs }}" \
+            --translate-readme \
+            --rpm "${{ inputs.rpm || 1 }}" \
+            $EXTRA
+
+      - name: Pack & upload snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/snapshot.mjs pack --db data/catalog.sqlite --out dist-data/dsh-catalog.sqlite.gz
+          gh release upload data-snapshot dist-data/dsh-catalog.sqlite.gz --clobber
+
+      - name: Trigger GitHub Pages rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-pages.yml
+
+      - name: Comment and close Issue
+        if: ${{ github.event_name == 'issues' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SLUG: ${{ steps.parse.outputs.first_slug }}
+        run: |
+          BASE="${SITE_URL:-https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}}"
+          BASE="${BASE%/}"
+          gh issue comment "${{ github.event.issue.number }}" --body "✅ Translation & AI overview completed for \`${SLUG}\` and a fresh GitHub Pages deploy has been queued!
+
+- 中文页: ${BASE}/zh/plugins/${SLUG}/
+- English: ${BASE}/plugins/${SLUG}/"
+          gh issue close "${{ github.event.issue.number }}"

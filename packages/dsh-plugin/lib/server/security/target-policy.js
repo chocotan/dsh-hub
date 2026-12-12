@@ -1,0 +1,157 @@
+import { isNewerVersion, parseSemver } from '../../shared/semver.js';
+export const SELF_PACKAGE_NAME = 'dsh-store-plugin';
+const NPM_PACKAGE_RE = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+const SLUG_SEGMENT_RE = /^[@a-zA-Z0-9._-]+$/;
+const PROTECTED_BUNDLES = new Set([
+    '@deepseek-ai/dsh-base',
+    '@deepseek-ai/dsh-web-app',
+    '@deepseek-ai/dsh-headless',
+    '@deepseek-ai/dsh',
+]);
+export function isValidNpmPackageName(name) {
+    if (!name || name.length > 214 || name.startsWith('-'))
+        return false;
+    return NPM_PACKAGE_RE.test(name);
+}
+export function isProtectedBundle(name) {
+    return PROTECTED_BUNDLES.has(name) || name.startsWith('@deepseek-ai/dsh-');
+}
+/**
+ * Validates and normalizes a `/dsh-store/plugin/<slug>` path suffix.
+ * Rejects path traversal (`.`, `..`), percent-encoding tricks, query/fragment chars,
+ * and overly deep paths.
+ */
+export function validatePluginSlugPath(rawSuffix) {
+    const trimmed = rawSuffix.replace(/^\/+|\/+$/g, '');
+    if (!trimmed || trimmed.length > 256) {
+        return { ok: false, error: 'Invalid plugin slug' };
+    }
+    if (trimmed.includes('?') || trimmed.includes('#') || trimmed.includes('\\')) {
+        return { ok: false, error: 'Illegal characters in plugin slug' };
+    }
+    let decoded;
+    try {
+        decoded = decodeURIComponent(trimmed);
+    }
+    catch {
+        return { ok: false, error: 'Malformed percent-encoding in plugin slug' };
+    }
+    if (decoded.length > 256 || decoded.includes('?') || decoded.includes('#') || decoded.includes('\\')) {
+        return { ok: false, error: 'Illegal characters in decoded plugin slug' };
+    }
+    const segments = decoded.split('/');
+    if (segments.length < 1 || segments.length > 6) {
+        return { ok: false, error: 'Plugin slug segment count out of bounds' };
+    }
+    for (const seg of segments) {
+        if (!seg || seg === '.' || seg === '..' || !SLUG_SEGMENT_RE.test(seg)) {
+            return { ok: false, error: `Invalid slug segment: ${seg}` };
+        }
+    }
+    const encodedPath = segments.map((s) => encodeURIComponent(s)).join('/');
+    return { ok: true, slug: segments.join('/'), encodedPath };
+}
+/**
+ * Validates an install request strictly against the server's loaded catalog.
+ * Only catalog-verified npm packages are eligible for one-click install;
+ * GitHub-only plugins require manual CLI execution due to pnpm allowBuilds trust.
+ */
+export function resolveInstallTarget(requestedId, catalog) {
+    const id = requestedId.trim();
+    if (!id || id.length > 256 || id.startsWith('-')) {
+        return { ok: false, status: 400, error: 'Invalid plugin identifier' };
+    }
+    const lower = id.toLowerCase();
+    const entry = catalog.find((item) => item.slug.toLowerCase() === lower ||
+        item.id.toLowerCase() === lower ||
+        (item.npmName && item.npmName.toLowerCase() === lower));
+    if (!entry) {
+        return {
+            ok: false,
+            status: 404,
+            error: 'Plugin not found in loaded catalog. Refresh catalog before installing.',
+        };
+    }
+    if (!entry.npmName || !isValidNpmPackageName(entry.npmName)) {
+        return {
+            ok: false,
+            status: 422,
+            error: 'This plugin is not published as a verified npm bundle. Copy the `dsh plugin add` command and run it in your terminal to approve any GitHub allowBuilds prompts.',
+        };
+    }
+    if (isProtectedBundle(entry.npmName)) {
+        return { ok: false, status: 403, error: 'Cannot install or overwrite a protected DSH system bundle' };
+    }
+    const version = entry.latestVersion && parseSemver(entry.latestVersion) ? entry.latestVersion : null;
+    const installSpec = version ? `${entry.npmName}@${version}` : entry.npmName;
+    return { ok: true, packageName: entry.npmName, installSpec, version };
+}
+/**
+ * Validates an upgrade request against both the active profile's installed manifest
+ * and the loaded catalog (pins exact catalog version rather than blind @latest).
+ */
+export function resolveUpgradeTarget(packageName, installed, catalog, allowSelf = false) {
+    const name = packageName.trim();
+    if (!isValidNpmPackageName(name)) {
+        return { ok: false, status: 400, error: 'Invalid npm package name' };
+    }
+    if (isProtectedBundle(name)) {
+        return { ok: false, status: 403, error: 'Cannot upgrade a protected DSH system bundle' };
+    }
+    if (name === SELF_PACKAGE_NAME && !allowSelf) {
+        return { ok: false, status: 403, error: 'Self-upgrade requires explicit allowSelf confirmation' };
+    }
+    const inst = installed.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (!inst) {
+        return { ok: false, status: 404, error: `Plugin ${name} is not installed in this profile` };
+    }
+    if (inst.sourceKind !== 'npm') {
+        return {
+            ok: false,
+            status: 422,
+            error: `Cannot auto-upgrade non-npm plugin (${inst.sourceKind}: ${inst.spec})`,
+        };
+    }
+    const cat = catalog.find((c) => c.npmName?.toLowerCase() === name.toLowerCase());
+    if (!cat?.latestVersion || !parseSemver(cat.latestVersion)) {
+        return {
+            ok: false,
+            status: 404,
+            error: `No catalog target version available for ${name}`,
+        };
+    }
+    if (inst.installedVersion && !isNewerVersion(inst.installedVersion, cat.latestVersion)) {
+        return {
+            ok: false,
+            status: 409,
+            error: `${name} is already at version ${inst.installedVersion} (catalog latest: ${cat.latestVersion})`,
+        };
+    }
+    return {
+        ok: true,
+        packageName: inst.name,
+        installSpec: `${inst.name}@${cat.latestVersion}`,
+        version: cat.latestVersion,
+    };
+}
+export function validateUninstallTarget(packageName, installed, allowSelf = false) {
+    const name = packageName.trim();
+    if (!isValidNpmPackageName(name)) {
+        return { ok: false, status: 400, error: 'Invalid package name' };
+    }
+    if (isProtectedBundle(name)) {
+        return { ok: false, status: 403, error: 'Protected DSH system bundle cannot be removed' };
+    }
+    if (name === SELF_PACKAGE_NAME && !allowSelf) {
+        return { ok: false, status: 403, error: 'Removing dsh-store-plugin itself requires allowSelf: true' };
+    }
+    const inst = installed.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (!inst) {
+        return { ok: false, status: 404, error: `Plugin ${name} is not installed in this profile` };
+    }
+    if (!inst.removable) {
+        return { ok: false, status: 403, error: `Plugin ${name} is marked non-removable by DSH host` };
+    }
+    return { ok: true, packageName: inst.name };
+}
+//# sourceMappingURL=target-policy.js.map

@@ -1,0 +1,534 @@
+---
+import type { UiLocale } from '@dsh/core';
+import type { HomepageData } from '@dsh/db';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getDictionary, localizedPath } from '../lib/i18n.js';
+import { buildHomeJsonLd, buildOgImageUrl, getHomeFaqs } from '../lib/seo.js';
+import PluginTable from './PluginTable.astro';
+
+export interface Props {
+  locale: UiLocale;
+  data: HomepageData;
+  activeTab: 'popular' | 'new' | 'downloads' | 'name';
+  npmOnly: boolean;
+  recent7d: boolean;
+  siteOrigin?: string;
+}
+
+const {
+  locale,
+  data,
+  activeTab,
+  npmOnly,
+  recent7d,
+  siteOrigin = 'https://plugins.deepseek-harness.dev',
+} = Astro.props;
+
+const dict = getDictionary(locale);
+const homeHref = localizedPath(locale, '/');
+const searchAction = localizedPath(locale, '/search');
+const pluginBase = localizedPath(locale, '/plugins');
+const indexUrl = `${siteOrigin.replace(/\/+$/, '')}/index.json`;
+
+function buildHomeQuery(overrides: {
+  tab?: 'popular' | 'new' | 'downloads' | 'name';
+  npmOnly?: boolean;
+  recent7d?: boolean;
+  page?: number;
+}): string {
+  const params = new URLSearchParams();
+  const t = overrides.tab ?? activeTab;
+  const n = overrides.npmOnly ?? npmOnly;
+  const r = overrides.recent7d ?? recent7d;
+  const p = overrides.page ?? 1;
+  if (t !== 'popular') params.set('tab', t);
+  if (n) params.set('npm', '1');
+  if (r) params.set('recent', '7d');
+  if (p > 1) params.set('page', String(p));
+  const qs = params.toString();
+  return qs ? `${homeHref}?${qs}` : homeHref;
+}
+
+const totalPages = Math.max(1, Math.ceil(data.filteredTotal / data.limit));
+const startRank = (data.page - 1) * data.limit + 1;
+const resolvedOrigin = siteOrigin.replace(/\/+$/, '');
+
+const homeSeo =
+  locale === 'zh'
+    ? {
+        fullTitle: `DSH 插件商店 & 注册表 (${data.totalActive.toLocaleString()}+ DeepSeek Harness 插件) — 安装命令与 AI 指南`,
+        description: `收录 ${data.totalActive.toLocaleString()}+ 款 DeepSeek Harness (DSH) 社区插件，支持按 GitHub Stars、npm 周下载量与 23 大分类筛选，提供 dsh plugin add 一行安装命令与 AI 项目深度指南。`,
+        keywords:
+          'DeepSeek Harness 插件,DSH 插件,DSH 插件商店,DSH 插件市场,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,Cordis 插件',
+        faqHeading: 'DeepSeek Harness (DSH) 插件使用常见问题',
+      }
+    : locale === 'ja'
+      ? {
+          fullTitle: `DSH プラグインストア & 登録簿 (${data.totalActive.toLocaleString()}+ DeepSeek Harness プラグイン) — 導入ガイド`,
+          description: `${data.totalActive.toLocaleString()}+ 件の DeepSeek Harness (dsh.bundle) プラグインを npm・GitHub から自動収集。Stars・ダウンロード数順の検索、dsh plugin add コマンドと AI 解説を提供。`,
+          keywords: 'DeepSeek Harness プラグイン,DSH プラグイン,DSH プラグインストア,dsh plugin add,dshmarket,dsh.bundle',
+          faqHeading: 'DeepSeek Harness (DSH) プラグイン FAQ',
+        }
+      : {
+          fullTitle: `DSH Plugin Store & Registry (${data.totalActive.toLocaleString()}+ DeepSeek Harness Plugins) — dsh plugin add`,
+          description: `Discover ${data.totalActive.toLocaleString()}+ verified DeepSeek Harness (DSH) plugins from npm & GitHub. Filter by Stars, weekly downloads, and 23 categories with one-line dsh plugin add commands and AI guides.`,
+          keywords:
+            'DeepSeek Harness plugins,DSH plugin,DSH plugin store,DSH plugin market,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,Cordis plugins',
+          faqHeading: 'DeepSeek Harness (DSH) Plugin FAQ',
+        };
+
+const homeFaqs = getHomeFaqs(locale, resolvedOrigin);
+const homeJsonLd = buildHomeJsonLd({
+  locale,
+  siteOrigin: resolvedOrigin,
+  totalActive: data.totalActive,
+  topPlugins: data.items,
+});
+const homeOgImage = buildOgImageUrl(resolvedOrigin, { locale });
+---
+
+<BaseLayout
+  locale={locale}
+  title={dict.tagline}
+  fullTitle={homeSeo.fullTitle}
+  description={homeSeo.description}
+  keywords={homeSeo.keywords}
+  pathWithoutLocale="/"
+  siteOrigin={resolvedOrigin}
+  jsonLd={homeJsonLd}
+  ogImage={homeOgImage}
+>
+  <!-- Compact Terminal Hero -->
+  <section class="hero">
+    <div class="hero-left">
+      <div class="hero-kicker mono muted">
+        <span>{data.totalActive} {dict.allPluginsCount}</span>
+        <span>·</span>
+        <span>npm · GitHub · dsh.bundle</span>
+      </div>
+      <h1>{dict.heroTitle}</h1>
+      <p class="sec-text">{dict.heroSubtitle}</p>
+    </div>
+
+    <div class="hero-right">
+      <div class="try-label mono muted">{dict.tryItNow}</div>
+      <div class="cmd-box">
+        <code><span class="cmd-prefix">$</span>dsh plugin --profile web add dshmarket</code>
+        <button
+          type="button"
+          class="copy-btn"
+          data-copy-text="dsh plugin --profile web add dshmarket"
+          data-label-copy={dict.copy}
+          data-label-copied={dict.copied}
+        >
+          <span class="copy-label">{dict.copy}</span>
+        </button>
+      </div>
+      <div class="index-bar mono">
+        <span class="muted">{dict.indexSourceLabel}:</span>
+        <code class="index-url">{indexUrl}</code>
+        <button
+          type="button"
+          class="copy-btn"
+          style="padding:2px 7px;font-size:11px;"
+          data-copy-text={indexUrl}
+          data-label-copy={dict.copy}
+          data-label-copied={dict.copied}
+        >
+          <span class="copy-label">{dict.copy}</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Full-width Search Bar with '/' Shortcut + Instant Dropdown -->
+  <section class="search-section">
+    <form class="hero-search" action={searchAction} method="get">
+      <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </svg>
+      <input
+        id="hero-search-input"
+        type="search"
+        name="q"
+        placeholder={dict.searchPlaceholder}
+        autocomplete="off"
+      />
+      <kbd class="kbd-hint mono">/</kbd>
+      <div id="hero-search-dropdown" class="search-dropdown" data-plugin-base={pluginBase}></div>
+    </form>
+
+    <!-- Horizontal Category Filter Strip -->
+    <div class="cat-strip" aria-label={dict.categories}>
+      <a class="cat-pill active" href={homeHref}>
+        <span>{dict.allLabel}</span>
+        <span class="mono muted">{data.totalActive}</span>
+      </a>
+      {data.categories.map((cat) => (
+        <a class="cat-pill" href={localizedPath(locale, `/categories/${cat.category}`)}>
+          <span>{dict.categoryLabels[cat.category] ?? cat.category}</span>
+          <span class="mono muted">{cat.count}</span>
+        </a>
+      ))}
+    </div>
+  </section>
+
+  <!-- Sort Tabs + Quick Filter Toggles (npm one-click & Last 7 days) -->
+  <div class="toolbar-row">
+    <div class="lb-tabs">
+      <a href={buildHomeQuery({ tab: 'popular' })} class={activeTab === 'popular' ? 'active' : ''}>{dict.popularPlugins}</a>
+      <a href={buildHomeQuery({ tab: 'downloads' })} class={activeTab === 'downloads' ? 'active' : ''}>{dict.mostDownloaded}</a>
+      <a href={buildHomeQuery({ tab: 'new' })} class={activeTab === 'new' ? 'active' : ''}>{dict.newReleases}</a>
+      <a href={buildHomeQuery({ tab: 'name' })} class={activeTab === 'name' ? 'active' : ''}>{dict.sortNameAZ}</a>
+    </div>
+
+    <div class="filter-toggles">
+      <a href={buildHomeQuery({ npmOnly: !npmOnly })} class={`toggle-pill ${npmOnly ? 'on' : ''}`}>
+        <span class="toggle-box">{npmOnly ? '✓' : ''}</span>
+        <span>{dict.filterNpmOnly}</span>
+      </a>
+      <a href={buildHomeQuery({ recent7d: !recent7d })} class={`toggle-pill ${recent7d ? 'on' : ''}`}>
+        <span class="toggle-box">{recent7d ? '✓' : ''}</span>
+        <span>{dict.filterRecent7d}</span>
+      </a>
+    </div>
+  </div>
+
+  <PluginTable plugins={data.items} locale={locale} startRank={startRank} />
+
+  {totalPages > 1 && (
+    <nav class="home-pager mono" aria-label="Pagination">
+      {data.page > 1 && (
+        <a class="pill" href={buildHomeQuery({ page: data.page - 1 })}>
+          ← {locale === 'zh' ? '上一页' : locale === 'ja' ? '前へ' : 'Prev'}
+        </a>
+      )}
+      <span class="muted">
+        {locale === 'zh'
+          ? `第 ${data.page} / ${totalPages} 页 · 共 ${data.filteredTotal.toLocaleString()} 个插件`
+          : `Page ${data.page} / ${totalPages} · ${data.filteredTotal.toLocaleString()} plugins`}
+      </span>
+      {data.page < totalPages && (
+        <a class="pill" href={buildHomeQuery({ page: data.page + 1 })}>
+          {locale === 'zh' ? '下一页' : locale === 'ja' ? '次へ' : 'Next'} →
+        </a>
+      )}
+    </nav>
+  )}
+
+  <!-- Editorial FAQ Section (paired 1:1 with FAQPage JSON-LD for Google Rich Results & AI Search) -->
+  <section class="home-faq" aria-labelledby="home-faq-title">
+    <h2 id="home-faq-title">{homeSeo.faqHeading}</h2>
+    <div class="faq-list">
+      {homeFaqs.map((item, idx) => (
+        <details class="panel faq-item" open={idx === 0}>
+          <summary class="faq-q">{item.question}</summary>
+          <p class="faq-a">{item.answer}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const input = document.getElementById('hero-search-input');
+      const dd = document.getElementById('hero-search-dropdown');
+      if (!input || !dd) return;
+      const base = dd.getAttribute('data-plugin-base') || '/plugins';
+      let timer = null;
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        const q = input.value.trim();
+        if (q.length < 2) { dd.classList.remove('open'); dd.innerHTML = ''; return; }
+        timer = setTimeout(async () => {
+          try {
+            const res = await fetch('/api/search?q=' + encodeURIComponent(q) + '&limit=6');
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.items || data.items.length === 0) {
+              dd.classList.remove('open');
+              dd.innerHTML = '';
+              return;
+            }
+            dd.innerHTML = data.items.map((item) => {
+              const name = item.display_name.replace(/[<>&"]/g, '');
+              const slug = item.slug.replace(/[<>&"]/g, '');
+              const ver = (item.latest_version || '').replace(/[<>&"]/g, '');
+              return '<a href="' + base + '/' + encodeURI(item.slug) + '"><span><strong>' + name + '</strong> <small class="mono muted">' + slug + '</small></span><span class="pill">' + (ver ? 'v' + ver : 'dev') + '</span></a>';
+            }).join('');
+            dd.classList.add('open');
+          } catch {}
+        }, 160);
+      });
+      document.addEventListener('click', (e) => {
+        if (!dd.contains(e.target) && e.target !== input) dd.classList.remove('open');
+      });
+    })();
+  </script>
+</BaseLayout>
+
+<style>
+  .hero {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 36px;
+    align-items: center;
+    padding: 4px 0 36px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 28px;
+  }
+  .hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    margin-bottom: 12px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .hero h1 {
+    margin: 0 0 12px;
+    font-size: clamp(24px, 2.75vw, 31px);
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .hero p { margin: 0; font-size: 15px; line-height: 1.65; max-width: 540px; }
+  .try-label { font-size: 11px; letter-spacing: 0.08em; margin-bottom: 8px; font-weight: 600; }
+  .index-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 11.5px;
+    box-shadow: var(--shadow-sm);
+  }
+  .index-url {
+    color: var(--accent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .search-section { margin-bottom: 24px; }
+  .hero-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .hero-search .search-icon {
+    position: absolute;
+    left: 15px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .hero-search input {
+    width: 100%;
+    height: 46px;
+    padding: 0 44px 0 42px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 14.5px;
+    outline: none;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .hero-search input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .hero-search input::placeholder { color: var(--text-muted); }
+  .kbd-hint {
+    position: absolute;
+    right: 13px;
+    padding: 2px 7px;
+    font-size: 11px;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-2);
+    pointer-events: none;
+  }
+  .search-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    box-shadow: var(--shadow-md);
+    z-index: 40;
+    display: none;
+    overflow: hidden;
+  }
+  .search-dropdown.open { display: block; }
+  .search-dropdown a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 11px 15px;
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+  }
+  .search-dropdown a:last-child { border-bottom: 0; }
+  .search-dropdown a:hover { background: var(--surface-hover); }
+
+  .cat-strip { display: flex; flex-wrap: wrap; gap: 7px; }
+  .cat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12.5px;
+    color: var(--text-2);
+    transition: all 140ms ease;
+  }
+  .cat-pill:hover { border-color: var(--accent-border); color: var(--text); }
+  .cat-pill.active {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .toolbar-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .lb-tabs { display: flex; gap: 20px; }
+  .lb-tabs a {
+    padding: 9px 2px 11px;
+    font-size: 13.5px;
+    color: var(--text-muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: color 140ms ease;
+  }
+  .lb-tabs a:hover { color: var(--text); }
+  .lb-tabs a.active {
+    color: var(--accent);
+    font-weight: 600;
+    border-bottom-color: var(--accent);
+  }
+  .filter-toggles { display: flex; gap: 8px; padding-bottom: 8px; }
+  .toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12px;
+    color: var(--text-2);
+    transition: all 140ms ease;
+  }
+  .toggle-pill:hover { border-color: var(--border-strong); color: var(--text); }
+  .toggle-pill.on {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .toggle-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid var(--border-strong);
+    font-size: 10px;
+    line-height: 1;
+  }
+  .toggle-pill.on .toggle-box {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .home-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 24px;
+    font-size: 12.5px;
+  }
+  .home-pager a:hover {
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+
+  .home-faq {
+    margin-top: 44px;
+    padding-top: 28px;
+    border-top: 1px solid var(--border);
+  }
+  .home-faq h2 {
+    margin: 0 0 16px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .faq-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .faq-item {
+    padding: 0;
+    overflow: hidden;
+  }
+  .faq-q {
+    padding: 13px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .faq-q::-webkit-details-marker { display: none; }
+  .faq-q::after {
+    content: '+';
+    font-family: var(--mono);
+    color: var(--text-muted);
+    font-size: 15px;
+    margin-left: 12px;
+  }
+  .faq-item[open] .faq-q::after { content: '−'; color: var(--accent); }
+  .faq-a {
+    margin: 0;
+    padding: 0 18px 15px;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--text-2);
+  }
+
+  @media (max-width: 820px) {
+    .hero { grid-template-columns: 1fr; gap: 20px; }
+  }
+</style>

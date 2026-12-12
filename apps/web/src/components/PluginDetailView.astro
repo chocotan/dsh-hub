@@ -1,0 +1,939 @@
+---
+import { renderSafeMarkdown, type ReadmeLang, type UiLocale } from '@dsh/core';
+import type { PluginDetail } from '@dsh/db';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {
+  buildDshInstallCommand,
+  formatCompactNumber,
+  formatDateShort,
+  getDictionary,
+  localizedPath,
+  localeToReadmeLang,
+} from '../lib/i18n.js';
+import { buildOgImageUrl, buildPluginDetailJsonLd } from '../lib/seo.js';
+
+export interface Props {
+  locale: UiLocale;
+  detail: PluginDetail;
+  siteOrigin?: string;
+}
+
+const { locale, detail, siteOrigin = 'https://plugins.deepseek-harness.dev' } = Astro.props;
+const { plugin, sources, versions, selectedVersion, insights, readmes } = detail;
+const dict = getDictionary(locale);
+
+const category = insights?.category ?? 'other';
+const categoryLabel = dict.categoryLabels[category] ?? category;
+const pathWithoutLocale =
+  selectedVersion && selectedVersion.version !== plugin.latestVersion
+    ? `/plugins/${plugin.slug}/v/${encodeURIComponent(selectedVersion.version)}`
+    : `/plugins/${plugin.slug}`;
+const canonicalUrl = `${siteOrigin.replace(/\/+$/, '')}${localizedPath(locale, pathWithoutLocale)}`;
+const jsonLd = buildPluginDetailJsonLd(detail, canonicalUrl, locale, siteOrigin);
+
+const tldr =
+  locale === 'zh'
+    ? insights?.tldrZh ?? insights?.tldrEn ?? plugin.description ?? ''
+    : locale === 'ja'
+      ? insights?.tldrJa ?? insights?.tldrEn ?? plugin.description ?? ''
+      : insights?.tldrEn ?? plugin.description ?? '';
+
+const overviewMd =
+  locale === 'zh'
+    ? insights?.overviewZh ?? insights?.overviewEn ?? null
+    : locale === 'ja'
+      ? insights?.overviewJa ?? insights?.overviewEn ?? null
+      : insights?.overviewEn ?? insights?.overviewZh ?? null;
+
+const overviewHtml = overviewMd ? await renderSafeMarkdown(overviewMd) : null;
+
+const repoCtx =
+  plugin.owner && plugin.repo
+    ? {
+        owner: plugin.owner,
+        repo: plugin.repo,
+        defaultBranch: plugin.defaultBranch || 'main',
+        subpath: plugin.subpath || undefined,
+      }
+    : undefined;
+
+const snippets = selectedVersion?.installSnippets ?? {};
+const npmSource = sources.find((s) => s.sourceType === 'npm');
+const githubSource = sources.find((s) => s.sourceType === 'github');
+
+const npmInstallCmd = npmSource?.externalId
+  ? `dsh plugin --profile web add ${npmSource.externalId}`
+  : null;
+
+const githubInstallCmd =
+  plugin.owner && plugin.repo
+    ? plugin.subpath
+      ? `dsh plugin --profile web add "github:${plugin.owner}/${plugin.repo}#path:/${plugin.subpath.replace(/^\/+|\/+$/g, '')}"`
+      : `dsh plugin --profile web add github:${plugin.owner}/${plugin.repo}`
+    : null;
+
+const primaryInstallCmd =
+  npmInstallCmd ??
+  githubInstallCmd ??
+  buildDshInstallCommand({
+    cliSnippet: snippets.cli,
+    tgzUrl: snippets.tgz,
+    npmPackageName: npmSource?.externalId ?? null,
+    owner: plugin.owner,
+    repo: plugin.repo,
+    subpath: plugin.subpath,
+    defaultBranch: plugin.defaultBranch,
+    slug: plugin.slug,
+    displayName: plugin.displayName,
+  });
+
+const secondaryGithubCmd =
+  npmInstallCmd && githubInstallCmd && githubInstallCmd !== npmInstallCmd
+    ? githubInstallCmd
+    : null;
+
+const npmComment =
+  locale === 'zh'
+    ? '# 从 npm 安装（预构建，推荐）'
+    : locale === 'ja'
+      ? '# npm からインストール（ビルド済み・推奨）'
+      : '# from npm (prebuilt, recommended)';
+
+const ghComment =
+  locale === 'zh'
+    ? '# 从 GitHub 安装（首次可能提示在 pnpm-workspace.yaml 中确认 allowBuilds）'
+    : locale === 'ja'
+      ? '# GitHub からインストール（初回は allowBuilds の承認が必要な場合があります）'
+      : '# from GitHub (first run may prompt for allowBuilds approval)';
+
+const copyInstallLabel =
+  locale === 'zh' ? '复制安装命令' : locale === 'ja' ? 'コマンドをコピー' : 'Copy install';
+
+const readmeTabs: Array<{
+  id: string;
+  label: string;
+  html: string;
+  isTranslated: boolean;
+}> = [];
+
+const langOrder: Array<{ lang: ReadmeLang; label: string }> = [
+  { lang: 'en', label: 'README (EN)' },
+  { lang: 'zh-CN', label: 'README (中文)' },
+  { lang: 'ja', label: 'README (日本語)' },
+];
+
+for (const item of langOrder) {
+  const row = readmes[item.lang];
+  if (row?.contentMd) {
+    readmeTabs.push({
+      id: `doc-${item.lang}`,
+      label: item.label,
+      html: await renderSafeMarkdown(row.contentMd, repoCtx),
+      isTranslated: row.isTranslated === 1,
+    });
+  }
+}
+
+if (selectedVersion?.releaseNotes) {
+  readmeTabs.push({
+    id: 'doc-changelog',
+    label: `${dict.changelog} (${selectedVersion.version})`,
+    html: await renderSafeMarkdown(selectedVersion.releaseNotes, repoCtx),
+    isTranslated: false,
+  });
+}
+
+const preferredReadmeLang = localeToReadmeLang(locale);
+const preferredDocId = `doc-${preferredReadmeLang}`;
+const hasAnyRealReadme = Boolean(
+  readmes.en?.contentMd || readmes['zh-CN']?.contentMd || readmes.ja?.contentMd,
+);
+const missingPreferredReadme = hasAnyRealReadme && !readmes[preferredReadmeLang]?.contentMd;
+const preferredReadmeTabLabel =
+  preferredReadmeLang === 'zh-CN'
+    ? 'README (中文)'
+    : preferredReadmeLang === 'ja'
+      ? 'README (日本語)'
+      : 'README (EN)';
+const defaultDocId =
+  readmeTabs.find((t) => t.id === preferredDocId)?.id ?? readmeTabs[0]?.id ?? '';
+const verTag = selectedVersion ? ` v${selectedVersion.version}` : '';
+const seoFullTitle =
+  locale === 'zh'
+    ? `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel}插件安装与介绍 | DSH 插件商店`
+    : locale === 'ja'
+      ? `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} プラグイン導入ガイド | DSH ストア`
+      : `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} Plugin Install & Guide | DSH Store`;
+
+const seoDescription =
+  locale === 'zh'
+    ? `${tldr || `${plugin.displayName} DeepSeek Harness 插件`} 安装命令：${primaryInstallCmd}（★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? ` · 周下载 ${formatCompactNumber(plugin.weeklyDownloads)}` : ''}）。`
+    : locale === 'ja'
+      ? `${tldr || `${plugin.displayName} DeepSeek Harness プラグイン`} 導入コマンド: ${primaryInstallCmd}`
+      : `${tldr || `${plugin.displayName} plugin for DeepSeek Harness.`} Install: ${primaryInstallCmd} (★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? ` · ${formatCompactNumber(plugin.weeklyDownloads)}/wk` : ''}).`;
+
+const seoKeywords = Array.from(
+  new Set([
+    plugin.displayName,
+    ...(npmSource?.externalId ? [npmSource.externalId] : []),
+    'DeepSeek Harness',
+    'DSH plugin',
+    locale === 'zh' ? 'DSH 插件' : 'dsh plugin add',
+    categoryLabel,
+    ...(insights?.tags ?? []),
+  ]),
+).join(',');
+
+const ogImage = buildOgImageUrl(siteOrigin, { locale });
+---
+
+<BaseLayout
+  locale={locale}
+  title={`${plugin.displayName}${verTag}`}
+  fullTitle={seoFullTitle}
+  description={seoDescription}
+  keywords={seoKeywords}
+  pathWithoutLocale={pathWithoutLocale}
+  siteOrigin={siteOrigin}
+  jsonLd={jsonLd}
+  ogImage={ogImage}
+  ogType="article"
+>
+  <div class="detail-wrap">
+    <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
+      <a href={localizedPath(locale, '/')}>{dict.siteName}</a>
+      <span class="sep">/</span>
+      <a href={localizedPath(locale, `/categories/${category}`)}>{dict.categoryLabels[category]}</a>
+      <span class="sep">/</span>
+      <span class="sec-text">{plugin.displayName}</span>
+    </nav>
+
+    <!-- Header Plate (awesome-dsh-plugin inspired) -->
+    <header class="plate panel">
+      <div class="plate-top">
+        <span class="kicker mono">DeepSeek Harness Plugin</span>
+        <div class="plate-ext-links">
+          {npmSource && (
+            <a class="ext-link mono" href={npmSource.externalUrl} target="_blank" rel="noopener noreferrer">
+              npm ↗
+            </a>
+          )}
+          {(githubSource?.externalUrl ?? plugin.repoUrl) && (
+            <a class="ext-link mono" href={githubSource?.externalUrl ?? plugin.repoUrl!} target="_blank" rel="noopener noreferrer">
+              GitHub ↗
+            </a>
+          )}
+        </div>
+      </div>
+
+      <h1 class="plate-title">
+        <span class="title-slug-pair">
+          {plugin.owner && <span class="title-owner">{plugin.owner}/</span>}<span class="title-name">{plugin.displayName}</span>
+        </span>
+        {selectedVersion && <span class="pill pill-accent mono ver-pill">v{selectedVersion.version}</span>}
+      </h1>
+
+      <!-- Spec Row -->
+      <dl class="spec-row">
+        <div class="spec-item">
+          <dt>{dict.stars}</dt>
+          <dd class="mono">★ {formatCompactNumber(plugin.stars)}</dd>
+        </div>
+        {plugin.weeklyDownloads > 0 && (
+          <div class="spec-item">
+            <dt>{dict.downloadsWeek}</dt>
+            <dd class="mono">{formatCompactNumber(plugin.weeklyDownloads)}</dd>
+          </div>
+        )}
+        <div class="spec-item">
+          <dt>{dict.categories}</dt>
+          <dd>
+            <a class="spec-link" href={localizedPath(locale, `/categories/${category}`)}>
+              {dict.categoryLabels[category]}
+            </a>
+          </dd>
+        </div>
+        {npmSource && (
+          <div class="spec-item">
+            <dt>npm</dt>
+            <dd class="mono">{npmSource.externalId}</dd>
+          </div>
+        )}
+        {selectedVersion?.harnessCompat && (
+          <div class="spec-item">
+            <dt>{dict.compat}</dt>
+            <dd class="mono spec-compat" title={selectedVersion.harnessCompat}>
+              {selectedVersion.harnessCompat}
+            </dd>
+          </div>
+        )}
+        <div class="spec-item">
+          <dt>{dict.published}</dt>
+          <dd class="mono">{formatDateShort(selectedVersion?.publishedAt ?? plugin.latestPublishedAt)}</dd>
+        </div>
+        {plugin.license && (
+          <div class="spec-item">
+            <dt>{dict.license}</dt>
+            <dd class="mono">{plugin.license}</dd>
+          </div>
+        )}
+      </dl>
+
+      {tldr && <p class="plate-desc">{tldr}</p>}
+
+      {insights && insights.tags.length > 0 && (
+        <div class="tag-row">
+          {insights.tags.map((tag) => (
+            <a class="pill" href={localizedPath(locale, `/tags/${encodeURIComponent(tag)}`)}>#{tag}</a>
+          ))}
+        </div>
+      )}
+    </header>
+
+    <!-- Prominent Full-Width Install Panel -->
+    <section class="install-hero panel">
+      <div class="install-hero-head">
+        <h2>{dict.installTitle}</h2>
+      </div>
+
+      <div class="install-cmd-group">
+        <div class="cmd-comment mono">{npmInstallCmd ? npmComment : ghComment}</div>
+        <div class="install-bar">
+          <code class="install-code"><span class="cmd-dollar">$</span>{primaryInstallCmd}</code>
+          <button
+            type="button"
+            class="install-copy-btn"
+            data-copy-text={primaryInstallCmd}
+            data-label-copy={copyInstallLabel}
+            data-label-copied={dict.copied}
+          >
+            <span class="copy-label">{copyInstallLabel}</span>
+          </button>
+        </div>
+      </div>
+
+      {secondaryGithubCmd && (
+        <div class="install-cmd-group secondary-cmd">
+          <div class="cmd-comment mono">{ghComment}</div>
+          <div class="install-bar">
+            <code class="install-code"><span class="cmd-dollar">$</span>{secondaryGithubCmd}</code>
+            <button
+              type="button"
+              class="install-copy-btn"
+              data-copy-text={secondaryGithubCmd}
+              data-label-copy={copyInstallLabel}
+              data-label-copied={dict.copied}
+            >
+              <span class="copy-label">{copyInstallLabel}</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+
+    <!-- AI Project Overview -->
+    {overviewHtml && (
+      <section class="section-block">
+        <div class="section-label mono muted">{dict.overviewTitle}</div>
+        <div class="panel overview-card">
+          <div class="prose" set:html={overviewHtml} />
+        </div>
+      </section>
+    )}
+
+    <!-- Documentation & Changelog Tabs (Prominent, directly below AI Overview) -->
+    {readmeTabs.length > 0 && (
+      <section class="section-block" data-tab-group="docs">
+        <div class="doc-tabs-bar">
+          <div class="doc-tabs" data-doc-tabs-list>
+            {readmeTabs.map((tab) => (
+              <button
+                type="button"
+                class={`doc-tab-btn ${tab.id === defaultDocId ? 'active' : ''}`}
+                data-tab-target={tab.id}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          {missingPreferredReadme && (
+            <button
+              type="button"
+              class="translate-readme-btn"
+              data-translate-readme={preferredReadmeLang}
+              data-plugin-id={plugin.id}
+              data-tab-label={preferredReadmeTabLabel}
+              data-banner-text={dict.translatedBanner}
+              data-view-orig={dict.viewOriginal}
+              data-repo-url={plugin.repoUrl ?? ''}
+              data-label-idle={dict.translateReadmeBtn}
+              data-label-busy={dict.translatingReadme}
+              data-label-err={dict.translateReadmeFailed}
+            >
+              ✦ {dict.translateReadmeBtn}
+            </button>
+          )}
+        </div>
+        <div class="panel doc-body" data-doc-panels>
+          {readmeTabs.map((tab) => (
+            <div class={`tab-panel ${tab.id === defaultDocId ? 'active' : ''}`} id={tab.id}>
+              {tab.isTranslated && (
+                <div class="trans-bar">
+                  <span>{dict.translatedBanner}</span>
+                  {plugin.repoUrl && (
+                    <a class="link" href={plugin.repoUrl} target="_blank" rel="noopener noreferrer">
+                      {dict.viewOriginal} ↗
+                    </a>
+                  )}
+                </div>
+              )}
+              <div class="prose" set:html={tab.html} />
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <!-- Secondary Footer Details: Capabilities, Config Schema, Versions -->
+    <div class="secondary-meta-stack">
+      {insights && insights.capabilities.length > 0 && (
+        <details class="panel fold-card">
+          <summary class="fold-summary mono">
+            <span>{dict.capabilities}</span>
+            <span class="muted">{insights.capabilities.length}</span>
+          </summary>
+          <div class="fold-body">
+            <table class="data-table">
+              <tbody>
+                {insights.capabilities.map((cap) => (
+                  <tr>
+                    <td style="width:220px;"><code style="color:var(--accent-hover);">{cap.tool_name}</code></td>
+                    <td class="sec-text">{locale === 'zh' ? cap.desc_zh : cap.desc_en}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+
+      {selectedVersion && selectedVersion.configSchema.length > 0 && (
+        <details class="panel fold-card">
+          <summary class="fold-summary mono">
+            <span>{dict.configSchema}</span>
+            <span class="muted">{selectedVersion.configSchema.length}</span>
+          </summary>
+          <div class="fold-body">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>Required</th>
+                  <th>Default</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                {selectedVersion.configSchema.map((c) => (
+                  <tr>
+                    <td><code>{c.key}</code></td>
+                    <td class="mono">{c.required ? 'Yes' : 'No'}</td>
+                    <td><code class="muted">{c.default ?? '—'}</code></td>
+                    <td class="sec-text">{c.description || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+
+      {versions.length > 0 && (
+        <details class="panel fold-card">
+          <summary class="fold-summary mono">
+            <span>{dict.versionsMatrix}</span>
+            <span class="muted">{versions.length}</span>
+          </summary>
+          <div class="fold-body">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>{dict.version}</th>
+                  <th>{dict.compat}</th>
+                  <th>{dict.runtime}</th>
+                  <th>{dict.published}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {versions.map((v) => {
+                  const active = selectedVersion?.version === v.version;
+                  return (
+                    <tr>
+                      <td class="mono">
+                        <a
+                          class={active ? 'link' : ''}
+                          style={active ? 'font-weight:700;' : ''}
+                          href={localizedPath(locale, `/plugins/${plugin.slug}/v/${encodeURIComponent(v.version)}`)}
+                        >
+                          v{v.version}
+                        </a>
+                        {v.isPrerelease && <span class="pill" style="margin-left:6px;">pre</span>}
+                      </td>
+                      <td class="mono muted" style="font-size:12px;">{v.harnessCompat ?? '—'}</td>
+                      <td><span class="pill">{v.runtime}</span></td>
+                      <td class="mono muted">{formatDateShort(v.publishedAt)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </div>
+  </div>
+
+  <script is:inline>
+    (() => {
+      const bindTabs = (group) => {
+        const activate = (target) => {
+          const btns = group.querySelectorAll('[data-tab-target]');
+          const panels = group.querySelectorAll(':scope > .tab-panel, :scope > .doc-body > .tab-panel');
+          btns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab-target') === target));
+          panels.forEach((p) => p.classList.toggle('active', p.id === target));
+        };
+        group.addEventListener('click', (ev) => {
+          const btn = ev.target && ev.target.closest ? ev.target.closest('[data-tab-target]') : null;
+          if (!btn || !group.contains(btn)) return;
+          activate(btn.getAttribute('data-tab-target'));
+        });
+        return activate;
+      };
+
+      document.querySelectorAll('[data-tab-group]').forEach((group) => {
+        const activate = bindTabs(group);
+        const txBtn = group.querySelector('[data-translate-readme]');
+        if (!txBtn) return;
+
+        txBtn.addEventListener('click', async () => {
+          const targetLang = txBtn.getAttribute('data-translate-readme');
+          const pluginId = txBtn.getAttribute('data-plugin-id');
+          const tabLabel = txBtn.getAttribute('data-tab-label') || 'README';
+          const bannerText = txBtn.getAttribute('data-banner-text') || 'Translated by DeepSeek';
+          const viewOrig = txBtn.getAttribute('data-view-orig') || 'View Original';
+          const repoUrl = txBtn.getAttribute('data-repo-url') || '';
+          const idleLabel = txBtn.getAttribute('data-label-idle') || 'Translate';
+          const busyLabel = txBtn.getAttribute('data-label-busy') || 'Translating…';
+          const errLabel = txBtn.getAttribute('data-label-err') || 'Translation failed';
+
+          txBtn.disabled = true;
+          txBtn.textContent = busyLabel;
+
+          try {
+            const res = await fetch('/api/translate-readme', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ plugin_id: pluginId, target_lang: targetLang }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok || !data.html) {
+              throw new Error(data.error || errLabel);
+            }
+
+            const tabId = 'doc-' + targetLang;
+            const tabList = group.querySelector('[data-doc-tabs-list]');
+            const panelWrap = group.querySelector('[data-doc-panels]');
+
+            if (tabList && panelWrap && !document.getElementById(tabId)) {
+              const newBtn = document.createElement('button');
+              newBtn.type = 'button';
+              newBtn.className = 'doc-tab-btn';
+              newBtn.setAttribute('data-tab-target', tabId);
+              newBtn.textContent = tabLabel;
+              tabList.insertBefore(newBtn, tabList.firstChild);
+
+              const panel = document.createElement('div');
+              panel.className = 'tab-panel';
+              panel.id = tabId;
+
+              if (data.is_translated) {
+                const bar = document.createElement('div');
+                bar.className = 'trans-bar';
+                const span = document.createElement('span');
+                span.textContent = bannerText;
+                bar.appendChild(span);
+                if (repoUrl) {
+                  const link = document.createElement('a');
+                  link.className = 'link';
+                  link.href = repoUrl;
+                  link.target = '_blank';
+                  link.rel = 'noopener noreferrer';
+                  link.textContent = viewOrig + ' ↗';
+                  bar.appendChild(link);
+                }
+                panel.appendChild(bar);
+              }
+
+              const prose = document.createElement('div');
+              prose.className = 'prose';
+              prose.innerHTML = data.html;
+              panel.appendChild(prose);
+              panelWrap.appendChild(panel);
+            }
+
+            activate(tabId);
+            txBtn.remove();
+          } catch {
+            txBtn.disabled = false;
+            txBtn.textContent = '✦ ' + errLabel + ' · ' + idleLabel;
+          }
+        });
+      });
+    })();
+  </script>
+</BaseLayout>
+
+<style>
+  .detail-wrap {
+    width: 100%;
+  }
+
+  /* Header Plate */
+  .plate {
+    padding: 24px 28px;
+    margin-bottom: 20px;
+  }
+  .plate-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .kicker {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--accent);
+  }
+  .plate-ext-links {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+  }
+  .ext-link {
+    color: var(--text-2);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    padding: 4px 10px;
+    border-radius: 6px;
+    transition: border-color 120ms ease, color 120ms ease;
+  }
+  .ext-link:hover {
+    color: var(--accent);
+    border-color: var(--accent-border);
+  }
+  .plate-title {
+    margin: 0 0 18px;
+    font-size: clamp(24px, 3.2vw, 32px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .title-slug-pair {
+    display: inline;
+  }
+  .title-owner {
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  .ver-pill {
+    font-size: 12px;
+    vertical-align: middle;
+  }
+
+  /* Spec Row */
+  .spec-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 28px;
+    margin: 0 0 16px;
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .spec-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .spec-item dt {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+  .spec-item dd {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .spec-link {
+    color: var(--accent);
+  }
+  .spec-link:hover { color: var(--accent-hover); text-decoration: underline; }
+  .spec-compat {
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .plate-desc {
+    margin: 0 0 14px;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--text-2);
+  }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  /* Prominent Install Panel */
+  .install-hero {
+    padding: 22px 26px;
+    margin-bottom: 28px;
+    border-color: var(--accent-border);
+    background: var(--surface);
+  }
+  .install-hero-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .install-hero-head h2 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  .install-cmd-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .secondary-cmd {
+    margin-top: 14px;
+  }
+  .cmd-comment {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .install-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 16px;
+    border-radius: 8px;
+    background: var(--code-bg);
+    border: 1px solid var(--code-border);
+  }
+  .install-code {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--code-text);
+    overflow-x: auto;
+    white-space: nowrap;
+    flex: 1;
+    background: transparent !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  .cmd-dollar {
+    color: var(--accent);
+    font-weight: 700;
+    margin-right: 8px;
+    user-select: none;
+  }
+  .install-copy-btn {
+    flex-shrink: 0;
+    padding: 8px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 140ms ease, transform 120ms ease;
+    white-space: nowrap;
+  }
+  .install-copy-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+  /* Sections */
+  .section-block { margin-bottom: 26px; }
+  .section-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 10px;
+  }
+  .overview-card {
+    padding: 24px 28px;
+    border-left: 3px solid var(--accent);
+    background: var(--surface);
+  }
+  .overview-card .prose {
+    font-size: 14.5px;
+    line-height: 1.78;
+    color: var(--text-2);
+  }
+  .overview-card .prose :global(h3) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 22px 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .overview-card .prose :global(h3::before) {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+  .overview-card .prose :global(h3:first-child) { margin-top: 0; }
+  .overview-card .prose :global(p) { margin: 0 0 12px; }
+  .overview-card .prose :global(p:first-child) { margin-top: 0; }
+  .overview-card .prose :global(p:last-child) { margin-bottom: 0; }
+  .overview-card .prose :global(ul),
+  .overview-card .prose :global(ol) {
+    margin: 6px 0 14px;
+    padding-left: 20px;
+  }
+  .overview-card .prose :global(li) {
+    margin: 6px 0;
+  }
+  .overview-card .prose :global(strong) {
+    color: var(--text);
+    font-weight: 650;
+  }
+
+  .doc-tabs-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .doc-tabs {
+    display: flex;
+    gap: 18px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    margin-bottom: -1px;
+  }
+  .doc-tab-btn {
+    padding: 8px 2px 10px;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .doc-tab-btn:hover { color: var(--text); }
+  .doc-tab-btn.active { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
+  .translate-readme-btn {
+    padding: 5px 12px;
+    margin-bottom: 6px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    white-space: nowrap;
+  }
+  .translate-readme-btn:hover:not(:disabled) {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+  .translate-readme-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+  .doc-body { padding: 24px 28px; }
+  .trans-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    margin-bottom: 16px;
+    border-radius: 6px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .secondary-meta-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 20px;
+    margin-bottom: 24px;
+  }
+  .fold-card {
+    overflow: hidden;
+  }
+  .fold-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 16px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-2);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+  }
+  .fold-summary::-webkit-details-marker { display: none; }
+  .fold-summary:hover { color: var(--text); background: var(--surface-hover); }
+  .fold-body {
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  @media (max-width: 640px) {
+    .plate, .install-hero, .doc-body { padding: 16px; }
+    .install-bar { flex-direction: column; align-items: stretch; }
+    .install-copy-btn { width: 100%; text-align: center; }
+  }
+</style>

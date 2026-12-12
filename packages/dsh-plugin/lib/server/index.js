@@ -1,0 +1,132 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import z from '@deepseek-ai/schemastery';
+import { TaskCoordinator } from './installer/coordinator.js';
+import { DshCliInstallerStrategy } from './installer/dsh-cli.js';
+import { NativePluginManagerStrategy, } from './installer/plugin-manager.js';
+import { resolveActiveProfile, } from './profile/profile-resolver.js';
+import { StoreStateManager } from './profile/state-store.js';
+import { RegistryService } from './registry/service.js';
+import { buildStoreRoutes } from './routes/router.js';
+import { createHostAuthGate } from './security/auth-gate.js';
+export const name = 'dsh-store';
+const valueOf = (field) => typeof field?.get === 'function'
+    ? field.get()
+    : field;
+export const Config = z
+    .object({
+    profile: z.string().loose(),
+    registryUrl: z.string().loose(),
+    allowInsecurePrivateRegistry: z.boolean().loose(),
+})
+    .loose();
+function readSelfVersion() {
+    try {
+        const dir = dirname(fileURLToPath(import.meta.url));
+        const pkgPath = resolve(dir, '../../package.json');
+        const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+        return pkg.version ?? '0.1.0';
+    }
+    catch {
+        return '0.1.0';
+    }
+}
+/**
+ * DeepSeek Harness Cordis plugin entry for `dsh-store-plugin`.
+ *
+ * Key lifecycle guarantees (verified against @deepseek-ai/dsh@0.2.2-rc.5):
+ * - Subscribes to `connection` via `ctx.inject(['connection'])` (fail-closed until mounted).
+ * - Registers every HTTP route via `webCtx.effect(() => webCtx.webServer.register(...))`
+ *   so HMR / webServer reprovisioning cleanly disposes routes with zero duplicates.
+ * - Prefers native `ctx.pluginManager` (Strategy A) and falls back to `dsh plugin` CLI (Strategy B).
+ */
+export function apply(ctx, config = {}) {
+    const pluginVersion = readSelfVersion();
+    const configProfile = valueOf(config.profile);
+    const configRegistryUrl = valueOf(config.registryUrl);
+    const allowInsecurePrivateRegistry = valueOf(config.allowInsecurePrivateRegistry) === true;
+    const getProfile = () => resolveActiveProfile({
+        profileContext: ctx.get('profileContext'),
+        desktopProfiles: ctx.get('desktopProfiles'),
+        configProfile,
+    });
+    const getPluginManager = () => ctx.get('pluginManager');
+    // P0-1: Subscribe directly to 'connection' (HostConnectionService provides only 'connection')
+    let activeConnection;
+    ctx.inject(['connection'], (connCtx) => {
+        const conn = connCtx.get('connection');
+        activeConnection = conn;
+        connCtx.effect(() => {
+            return () => {
+                if (activeConnection === conn)
+                    activeConnection = undefined;
+            };
+        }, 'dsh-store: connection gate');
+    });
+    const authGate = createHostAuthGate(() => activeConnection ?? ctx.get('connection'));
+    const stateStore = new StoreStateManager({
+        dshHome: getProfile().dshHome,
+        cordisRegistryUrl: configRegistryUrl,
+    });
+    let activeWebOrigin = null;
+    const getUrlPolicy = () => ({
+        selfOrigin: activeWebOrigin,
+        allowInsecurePrivateRegistry,
+    });
+    const registry = new RegistryService({
+        getConfig: () => stateStore.getConfig(),
+        getUrlPolicy,
+    });
+    const cliStrategy = new DshCliInstallerStrategy(getProfile);
+    const nativeStrategy = new NativePluginManagerStrategy(getPluginManager, ctx);
+    const coordinator = new TaskCoordinator(() => {
+        const pm = getPluginManager();
+        if (pm && typeof pm.installBundle === 'function' && typeof pm.removeBundle === 'function') {
+            return nativeStrategy;
+        }
+        return cliStrategy;
+    });
+    // Cancel any active child process cleanly on plugin unload
+    ctx.effect(() => {
+        return () => {
+            void coordinator.cancelActive();
+        };
+    }, 'dsh-store: task cleanup');
+    // P0-6: Register every route via webCtx.effect so Cordis owns route disposal on reload
+    ctx.inject(['webServer'], (rawWebCtx) => {
+        const webCtx = rawWebCtx;
+        const webServer = webCtx.webServer ?? webCtx.get('webServer');
+        if (!webServer || typeof webServer.register !== 'function')
+            return;
+        try {
+            activeWebOrigin = typeof webServer.getOrigin === 'function' ? webServer.getOrigin() : null;
+        }
+        catch {
+            activeWebOrigin = null;
+        }
+        const routes = buildStoreRoutes({
+            pluginVersion,
+            getProfile,
+            getPluginManager,
+            stateStore,
+            registry,
+            coordinator,
+            authGate,
+            getUrlPolicy,
+        });
+        for (const route of routes) {
+            webCtx.effect(() => webServer.register(route), `dsh-store: route ${route.path}`);
+        }
+    });
+}
+export { buildStoreRoutes } from './routes/router.js';
+export { createHostAuthGate } from './security/auth-gate.js';
+export { verifySameOriginPost } from './security/origin-guard.js';
+export { validateRegistryUrl } from './security/url-policy.js';
+export { isProtectedBundle, isValidNpmPackageName, resolveInstallTarget, resolveUpgradeTarget, validatePluginSlugPath, validateUninstallTarget, } from './security/target-policy.js';
+export { StoreStateManager } from './profile/state-store.js';
+export { readInstalledPlugins } from './profile/inventory.js';
+export { RegistryService } from './registry/service.js';
+export { TaskCoordinator } from './installer/coordinator.js';
+//# sourceMappingURL=index.js.map

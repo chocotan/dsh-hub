@@ -1,0 +1,125 @@
+---
+import type { Category, UiLocale } from '@dsh/core';
+import type { SearchResult } from '@dsh/db';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getDictionary, localizedPath } from '../lib/i18n.js';
+import { buildCategoryJsonLd, buildOgImageUrl } from '../lib/seo.js';
+import PluginTable from './PluginTable.astro';
+
+export interface Props {
+  locale: UiLocale;
+  category: Category;
+  sort: 'stars' | 'downloads' | 'recent';
+  result: SearchResult;
+  siteOrigin?: string;
+}
+
+const {
+  locale,
+  category,
+  sort,
+  result,
+  siteOrigin = 'https://dsh-plugin-web.uzumakitenye.workers.dev',
+} = Astro.props;
+const dict = getDictionary(locale);
+const label = dict.categoryLabels[category] ?? category;
+const guidance = dict.categoryGuidance[category];
+const basePath = localizedPath(locale, `/categories/${category}`);
+const totalPages = Math.max(1, Math.ceil(result.total / result.limit));
+const prevText = locale === 'zh' ? '上一页' : locale === 'ja' ? '前へ' : 'Prev';
+const nextText = locale === 'zh' ? '下一页' : locale === 'ja' ? '次へ' : 'Next';
+
+const seoFullTitle =
+  locale === 'zh'
+    ? `DeepSeek Harness ${label}插件大全 (${result.total.toLocaleString()} 款) — DSH 插件商店`
+    : locale === 'ja'
+      ? `DeepSeek Harness ${label} プラグイン一覧 (${result.total.toLocaleString()} 件) — DSH ストア`
+      : `Best DeepSeek Harness ${label} Plugins (${result.total.toLocaleString()}) — DSH Plugin Store`;
+
+const seoDescription =
+  guidance
+    ? `${guidance} (${result.total.toLocaleString()} DSH plugins)`
+    : locale === 'zh'
+      ? `浏览 ${result.total.toLocaleString()} 款 DeepSeek Harness ${label}类插件，支持按 GitHub Stars 与 npm 周下载量排序并提供一键 dsh plugin add 安装命令。`
+      : `Browse ${result.total.toLocaleString()} DeepSeek Harness ${label} plugins ranked by GitHub Stars and weekly npm downloads with one-line dsh plugin add commands.`;
+
+const catJsonLd = buildCategoryJsonLd({
+  locale,
+  category,
+  label,
+  description: seoDescription,
+  total: result.total,
+  items: result.items,
+  siteOrigin,
+});
+const catOgImage = buildOgImageUrl(siteOrigin, { locale });
+---
+
+<BaseLayout
+  locale={locale}
+  title={`${label} — ${dict.categories}`}
+  fullTitle={seoFullTitle}
+  description={seoDescription}
+  keywords={`${label},DeepSeek Harness,DSH plugin,dsh.bundle,${category}`}
+  pathWithoutLocale={`/categories/${category}`}
+  siteOrigin={siteOrigin}
+  jsonLd={catJsonLd}
+  ogImage={catOgImage}
+>
+  <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
+    <a href={localizedPath(locale, '/')}>{dict.siteName}</a>
+    <span class="sep">/</span>
+    <span class="sec-text">{dict.categories}</span>
+    <span class="sep">/</span>
+    <span class="sec-text">{label}</span>
+  </nav>
+
+  <div class="page-header">
+    <div>
+      <h1>
+        {label} <span class="pill pill-accent" style="vertical-align:middle;margin-left:8px;">{result.total.toLocaleString()}</span>
+      </h1>
+      {guidance && <p>{guidance}</p>}
+    </div>
+
+    <div class="cat-sort-tabs">
+      <a href={`${basePath}?sort=stars`} class={sort === 'stars' ? 'active' : ''}>{dict.stars}</a>
+      <a href={`${basePath}?sort=downloads`} class={sort === 'downloads' ? 'active' : ''}>{dict.downloadsWeek}</a>
+      <a href={`${basePath}?sort=recent`} class={sort === 'recent' ? 'active' : ''}>{dict.published}</a>
+    </div>
+  </div>
+
+  <PluginTable
+    plugins={result.items}
+    locale={locale}
+    startRank={(result.page - 1) * result.limit + 1}
+  />
+
+  {totalPages > 1 && (
+    <nav class="pager-bar mono" aria-label="Pagination">
+      {result.page > 1 && <a class="pill" href={`${basePath}?sort=${sort}&page=${result.page - 1}`}>← {prevText}</a>}
+      <span class="muted">
+        {locale === 'zh'
+          ? `第 ${result.page} / ${totalPages} 页`
+          : `Page ${result.page} / ${totalPages}`}
+      </span>
+      {result.page < totalPages && <a class="pill" href={`${basePath}?sort=${sort}&page=${result.page + 1}`}>{nextText} →</a>}
+    </nav>
+  )}
+</BaseLayout>
+
+<style>
+  .cat-sort-tabs { display: flex; gap: 18px; font-size: 13.5px; }
+  .cat-sort-tabs a {
+    padding: 6px 2px 8px;
+    color: var(--text-muted);
+    border-bottom: 2px solid transparent;
+    transition: color 140ms ease;
+  }
+  .cat-sort-tabs a:hover { color: var(--text); }
+  .cat-sort-tabs a.active {
+    color: var(--accent);
+    font-weight: 600;
+    border-bottom-color: var(--accent);
+  }
+</style>

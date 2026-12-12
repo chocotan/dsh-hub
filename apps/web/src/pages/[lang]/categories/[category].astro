@@ -1,0 +1,26 @@
+---
+import { CATEGORIES, type Category } from '@dsh/core';
+import CategoryView from '../../../components/CategoryView.astro';
+import { applyCacheHeader } from '../../../lib/cache.js';
+import { getWebEnv } from '../../../lib/env.js';
+import { isSupportedLocaleParam } from '../../../lib/i18n.js';
+import { getCachedCategoryPlugins } from '../../../lib/kv-cache.js';
+
+const lang = Astro.params.lang;
+const catParam = Astro.params.category ?? '';
+if (!isSupportedLocaleParam(lang) || !CATEGORIES.includes(catParam as Category)) {
+  return new Response('Not Found', { status: 404 });
+}
+const category = catParam as Category;
+const sortRaw = Astro.url.searchParams.get('sort');
+const sort: 'stars' | 'downloads' | 'recent' =
+  sortRaw === 'downloads' || sortRaw === 'recent' ? sortRaw : 'stars';
+const page = Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1);
+
+const env = await getWebEnv();
+const { value: result, hit } = await getCachedCategoryPlugins(env.DB, env.CACHE_KV, category, page, 20, sort);
+applyCacheHeader(Astro.response.headers, 'LISTING');
+Astro.response.headers.set('X-DSH-Cache', hit ? 'HIT' : 'MISS');
+---
+
+<CategoryView locale={lang} category={category} sort={sort} result={result} siteOrigin={env.SITE_ORIGIN} />

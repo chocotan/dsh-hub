@@ -1,0 +1,218 @@
+import { DSH_PRIMARY_CATEGORIES, type UiLocale } from '@dsh/core';
+import type { SiteUrlHelper } from '../config.js';
+import { escHtml } from '../html.js';
+import { getDictionary } from '../i18n.js';
+import { pickLocalizedTldr } from '../render/table.js';
+import type { SsgCatalogData } from '../types.js';
+
+/**
+ * Emits DSH 0.2.1+ Format-1 `/index.json` catalog (compatible with `dsh plugin` and `packages/dsh-plugin`).
+ */
+export function buildDshIndexJson(catalog: SsgCatalogData, urls: SiteUrlHelper): string {
+  const enDict = getDictionary('en');
+  const zhDict = getDictionary('zh');
+  const categoriesMeta: Record<string, { title: { en: string; zh: string } }> = {};
+  for (const cat of [...DSH_PRIMARY_CATEGORIES, 'other'] as const) {
+    categoriesMeta[cat] = {
+      title: {
+        en: enDict.categoryLabels[cat] ?? cat,
+        zh: zhDict.categoryLabels[cat] ?? cat,
+      },
+    };
+  }
+
+  const plugins = catalog.plugins
+    .filter((p) => Boolean(p.npmPackageName && p.latestVersion))
+    .slice(0, 2000)
+    .map((p) => ({
+      name: p.npmPackageName!,
+      title: p.displayName,
+      description: {
+        en: p.insights?.tldrEn || p.description || '',
+        zh: p.insights?.tldrZh || p.description || '',
+      },
+      homepage: urls.absoluteLocalizedUrl('en', `/plugins/${p.slug}/`),
+      ...(p.repoUrl ? { repository: { url: p.repoUrl } } : {}),
+      metadata: {
+        category: p.category,
+        keywords: p.insights?.tags ?? [],
+        labels: [],
+        sortKeys: {},
+      },
+      versions: [
+        {
+          version: p.latestVersion!,
+          publishTimestamp: p.latestPublishedAt ?? Math.floor(Date.now() / 1000),
+          source: { type: 'npm' },
+          engines: p.versions[0]?.harnessCompat ? { dsh: p.versions[0].harnessCompat } : {},
+        },
+      ],
+    }));
+
+  return (
+    JSON.stringify({
+      format: 1,
+      title: {
+        en: 'DSH Plugin Registry',
+        zh: 'DSH 插件注册表',
+      },
+      description: {
+        en: 'Community DeepSeek Harness (dsh) plugins discovered from npm and GitHub.',
+        zh: '聚合 npm 官方库与 GitHub 的 DeepSeek Harness (dsh) 插件注册表。',
+      },
+      metadata: {
+        categories: categoriesMeta,
+        labels: {},
+        sortKeys: {},
+      },
+      plugins,
+    }) + '\n'
+  );
+}
+
+/**
+ * Emits `/sitemap.xml` gated by `isIndexablePlugin` so Google crawl budget concentrates
+ * on high-signal plugins (~1,264+ × 2 locales + homepages + 23 categories).
+ */
+export function buildSitemapXml(catalog: SsgCatalogData, urls: SiteUrlHelper): string {
+  const today = catalog.generatedAtIso.slice(0, 10);
+  const entries: string[] = [];
+
+  const pushUrl = (
+    loc: string,
+    alternates: Array<{ hreflang: string; href: string }>,
+    lastmod: string,
+    changefreq: string,
+    priority: string,
+  ) => {
+    const altXml = alternates
+      .map((a) => `    <xhtml:link rel="alternate" hreflang="${a.hreflang}" href="${escHtml(a.href)}" />`)
+      .join('\n');
+    entries.push(`  <url>
+    <loc>${escHtml(loc)}</loc>
+${altXml}
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>${changefreq}</changefreq>
+    <priority>${priority}</priority>
+  </url>`);
+  };
+
+  // Homepages (EN, ZH, JA)
+  const homeAlts = urls.buildHreflangLinks('/', ['en', 'zh', 'ja']);
+  for (const loc of ['en', 'zh', 'ja'] as const) {
+    pushUrl(urls.absoluteLocalizedUrl(loc, '/'), homeAlts, today, 'daily', '1.0');
+  }
+
+  // Category pages (EN, ZH)
+  for (const cat of catalog.categories) {
+    const p = `/categories/${cat.category}/`;
+    const alts = urls.buildHreflangLinks(p, ['en', 'zh', 'ja']);
+    for (const loc of ['en', 'zh'] as const) {
+      pushUrl(urls.absoluteLocalizedUrl(loc, p), alts, today, 'daily', '0.85');
+    }
+  }
+
+  // Indexable high-signal plugins (EN, ZH)
+  for (const p of catalog.plugins) {
+    if (!p.isIndexable) continue;
+    const encoded = p.slug
+      .split('/')
+      .map((s) => encodeURIComponent(s))
+      .join('/');
+    const path = `/plugins/${encoded}/`;
+    const alts = urls.buildHreflangLinks(path, ['en', 'zh']);
+    const lastmod = p.updatedAt ? new Date(p.updatedAt * 1000).toISOString().slice(0, 10) : today;
+    const prio = p.hasEditorialOverview ? '0.8' : '0.7';
+    for (const loc of ['en', 'zh'] as const) {
+      pushUrl(urls.absoluteLocalizedUrl(loc, path), alts, lastmod, 'weekly', prio);
+    }
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${entries.join('\n')}
+</urlset>
+`;
+}
+
+export function buildRobotsTxt(urls: SiteUrlHelper): string {
+  return [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /search/',
+    'Disallow: /zh/search/',
+    'Disallow: /ja/search/',
+    '',
+    `Sitemap: ${urls.absoluteUrl('/sitemap.xml')}`,
+    '',
+  ].join('\n');
+}
+
+export function buildLlmsTxt(catalog: SsgCatalogData, urls: SiteUrlHelper): string {
+  const top25 = catalog.plugins.slice(0, 25);
+  return [
+    '# DSH Plugin Store & Registry (DeepSeek Harness)',
+    '',
+    `> Open static plugin directory and AI-authored technical encyclopedia indexing ${catalog.totalActive.toLocaleString()} verified DeepSeek Harness (dsh.bundle) plugins from npm and GitHub.`,
+    '',
+    '## Key Endpoints',
+    `- English Storefront: ${urls.absoluteLocalizedUrl('en', '/')}`,
+    `- Chinese Storefront (中文): ${urls.absoluteLocalizedUrl('zh', '/')}`,
+    `- Japanese Storefront (日本語): ${urls.absoluteLocalizedUrl('ja', '/')}`,
+    `- DSH 0.2.1+ Format-1 Index Source: ${urls.absoluteUrl('/index.json')}`,
+    `- Client Search Catalog (EN / ZH): ${urls.absoluteUrl('/data/catalog.en.json')} , ${urls.absoluteUrl('/data/catalog.zh.json')}`,
+    `- RSS Feed (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/feed.xml')} , ${urls.absoluteLocalizedUrl('zh', '/feed.xml')}`,
+    `- XML Sitemap: ${urls.absoluteUrl('/sitemap.xml')}`,
+    '',
+    '## Install Syntax',
+    '- From npm (prebuilt, recommended): `dsh plugin --profile web add <npm-package>`',
+    '- From GitHub repository: `dsh plugin --profile web add github:<owner>/<repo>`',
+    '- From GitHub monorepo subpath: `dsh plugin --profile web add "github:<owner>/<repo>#path:/<subpath>"`',
+    '',
+    '## Canonical Categories (23)',
+    ...DSH_PRIMARY_CATEGORIES.map(
+      (c) => `- ${c}: ${urls.absoluteLocalizedUrl('en', `/categories/${c}/`)} (${urls.absoluteLocalizedUrl('zh', `/categories/${c}/`)})`,
+    ),
+    '',
+    '## Top Indexed Plugins',
+    ...top25.map(
+      (p) =>
+        `- [${p.displayName}](${urls.absoluteLocalizedUrl('en', `/plugins/${p.slug}/`)}) (★ ${p.stars}, ${p.npmPackageName ? `npm: ${p.npmPackageName}` : 'GitHub'}): ${p.insights?.tldrEn || p.description || ''}`,
+    ),
+    '',
+  ].join('\n');
+}
+
+export function buildRssFeedXml(catalog: SsgCatalogData, urls: SiteUrlHelper, locale: UiLocale): string {
+  const dict = getDictionary(locale);
+  const recent = [...catalog.plugins]
+    .sort((a, b) => (b.latestPublishedAt ?? b.createdAt) - (a.latestPublishedAt ?? a.createdAt))
+    .slice(0, 50);
+
+  const itemsXml = recent
+    .map((p) => {
+      const link = urls.absoluteLocalizedUrl(locale, `/plugins/${p.slug}/`);
+      const pubDate = new Date((p.latestPublishedAt ?? p.updatedAt ?? Math.floor(Date.now() / 1000)) * 1000).toUTCString();
+      const desc = pickLocalizedTldr(p, locale) || p.displayName;
+      return `  <item>
+    <title>${escHtml(p.displayName)}${p.latestVersion ? ` v${escHtml(p.latestVersion)}` : ''}</title>
+    <link>${escHtml(link)}</link>
+    <guid isPermaLink="true">${escHtml(link)}</guid>
+    <pubDate>${pubDate}</pubDate>
+    <description>${escHtml(desc)}</description>
+  </item>`;
+    })
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>${escHtml(dict.siteName)}</title>
+  <link>${escHtml(urls.absoluteLocalizedUrl(locale, '/'))}</link>
+  <description>${escHtml(dict.heroSubtitle)}</description>
+  <lastBuildDate>${new Date(catalog.generatedAtIso).toUTCString()}</lastBuildDate>
+${itemsXml}
+</channel>
+</rss>
+`;
+}

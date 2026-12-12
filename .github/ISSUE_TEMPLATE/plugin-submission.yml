@@ -1,0 +1,23 @@
+name: Submit a DSH Plugin
+description: Submit a GitHub repository or npm package containing a DeepSeek Harness (dsh.bundle) plugin.
+title: "[Submit] "
+labels: ["plugin-submission"]
+body:
+  - type: input
+    id: target
+    attributes:
+      label: Plugin Target
+      description: Enter an npm package name (e.g. `dshmarket`) or GitHub repo URL (monorepo `/tree/main/packages/foo` supported).
+      placeholder: "https://github.com/owner/repo or npm-package-name"
+    validations:
+      required: true
+  - type: dropdown
+    id: hint
+    attributes:
+      label: Source Hint
+      options:
+        - auto
+        - npm
+        - github
+    validations:
+      required: false

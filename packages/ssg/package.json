@@ -1,0 +1,19 @@
+{
+  "name": "@dsh/ssg",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --external:better-sqlite3 --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/index.mjs",
+    "typecheck": "tsc --noEmit",
+    "generate": "node dist/index.mjs"
+  },
+  "dependencies": {
+    "@dsh/core": "workspace:*",
+    "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "esbuild": "^0.25.0"
+  }
+}

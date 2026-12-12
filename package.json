@@ -1,0 +1,36 @@
+{
+  "name": "dsh-plugin-store",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:web": "pnpm --filter @dsh/web dev",
+    "dev:pipeline": "pnpm --filter @dsh/pipeline dev",
+    "build": "pnpm --filter @dsh/core build && pnpm --filter @dsh/db build && pnpm --filter @dsh/ssg build && pnpm --filter @dsh/pipeline build && pnpm --filter @dsh/web build && pnpm --filter dsh-store-plugin build",
+    "build:static": "pnpm --filter @dsh/core build && pnpm --filter @dsh/ssg build && node packages/ssg/dist/index.mjs",
+    "preview:static": "node scripts/preview-static.mjs",
+    "snapshot:pack": "node scripts/snapshot.mjs pack",
+    "snapshot:unpack": "node scripts/snapshot.mjs unpack",
+    "probe:readmes": "node scripts/probe-readmes.mjs --indexable-only",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:migrate:local": "pnpm --filter @dsh/pipeline exec wrangler d1 migrations apply dsh-plugin-store --local -y",
+    "db:migrate:remote": "pnpm --filter @dsh/pipeline exec wrangler d1 migrations apply dsh-plugin-store --remote",
+    "sync:catalog": "node scripts/sync-dsh-catalog.mjs",
+    "discover:new": "node scripts/discover-new.mjs",
+    "discover:and-enrich": "node scripts/discover-new.mjs --enrich",
+    "enrich:pending": "node scripts/enrich-pending.mjs",
+    "enrich:backfill": "node scripts/enrich-pending.mjs --missing-overview --concurrency 8 --limit 50",
+    "d1:push:remote": "node scripts/sync-local-to-remote-d1.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "@types/node": "^26.6.12",
+    "better-sqlite3": "^13.2.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
+  }
+}

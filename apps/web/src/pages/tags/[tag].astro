@@ -1,0 +1,16 @@
+---
+import { listPluginsByTag } from '@dsh/db';
+import TagView from '../../components/TagView.astro';
+import { applyCacheHeader } from '../../lib/cache.js';
+import { getWebEnv } from '../../lib/env.js';
+
+const tag = decodeURIComponent(Astro.params.tag ?? '').trim();
+if (!tag) return new Response('Tag Not Found', { status: 404 });
+const page = Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1);
+
+const env = await getWebEnv();
+const result = await listPluginsByTag(env.DB, tag, page, 20);
+applyCacheHeader(Astro.response.headers, 'LISTING');
+---
+
+<TagView locale="en" tag={tag} result={result} siteOrigin={env.SITE_ORIGIN} />

@@ -1,0 +1,88 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dsh-plugin-pipeline",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dsh-plugin-store",
+      "database_id": "e3acb0d6-ce1e-4fd5-bce6-54d4e5e76f6b",
+      "migrations_dir": "../../packages/db/migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE_KV",
+      "id": "da78a8c33c0a41b295a4ce569bba2cd9"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/15 * * * *", "0 */6 * * *"]
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "SYNC_QUEUE",
+        "queue": "sync-queue"
+      },
+      {
+        "binding": "ENRICH_QUEUE",
+        "queue": "enrich-queue"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "sync-queue",
+        "max_batch_size": 5,
+        "max_batch_timeout": 5,
+        "max_concurrency": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "sync-dlq"
+      },
+      {
+        "queue": "enrich-queue",
+        "max_batch_size": 1,
+        "max_batch_timeout": 5,
+        "max_concurrency": 1,
+        "max_retries": 5,
+        "dead_letter_queue": "enrich-dlq"
+      },
+      {
+        "queue": "sync-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 30,
+        "max_retries": 1
+      },
+      {
+        "queue": "enrich-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 30,
+        "max_retries": 1
+      }
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PLUGIN_ENRICHER_DO",
+        "class_name": "PluginEnricherDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PluginEnricherDO"]
+    }
+  ],
+  "vars": {
+    "DEEPSEEK_BASE_URL": "https://jkl.ooo/v1",
+    "DEEPSEEK_MODEL": "deepseek-v4.1-flash-1017",
+    "DEEPSEEK_MAX_TOKENS": "4096"
+  }
+}

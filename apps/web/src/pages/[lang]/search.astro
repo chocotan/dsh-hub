@@ -1,0 +1,35 @@
+---
+import { SearchQuerySchema, type Category, type Runtime } from '@dsh/core';
+import { searchPlugins } from '@dsh/db';
+import SearchView from '../../components/SearchView.astro';
+import { applyCacheHeader } from '../../lib/cache.js';
+import { getWebEnv } from '../../lib/env.js';
+import { isSupportedLocaleParam } from '../../lib/i18n.js';
+
+const lang = Astro.params.lang;
+if (!isSupportedLocaleParam(lang)) {
+  return new Response('Not Found', { status: 404 });
+}
+
+const q = (Astro.url.searchParams.get('q') ?? '').trim();
+const catRaw = Astro.url.searchParams.get('category') || undefined;
+const rtRaw = Astro.url.searchParams.get('runtime') || undefined;
+const page = Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1);
+
+const env = await getWebEnv();
+let result = null;
+let category: Category | undefined;
+let runtime: Runtime | undefined;
+
+if (q) {
+  const parsed = SearchQuerySchema.safeParse({ q, category: catRaw, runtime: rtRaw, page, limit: 20 });
+  if (parsed.success) {
+    category = parsed.data.category;
+    runtime = parsed.data.runtime;
+    result = await searchPlugins(env.DB, parsed.data);
+  }
+}
+applyCacheHeader(Astro.response.headers, 'API_READ');
+---
+
+<SearchView locale={lang} query={q} category={category} runtime={runtime} result={result} siteOrigin={env.SITE_ORIGIN} />

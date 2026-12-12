@@ -1,0 +1,118 @@
+name: Automated Plugin Submission
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: data-pipeline
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: contains(github.event.issue.labels.*.name, 'plugin-submission')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Parse target from Issue
+        id: parse
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+        run: |
+          node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const body = process.env.ISSUE_BODY || '';
+          const m = /###\s*Plugin Target\s*\r?\n+([^\r\n]+)/i.exec(body);
+          let target = m ? m[1].trim() : '';
+          if (!target) {
+            const t = /\[Submit\]\s+(.+)/i.exec(process.env.ISSUE_TITLE || '');
+            target = t ? t[1].trim() : '';
+          }
+          if (!target || target.length > 260) {
+            console.error('Invalid or empty plugin target');
+            process.exit(1);
+          }
+          console.log('target=' + target);
+          NODE
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download & unpack snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist-data data
+          gh release download data-snapshot --pattern 'dsh-catalog.sqlite.gz' --dir dist-data --clobber
+          node scripts/snapshot.mjs unpack --in dist-data/dsh-catalog.sqlite.gz --out data/catalog.sqlite
+
+      - name: Verify dsh.bundle and ingest target
+        id: ingest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/discover-new.mjs \
+            --db data/catalog.sqlite \
+            --target "${{ steps.parse.outputs.target }}" \
+            --json-out /tmp/submit-result.json
+          SLUG=$(node -e "const r=require('/tmp/submit-result.json'); console.log((r.slugs && r.slugs[0]) || '');")
+          echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
+
+      - name: Generate AI overview & bilingual README for submitted plugin
+        if: ${{ steps.ingest.outputs.slug != '' && env.HAS_DEEPSEEK == 'true' }}
+        env:
+          HAS_DEEPSEEK: ${{ secrets.DEEPSEEK_API_KEY != '' }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1' }}
+          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL || 'deepseek-chat' }}
+        run: |
+          node scripts/enrich-pending.mjs \
+            --db data/catalog.sqlite \
+            --slugs "${{ steps.ingest.outputs.slug }}" \
+            --translate-readme \
+            --rpm 1
+
+      - name: Pack & upload snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/snapshot.mjs pack --db data/catalog.sqlite --out dist-data/dsh-catalog.sqlite.gz
+          gh release upload data-snapshot dist-data/dsh-catalog.sqlite.gz --clobber
+
+      - name: Trigger GitHub Pages rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-pages.yml
+
+      - name: Comment & close Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SLUG: ${{ steps.ingest.outputs.slug }}
+        run: |
+          BASE="${SITE_URL:-https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}}"
+          BASE="${BASE%/}"
+          gh issue comment "${{ github.event.issue.number }}" --body "✅ Plugin \`${SLUG}\` verified (\`dsh.bundle\`) and indexed! GitHub Pages rebuild has been triggered:
+
+- 中文页: ${BASE}/zh/plugins/${SLUG}/
+- English: ${BASE}/plugins/${SLUG}/"
+          gh issue close "${{ github.event.issue.number }}"

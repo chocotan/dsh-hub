@@ -1,0 +1,4 @@
+# dsh bundle patch: mounts dsh-store-plugin into the active DSH profile
+- insert:
+    - id: dsh-store
+      name: 'dsh-store-plugin'

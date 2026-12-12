@@ -1,0 +1,23 @@
+name: Request README Translation / AI Overview
+description: Trigger GitHub Actions to translate README and generate a 5-section bilingual AI overview for a listed plugin.
+title: "[Translate] "
+labels: ["translate-request"]
+body:
+  - type: input
+    id: slug
+    attributes:
+      label: Plugin Slug
+      description: Exact plugin slug in `owner/repo` (or `owner/repo/subpath`) format.
+      placeholder: "bowenliang123/dsh-context"
+    validations:
+      required: true
+  - type: dropdown
+    id: lang
+    attributes:
+      label: Target Language
+      options:
+        - zh-CN
+        - en
+        - ja
+    validations:
+      required: true

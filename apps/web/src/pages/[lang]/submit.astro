@@ -1,0 +1,16 @@
+---
+import SubmitView from '../../components/SubmitView.astro';
+import { applyCacheHeader } from '../../lib/cache.js';
+import { getWebEnv } from '../../lib/env.js';
+import { isSupportedLocaleParam } from '../../lib/i18n.js';
+
+const lang = Astro.params.lang;
+if (!isSupportedLocaleParam(lang)) {
+  return new Response('Not Found', { status: 404 });
+}
+
+const env = await getWebEnv();
+applyCacheHeader(Astro.response.headers, 'LISTING');
+---
+
+<SubmitView locale={lang} turnstileSiteKey={env.TURNSTILE_SITE_KEY} siteOrigin={env.SITE_ORIGIN} />

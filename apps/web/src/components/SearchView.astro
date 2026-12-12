@@ -1,0 +1,169 @@
+---
+import { CATEGORIES, RUNTIMES, type Category, type Runtime, type UiLocale } from '@dsh/core';
+import type { SearchResult } from '@dsh/db';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getDictionary, localizedPath } from '../lib/i18n.js';
+import PluginTable from './PluginTable.astro';
+
+export interface Props {
+  locale: UiLocale;
+  query: string;
+  category?: Category;
+  runtime?: Runtime;
+  result: SearchResult | null;
+  siteOrigin?: string;
+}
+
+const { locale, query, category, runtime, result, siteOrigin } = Astro.props;
+const dict = getDictionary(locale);
+const searchPath = localizedPath(locale, '/search');
+const totalPages = result ? Math.max(1, Math.ceil(result.total / result.limit)) : 1;
+
+const allCatLabel = locale === 'zh' ? '全部分类' : locale === 'ja' ? '全カテゴリ' : 'All Categories';
+const allRuntimeLabel = locale === 'zh' ? '全部运行时' : locale === 'ja' ? '全ランタイム' : 'All Runtimes';
+const resultsLabel =
+  locale === 'zh'
+    ? `共找到 ${result?.total ?? 0} 个与`
+    : locale === 'ja'
+      ? `${result?.total ?? 0} 件の結果:`
+      : `${result?.total ?? 0} results for`;
+const resultsSuffix = locale === 'zh' ? '相关的插件' : '';
+---
+
+<BaseLayout
+  locale={locale}
+  title={query ? `${dict.searchButton}: ${query}` : dict.searchButton}
+  description={dict.searchPlaceholder}
+  pathWithoutLocale="/search"
+  siteOrigin={siteOrigin}
+  noindex={true}
+>
+  <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
+    <a href={localizedPath(locale, '/')}>{dict.siteName}</a>
+    <span class="sep">/</span>
+    <span class="sec-text">{dict.searchButton}</span>
+  </nav>
+
+  <div class="page-header">
+    <div>
+      <h1>{dict.searchButton}</h1>
+      <p>{dict.searchPlaceholder}</p>
+    </div>
+  </div>
+
+  <form method="get" action={searchPath} class="search-bar-form">
+    <input
+      id="hero-search-input"
+      type="search"
+      name="q"
+      value={query}
+      placeholder={dict.searchPlaceholder}
+      class="field field-grow"
+    />
+    <select name="category" class="field">
+      <option value="">{allCatLabel}</option>
+      {CATEGORIES.map((c) => (
+        <option value={c} selected={category === c}>{dict.categoryLabels[c]}</option>
+      ))}
+    </select>
+    <select name="runtime" class="field">
+      <option value="">{allRuntimeLabel}</option>
+      {RUNTIMES.map((r) => (
+        <option value={r} selected={runtime === r}>{r}</option>
+      ))}
+    </select>
+    <button type="submit" class="btn-primary">{dict.searchButton}</button>
+  </form>
+
+  {result ? (
+    <>
+      <div class="mono muted" style="font-size:12.5px;margin-bottom:14px;">
+        {resultsLabel} <code style="color:var(--accent);">{query}</code> {resultsSuffix}
+      </div>
+      <PluginTable
+        plugins={result.items}
+        locale={locale}
+        startRank={(result.page - 1) * result.limit + 1}
+      />
+      {totalPages > 1 && (
+        <nav class="pager-bar mono" aria-label="Pagination">
+          {result.page > 1 && (
+            <a
+              class="pill"
+              href={`${searchPath}?q=${encodeURIComponent(query)}${category ? `&category=${category}` : ''}${runtime ? `&runtime=${runtime}` : ''}&page=${result.page - 1}`}
+            >
+              ← {locale === 'zh' ? '上一页' : locale === 'ja' ? '前へ' : 'Prev'}
+            </a>
+          )}
+          <span class="muted">
+            {locale === 'zh' ? `第 ${result.page} / ${totalPages} 页` : `Page ${result.page} / ${totalPages}`}
+          </span>
+          {result.page < totalPages && (
+            <a
+              class="pill"
+              href={`${searchPath}?q=${encodeURIComponent(query)}${category ? `&category=${category}` : ''}${runtime ? `&runtime=${runtime}` : ''}&page=${result.page + 1}`}
+            >
+              {locale === 'zh' ? '下一页' : locale === 'ja' ? '次へ' : 'Next'} →
+            </a>
+          )}
+        </nav>
+      )}
+    </>
+  ) : (
+    <div class="panel muted" style="padding:44px 20px;text-align:center;">
+      {dict.searchPlaceholder}
+    </div>
+  )}
+</BaseLayout>
+
+<style>
+  .search-head {
+    margin-bottom: 20px;
+  }
+  .search-head h1 {
+    margin: 0 0 6px;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .search-head p {
+    margin: 0;
+    font-size: 14px;
+  }
+  .search-bar-form {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+  }
+  .field {
+    height: 44px;
+    padding: 0 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .field:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .field-grow { flex: 1 1 280px; }
+  .btn-primary {
+    height: 44px;
+    padding: 0 22px;
+    background: var(--accent);
+    color: var(--on-accent);
+    border: 0;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 140ms ease;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+</style>

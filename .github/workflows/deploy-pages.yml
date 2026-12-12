@@ -1,0 +1,101 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: Optional override for SITE_URL
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: deploy-pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download SQLite catalog snapshot from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist-data data
+          gh release download data-snapshot \
+            --pattern 'dsh-catalog.sqlite.gz' \
+            --dir dist-data \
+            --clobber
+          node scripts/snapshot.mjs unpack \
+            --in dist-data/dsh-catalog.sqlite.gz \
+            --out data/catalog.sqlite
+
+      - name: Build static site
+        env:
+          GITHUB_REPO: ${{ github.repository }}
+          SITE_URL: ${{ inputs.site_url || vars.SITE_URL }}
+          CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+          PVUV_SITE_ID: ${{ vars.PVUV_SITE_ID }}
+          PVUV_SCRIPT_URL: ${{ vars.PVUV_SCRIPT_URL }}
+          PVUV_INGEST_URL: ${{ vars.PVUV_INGEST_URL }}
+        run: |
+          pnpm run build:static -- --db data/catalog.sqlite --out dist
+          du -sh dist
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      # Guard against GitHub Pages read-replica lag on large (~200-450 MB) artifacts
+      # causing transient "Found 0 artifact(s)" errors in deploy-pages@v4.
+      - name: Wait for github-pages artifact visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 10
+          streak=0
+          for i in $(seq 1 16); do
+            n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=github-pages" --jq '.total_count' 2>/dev/null || echo 0)
+            if [ "${n:-0}" -ge 1 ]; then
+              streak=$((streak + 1))
+              if [ "$streak" -ge 2 ]; then
+                echo "github-pages artifact stably visible after attempt $i"
+                exit 0
+              fi
+            else
+              streak=0
+            fi
+            sleep 5
+          done
+          echo "artifact visibility check timed out after 90s; proceeding to deploy-pages"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

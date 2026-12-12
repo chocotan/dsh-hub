@@ -1,0 +1,486 @@
+/**
+ * Zero-dependency browser runtime emitted once as `/assets/app.<hash>.js`.
+ *
+ * Responsibilities:
+ * 1. Global theme toggle, `/` keyboard search shortcut, delegated copy-to-clipboard buttons.
+ * 2. Detail page README tab switching + safe progressive GitHub README fallback when un-cached.
+ * 3. Instant client-side search dropdown, Home/Category sort/filter/pagination, and Search page
+ *    powered by compact `/data/catalog.<lang>.json` & `/data/cat/<slug>.json`.
+ * 4. Static Submit page form -> pre-filled GitHub Issue submission URL generator.
+ */
+export const APP_CLIENT_SCRIPT = `(() => {
+  'use strict';
+
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const fmtNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n || 0);
+  const fmtDate = (sec) => {
+    if (!sec) return '—';
+    const d = new Date(sec * 1000);
+    return Number.isNaN(d.getTime()) ? '—' : d.toISOString().slice(0, 10);
+  };
+  const dshCmd = (item) => {
+    if (item.npm) return 'dsh plugin --profile web add ' + item.npm;
+    if (item.gh) {
+      if (item.sub) return 'dsh plugin --profile web add "github:' + item.gh + '#path:/' + item.sub + '"';
+      return 'dsh plugin --profile web add github:' + item.gh;
+    }
+    return 'dsh plugin --profile web add ' + (item.n || item.s);
+  };
+
+  // 1. Theme toggle
+  const themeBtn = document.getElementById('theme-toggle');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('dsh-theme', next); } catch {}
+    });
+  }
+
+  // 2. '/' search focus shortcut
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    const input = document.getElementById('hero-search-input');
+    if (input) {
+      e.preventDefault();
+      input.focus();
+    }
+  });
+
+  // 3. Delegated copy button handler (works for both SSR rows and dynamically rendered rows)
+  document.addEventListener('click', async (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-text]') : null;
+    if (!btn) return;
+    const text = btn.getAttribute('data-copy-text') || '';
+    try {
+      await navigator.clipboard.writeText(text);
+      if (typeof window.pvuv === 'function') {
+        window.pvuv('event', 'copy_install_cmd', { command: text.slice(0, 120) });
+      }
+      const orig = btn.getAttribute('data-label-copy') || 'Copy';
+      const done = btn.getAttribute('data-label-copied') || 'Copied';
+      const span = btn.querySelector('.copy-label');
+      if (span) span.textContent = done;
+      else btn.textContent = done;
+      setTimeout(() => {
+        if (span) span.textContent = orig;
+        else btn.textContent = orig;
+      }, 1400);
+    } catch {}
+  });
+
+  // 4. Detail page README tab switching
+  document.querySelectorAll('[data-tab-group]').forEach((group) => {
+    group.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-tab-target]') : null;
+      if (!btn || !group.contains(btn)) return;
+      const target = btn.getAttribute('data-tab-target');
+      group.querySelectorAll('[data-tab-target]').forEach((b) =>
+        b.classList.toggle('active', b.getAttribute('data-tab-target') === target),
+      );
+      group.querySelectorAll(':scope > .tab-panel, :scope > .doc-body > .tab-panel').forEach((p) =>
+        p.classList.toggle('active', p.id === target),
+      );
+    });
+  });
+
+  // 5. Progressive GitHub README fallback for long-tail plugins without pre-baked README
+  const fallbackEl = document.querySelector('[data-readme-fallback]');
+  if (fallbackEl) {
+    const owner = fallbackEl.getAttribute('data-owner') || '';
+    const repo = fallbackEl.getAttribute('data-repo') || '';
+    const branch = fallbackEl.getAttribute('data-branch') || 'main';
+    const sub = (fallbackEl.getAttribute('data-subpath') || '').replace(/^\\/+|\\/+$/g, '');
+    if (owner && repo) {
+      const base = 'https://raw.githubusercontent.com/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + '/' + encodeURIComponent(branch) + (sub ? '/' + sub : '');
+      const renderBasicMd = (md) => {
+        const lines = md.replace(/\\r\\n/g, '\\n').split('\\n');
+        const out = [];
+        let inCode = false;
+        let codeBuf = [];
+        for (const line of lines) {
+          if (line.trim().startsWith('\`\`\`')) {
+            if (inCode) {
+              out.push('<pre><code>' + esc(codeBuf.join('\\n')) + '</code></pre>');
+              codeBuf = [];
+              inCode = false;
+            } else {
+              inCode = true;
+            }
+            continue;
+          }
+          if (inCode) { codeBuf.push(line); continue; }
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          if (/^###\\s+/.test(trimmed)) out.push('<h3>' + esc(trimmed.replace(/^###\\s+/, '')) + '</h3>');
+          else if (/^##\\s+/.test(trimmed)) out.push('<h2>' + esc(trimmed.replace(/^##\\s+/, '')) + '</h2>');
+          else if (/^#\\s+/.test(trimmed)) out.push('<h1>' + esc(trimmed.replace(/^#\\s+/, '')) + '</h1>');
+          else if (/^[-*]\\s+/.test(trimmed)) out.push('<p>• ' + esc(trimmed.replace(/^[-*]\\s+/, '')) + '</p>');
+          else out.push('<p>' + esc(trimmed) + '</p>');
+        }
+        if (inCode && codeBuf.length) out.push('<pre><code>' + esc(codeBuf.join('\\n')) + '</code></pre>');
+        return out.join('');
+      };
+      (async () => {
+        for (const f of ['README.md', 'readme.md']) {
+          try {
+            const res = await fetch(base + '/' + f);
+            if (!res.ok) continue;
+            const text = await res.text();
+            if (text && text.trim().length > 20) {
+              fallbackEl.innerHTML = renderBasicMd(text.slice(0, 32000));
+              return;
+            }
+          } catch {}
+        }
+        fallbackEl.innerHTML = '<p class="muted">README not available in repository.</p>';
+      })();
+    }
+  }
+
+  // 6. Cached JSON loader for client-side instant search / sort / filter
+  const catalogCache = new Map();
+  const loadCatalog = (url) => {
+    if (!url) return Promise.resolve([]);
+    if (!catalogCache.has(url)) {
+      catalogCache.set(
+        url,
+        fetch(url).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      );
+    }
+    return catalogCache.get(url);
+  };
+
+  const renderRowsHtml = (items, opts) => {
+    const { pluginBase, startRank, copyLabel, copiedLabel, starsLabel } = opts;
+    return items.map((p, idx) => {
+      const href = pluginBase + '/' + p.s.split('/').map(encodeURIComponent).join('/') + '/';
+      const cmd = dshCmd(p);
+      const sourcePill = p.npm ? '<span class="pill pill-accent">npm</span>' : '<span class="pill">github</span>';
+      const secondaryMetric = p.dl > 0 ? fmtNum(p.dl) + '/wk' : fmtDate(p.p);
+      return (
+        '<tr>' +
+          '<td class="col-rank mono muted">' + (startRank + idx) + '</td>' +
+          '<td class="col-plugin">' +
+            '<a class="row-link" href="' + esc(href) + '">' +
+              '<div class="row-title-line">' +
+                '<span class="row-name">' + esc(p.n) + '</span>' +
+                (p.v ? '<span class="ver-tag mono">v' + esc(p.v) + '</span>' : '') +
+              '</div>' +
+              '<div class="row-slug mono muted">' + esc(p.s) + '</div>' +
+              (p.d ? '<div class="row-tldr sec-text">' + esc(p.d) + '</div>' : '') +
+            '</a>' +
+          '</td>' +
+          '<td class="col-runtime">' + sourcePill + '</td>' +
+          '<td class="col-metrics mono">' +
+            '<div class="metric-primary" title="' + esc(starsLabel) + '">' +
+              '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' +
+              '<span>' + fmtNum(p.st) + '</span>' +
+            '</div>' +
+            '<div class="metric-secondary muted">' + esc(secondaryMetric) + '</div>' +
+          '</td>' +
+          '<td class="col-action">' +
+            '<button type="button" class="copy-btn row-copy" title="' + esc(cmd) + '" data-copy-text="' + esc(cmd) + '" data-label-copy="' + esc(copyLabel) + '" data-label-copied="' + esc(copiedLabel) + '">' +
+              '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>' +
+              '<span class="copy-label">' + esc(copyLabel) + '</span>' +
+            '</button>' +
+          '</td>' +
+        '</tr>'
+      );
+    }).join('');
+  };
+
+  const sortItems = (list, sortKey) => {
+    const arr = list.slice();
+    if (sortKey === 'downloads') {
+      arr.sort((a, b) => (b.dl - a.dl) || (b.st - a.st) || a.n.localeCompare(b.n));
+    } else if (sortKey === 'new' || sortKey === 'recent') {
+      arr.sort((a, b) => ((b.p || 0) - (a.p || 0)) || (b.st - a.st));
+    } else if (sortKey === 'name') {
+      arr.sort((a, b) => a.n.localeCompare(b.n));
+    } else {
+      arr.sort((a, b) => (b.st - a.st) || (b.dl - a.dl) || a.n.localeCompare(b.n));
+    }
+    return arr;
+  };
+
+  const matchQuery = (item, qLower) => {
+    if (!qLower) return true;
+    if (item.n.toLowerCase().includes(qLower)) return true;
+    if (item.s.toLowerCase().includes(qLower)) return true;
+    if (item.npm && item.npm.toLowerCase().includes(qLower)) return true;
+    if (item.d && item.d.toLowerCase().includes(qLower)) return true;
+    if (Array.isArray(item.t) && item.t.some((t) => String(t).toLowerCase().includes(qLower))) return true;
+    return false;
+  };
+
+  // 7. Hero instant search dropdown
+  const heroInput = document.getElementById('hero-search-input');
+  const heroDd = document.getElementById('hero-search-dropdown');
+  if (heroInput && heroDd) {
+    const catalogUrl = heroDd.getAttribute('data-catalog-url') || '';
+    const pluginBase = heroDd.getAttribute('data-plugin-base') || '/plugins';
+    let timer = null;
+    heroInput.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = heroInput.value.trim().toLowerCase();
+      if (q.length < 2) {
+        heroDd.classList.remove('open');
+        heroDd.innerHTML = '';
+        return;
+      }
+      timer = setTimeout(async () => {
+        const all = await loadCatalog(catalogUrl);
+        const hits = [];
+        for (let i = 0; i < all.length && hits.length < 7; i++) {
+          if (matchQuery(all[i], q)) hits.push(all[i]);
+        }
+        if (hits.length === 0) {
+          heroDd.classList.remove('open');
+          heroDd.innerHTML = '';
+          return;
+        }
+        heroDd.innerHTML = hits.map((item) => {
+          const href = pluginBase + '/' + item.s.split('/').map(encodeURIComponent).join('/') + '/';
+          return '<a href="' + esc(href) + '"><span><strong>' + esc(item.n) + '</strong> <small class="mono muted">' + esc(item.s) + '</small></span><span class="pill">' + (item.v ? 'v' + esc(item.v) : '★ ' + fmtNum(item.st)) + '</span></a>';
+        }).join('');
+        heroDd.classList.add('open');
+      }, 120);
+    });
+    document.addEventListener('click', (e) => {
+      if (!heroDd.contains(e.target) && e.target !== heroInput) heroDd.classList.remove('open');
+    });
+  }
+
+  // 8. Interactive Listing Controller (Home & Category pages)
+  const listingRoot = document.querySelector('[data-catalog-listing]');
+  if (listingRoot) {
+    const catalogUrl = listingRoot.getAttribute('data-catalog-url') || '';
+    const pluginBase = listingRoot.getAttribute('data-plugin-base') || '/plugins';
+    const copyLabel = listingRoot.getAttribute('data-copy-label') || 'Copy dsh';
+    const copiedLabel = listingRoot.getAttribute('data-copied-label') || 'Copied';
+    const starsLabel = listingRoot.getAttribute('data-stars-label') || 'Stars';
+    const noResults = listingRoot.getAttribute('data-empty-label') || 'No matching plugins found.';
+    const locale = listingRoot.getAttribute('data-locale') || 'en';
+    const pageSize = 50;
+
+    const state = { sort: 'popular', npmOnly: false, recent7d: false, page: 1 };
+    const tbody = listingRoot.querySelector('tbody');
+    const pager = document.getElementById('catalog-pager');
+
+    const renderPage = async () => {
+      const all = await loadCatalog(catalogUrl);
+      const cutoffSec = Math.floor(Date.now() / 1000) - 7 * 86400;
+      const filtered = all.filter((item) => {
+        if (state.npmOnly && !item.npm) return false;
+        if (state.recent7d && (item.p || 0) < cutoffSec) return false;
+        return true;
+      });
+      const sorted = sortItems(filtered, state.sort);
+      const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+      if (state.page > totalPages) state.page = totalPages;
+      const start = (state.page - 1) * pageSize;
+      const slice = sorted.slice(start, start + pageSize);
+
+      if (tbody) {
+        tbody.innerHTML = slice.length
+          ? renderRowsHtml(slice, { pluginBase, startRank: start + 1, copyLabel, copiedLabel, starsLabel })
+          : '<tr><td colspan="5" style="text-align:center;padding:36px;" class="muted">' + esc(noResults) + '</td></tr>';
+      }
+
+      if (pager) {
+        const prevTxt = locale === 'zh' ? '上一页' : locale === 'ja' ? '前へ' : 'Prev';
+        const nextTxt = locale === 'zh' ? '下一页' : locale === 'ja' ? '次へ' : 'Next';
+        const infoTxt = locale === 'zh'
+          ? '第 ' + state.page + ' / ' + totalPages + ' 页 · 共 ' + sorted.length.toLocaleString() + ' 个插件'
+          : 'Page ' + state.page + ' / ' + totalPages + ' · ' + sorted.length.toLocaleString() + ' plugins';
+        pager.innerHTML =
+          (state.page > 1 ? '<button type="button" class="pill" data-page-delta="-1">← ' + prevTxt + '</button>' : '') +
+          '<span class="muted">' + infoTxt + '</span>' +
+          (state.page < totalPages ? '<button type="button" class="pill" data-page-delta="1">' + nextTxt + ' →</button>' : '');
+      }
+    };
+
+    listingRoot.querySelectorAll('[data-sort]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.sort = btn.getAttribute('data-sort') || 'popular';
+        state.page = 1;
+        listingRoot.querySelectorAll('[data-sort]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderPage();
+      });
+    });
+
+    listingRoot.querySelectorAll('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-filter');
+        if (key === 'npm') state.npmOnly = !state.npmOnly;
+        if (key === 'recent7d') state.recent7d = !state.recent7d;
+        state.page = 1;
+        const on = key === 'npm' ? state.npmOnly : state.recent7d;
+        btn.classList.toggle('on', on);
+        const box = btn.querySelector('.toggle-box');
+        if (box) box.textContent = on ? '✓' : '';
+        renderPage();
+      });
+    });
+
+    if (pager) {
+      pager.addEventListener('click', (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-page-delta]') : null;
+        if (!btn) return;
+        const delta = Number.parseInt(btn.getAttribute('data-page-delta') || '0', 10);
+        if (!delta) return;
+        state.page = Math.max(1, state.page + delta);
+        renderPage();
+        listingRoot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }
+
+  // 9. Client-side Instant Search Page
+  const searchPage = document.querySelector('[data-search-page]');
+  if (searchPage) {
+    const catalogUrl = searchPage.getAttribute('data-catalog-url') || '';
+    const pluginBase = searchPage.getAttribute('data-plugin-base') || '/plugins';
+    const copyLabel = searchPage.getAttribute('data-copy-label') || 'Copy dsh';
+    const copiedLabel = searchPage.getAttribute('data-copied-label') || 'Copied';
+    const starsLabel = searchPage.getAttribute('data-stars-label') || 'Stars';
+    const noResults = searchPage.getAttribute('data-empty-label') || 'No matching plugins found.';
+    const locale = searchPage.getAttribute('data-locale') || 'en';
+    const form = document.getElementById('static-search-form');
+    const qInput = document.getElementById('hero-search-input');
+    const catSel = document.getElementById('search-category');
+    const sortSel = document.getElementById('search-sort');
+    const npmSel = document.getElementById('search-npm-only');
+    const statusEl = document.getElementById('search-status');
+    const tbody = document.getElementById('search-tbody');
+    const tablePanel = document.getElementById('search-table-panel');
+    const pager = document.getElementById('search-pager');
+    const pageSize = 50;
+    let curPage = 1;
+
+    const params = new URLSearchParams(window.location.search);
+    if (qInput && params.get('q')) qInput.value = params.get('q');
+    if (catSel && params.get('category')) catSel.value = params.get('category');
+    if (sortSel && params.get('sort')) sortSel.value = params.get('sort');
+    if (npmSel && params.get('npm') === '1') npmSel.checked = true;
+    if (params.get('page')) curPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
+
+    const runSearch = async (syncUrl) => {
+      const q = (qInput ? qInput.value : '').trim();
+      const cat = catSel ? catSel.value : '';
+      const sort = sortSel ? sortSel.value : 'popular';
+      const npmOnly = Boolean(npmSel && npmSel.checked);
+
+      if (syncUrl) {
+        const next = new URLSearchParams();
+        if (q) next.set('q', q);
+        if (cat) next.set('category', cat);
+        if (sort && sort !== 'popular') next.set('sort', sort);
+        if (npmOnly) next.set('npm', '1');
+        if (curPage > 1) next.set('page', String(curPage));
+        const qs = next.toString();
+        window.history.replaceState(null, '', qs ? '?' + qs : window.location.pathname);
+      }
+
+      const all = await loadCatalog(catalogUrl);
+      const qLower = q.toLowerCase();
+      const filtered = all.filter((item) => {
+        if (cat && item.c !== cat) return false;
+        if (npmOnly && !item.npm) return false;
+        return matchQuery(item, qLower);
+      });
+      const sorted = sortItems(filtered, sort);
+      const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+      if (curPage > totalPages) curPage = totalPages;
+      const start = (curPage - 1) * pageSize;
+      const slice = sorted.slice(start, start + pageSize);
+
+      if (statusEl) {
+        statusEl.innerHTML = locale === 'zh'
+          ? '共找到 <strong style="color:var(--accent);">' + sorted.length.toLocaleString() + '</strong> 个插件' + (q ? '（关键词：<code>' + esc(q) + '</code>）' : '')
+          : 'Found <strong style="color:var(--accent);">' + sorted.length.toLocaleString() + '</strong> plugins' + (q ? ' for <code>' + esc(q) + '</code>' : '');
+      }
+      if (tablePanel) tablePanel.style.display = '';
+      if (tbody) {
+        tbody.innerHTML = slice.length
+          ? renderRowsHtml(slice, { pluginBase, startRank: start + 1, copyLabel, copiedLabel, starsLabel })
+          : '<tr><td colspan="5" style="text-align:center;padding:36px;" class="muted">' + esc(noResults) + '</td></tr>';
+      }
+      if (pager) {
+        if (totalPages <= 1) {
+          pager.innerHTML = '';
+        } else {
+          const prevTxt = locale === 'zh' ? '上一页' : locale === 'ja' ? '前へ' : 'Prev';
+          const nextTxt = locale === 'zh' ? '下一页' : locale === 'ja' ? '次へ' : 'Next';
+          pager.innerHTML =
+            (curPage > 1 ? '<button type="button" class="pill" data-sp-delta="-1">← ' + prevTxt + '</button>' : '') +
+            '<span class="muted">' + curPage + ' / ' + totalPages + '</span>' +
+            (curPage < totalPages ? '<button type="button" class="pill" data-sp-delta="1">' + nextTxt + ' →</button>' : '');
+        }
+      }
+    };
+
+    let debounce = null;
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); curPage = 1; runSearch(true); });
+    if (qInput) qInput.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(() => { curPage = 1; runSearch(true); }, 120); });
+    if (catSel) catSel.addEventListener('change', () => { curPage = 1; runSearch(true); });
+    if (sortSel) sortSel.addEventListener('change', () => { curPage = 1; runSearch(true); });
+    if (npmSel) npmSel.addEventListener('change', () => { curPage = 1; runSearch(true); });
+    if (pager) {
+      pager.addEventListener('click', (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-sp-delta]') : null;
+        if (!btn) return;
+        curPage = Math.max(1, curPage + Number.parseInt(btn.getAttribute('data-sp-delta') || '0', 10));
+        runSearch(true);
+        searchPage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+    runSearch(false);
+  }
+
+  // 10. Static Submit Form -> Pre-filled GitHub Issue
+  const submitForm = document.getElementById('submit-plugin-form');
+  if (submitForm) {
+    const targetInput = document.getElementById('target');
+    const hintSelect = document.getElementById('source_hint');
+    const resultEl = document.getElementById('submit-result');
+    const repo = (submitForm.getAttribute('data-github-repo') || '').trim();
+
+    document.querySelectorAll('.ex-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (targetInput) targetInput.value = btn.getAttribute('data-fill') || '';
+      });
+    });
+
+    submitForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const target = (targetInput ? targetInput.value : '').trim();
+      const hint = (hintSelect ? hintSelect.value : '').trim() || 'auto';
+      if (!target) return;
+      if (!repo) {
+        if (resultEl) {
+          resultEl.innerHTML = '<span style="color:var(--warn);">Configure GITHUB_REPO environment variable during static build to enable one-click GitHub Issue intake.</span>';
+        }
+        return;
+      }
+      const title = '[Submit] ' + target;
+      const body = '### Plugin Target\\n' + target + '\\n\\n### Source Hint\\n' + hint + '\\n\\n---\\n_Submitted via DSH Plugin Store._';
+      const qs = new URLSearchParams({
+        template: 'plugin-submission.yml',
+        labels: 'plugin-submission',
+        title,
+        body,
+      });
+      const url = 'https://github.com/' + repo + '/issues/new?' + qs.toString();
+      if (resultEl) {
+        resultEl.innerHTML = '<span style="color:var(--ok);">Ready — <a class="link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Open GitHub Issue to submit →</a></span>';
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+  }
+})();
+`.trim();

@@ -1,0 +1,542 @@
+import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { TaskCoordinator } from '../server/installer/coordinator.js';
+import type { InstallerStrategy } from '../server/installer/strategy.js';
+import { readInstalledPlugins } from '../server/profile/inventory.js';
+import { StoreStateManager } from '../server/profile/state-store.js';
+import { RegistryService } from '../server/registry/service.js';
+import { buildStoreRoutes, type RouteDefinition } from '../server/routes/router.js';
+import { createHostAuthGate } from '../server/security/auth-gate.js';
+import { verifySameOriginPost } from '../server/security/origin-guard.js';
+import {
+  resolveInstallTarget,
+  resolveUpgradeTarget,
+  validatePluginSlugPath,
+  validateUninstallTarget,
+} from '../server/security/target-policy.js';
+import { validateRegistryUrl } from '../server/security/url-policy.js';
+import { isNewerVersion } from '../shared/semver.js';
+import type { CatalogItem, InstalledPlugin } from '../shared/types.js';
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function mockReq(opts: {
+  method: string;
+  url: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+}): IncomingMessage {
+  const emitter = new EventEmitter() as IncomingMessage;
+  emitter.method = opts.method;
+  emitter.url = opts.url;
+  emitter.headers = {
+    host: '127.0.0.1:3080',
+    ...(opts.headers ?? {}),
+  };
+  queueMicrotask(() => {
+    if (opts.body !== undefined) {
+      const raw = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
+      emitter.emit('data', Buffer.from(raw, 'utf8'));
+    }
+    emitter.emit('end');
+  });
+  return emitter;
+}
+
+function mockRes(): {
+  res: ServerResponse;
+  result: () => { status: number; headers: Record<string, string>; body: unknown };
+} {
+  let status = 200;
+  let headers: Record<string, string> = {};
+  let rawBody = '';
+  const res = {
+    writableEnded: false,
+    writeHead(s: number, h?: Record<string, string>) {
+      status = s;
+      headers = { ...(h ?? {}) };
+      return res;
+    },
+    end(chunk?: string) {
+      if (chunk) rawBody += chunk;
+      res.writableEnded = true;
+      return res;
+    },
+  } as unknown as ServerResponse;
+
+  return {
+    res,
+    result: () => ({
+      status,
+      headers,
+      body: rawBody ? JSON.parse(rawBody) : null,
+    }),
+  };
+}
+
+function findRoute(routes: RouteDefinition[], pathname: string): RouteDefinition | undefined {
+  const exact = routes.find((r) => r.kind === 'exact' && r.path === pathname);
+  if (exact) return exact;
+  return routes.find(
+    (r) =>
+      r.kind === 'prefix' &&
+      (pathname === r.path || pathname.startsWith(`${r.path}/`)),
+  );
+}
+
+describe('SemVer comparator', () => {
+  it('compares stable and prerelease versions accurately', () => {
+    expect(isNewerVersion('1.0.0', '1.0.1')).toBe(true);
+    expect(isNewerVersion('1.0.0', '1.0.0')).toBe(false);
+    expect(isNewerVersion('1.2.0', '1.1.9')).toBe(false);
+    expect(isNewerVersion('0.2.2-rc.1', '0.2.2-rc.5')).toBe(true);
+    expect(isNewerVersion('0.2.2-rc.5', '0.2.2')).toBe(true);
+    expect(isNewerVersion('0.2.2', '0.2.2-rc.5')).toBe(false);
+  });
+});
+
+describe('Security guards', () => {
+  it('auth-gate fails closed when connection is unmounted or throws, and honors admit/requestRejection', () => {
+    const req = mockReq({ method: 'GET', url: '/dsh-store/health' });
+    expect(createHostAuthGate(() => undefined).check(req)).toMatchObject({ allowed: false, status: 503 });
+    expect(
+      createHostAuthGate(() => ({
+        admit: () => {
+          throw new Error('boom');
+        },
+      })).check(req),
+    ).toMatchObject({ allowed: false, status: 403 });
+    expect(
+      createHostAuthGate(() => ({
+        admit: () => ({ rejection: 401 }),
+      })).check(req),
+    ).toMatchObject({ allowed: false, status: 401 });
+    expect(
+      createHostAuthGate(() => ({
+        admit: () => ({ peer: 'local' }),
+      })).check(req),
+    ).toEqual({ allowed: true });
+    expect(
+      createHostAuthGate(() => ({
+        requestRejection: () => 403,
+      })).check(req),
+    ).toMatchObject({ allowed: false, status: 403 });
+  });
+
+  it('origin-guard enforces JSON Content-Type, Sec-Fetch-Site, and strict Origin === Host', () => {
+    expect(
+      verifySameOriginPost(
+        mockReq({
+          method: 'POST',
+          url: '/dsh-store/install',
+          headers: { origin: 'http://127.0.0.1:3080', 'content-type': 'text/plain' },
+        }),
+      ).ok,
+    ).toBe(false);
+
+    expect(
+      verifySameOriginPost(
+        mockReq({
+          method: 'POST',
+          url: '/dsh-store/install',
+          headers: {
+            origin: 'http://evil.example',
+            'content-type': 'application/json',
+          },
+        }),
+      ).ok,
+    ).toBe(false);
+
+    expect(
+      verifySameOriginPost(
+        mockReq({
+          method: 'POST',
+          url: '/dsh-store/install',
+          headers: {
+            origin: 'http://127.0.0.1:3080',
+            'sec-fetch-site': 'cross-site',
+            'content-type': 'application/json',
+          },
+        }),
+      ).ok,
+    ).toBe(false);
+
+    expect(
+      verifySameOriginPost(
+        mockReq({
+          method: 'POST',
+          url: '/dsh-store/install',
+          headers: {
+            origin: 'http://127.0.0.1:3080',
+            'sec-fetch-site': 'same-origin',
+            'content-type': 'application/json; charset=utf-8',
+          },
+        }),
+      ).ok,
+    ).toBe(true);
+  });
+
+  it('url-policy allows public HTTPS and local loopback HTTP while blocking SSRF targets', () => {
+    expect(validateRegistryUrl('https://plugins.deepseek-harness.dev/').ok).toBe(true);
+    expect(validateRegistryUrl('http://127.0.0.1:8787').ok).toBe(true);
+    expect(validateRegistryUrl('http://localhost:8787').ok).toBe(true);
+
+    expect(validateRegistryUrl('http://169.254.169.254/latest/meta-data').ok).toBe(false);
+    expect(validateRegistryUrl('http://0.0.0.0:8787').ok).toBe(false);
+    expect(validateRegistryUrl('http://user:pass@127.0.0.1:8787').ok).toBe(false);
+    expect(validateRegistryUrl('http://example.com').ok).toBe(false);
+    expect(validateRegistryUrl('http://192.168.1.10:8787').ok).toBe(false);
+    expect(validateRegistryUrl('http://192.168.1.10:8787', { allowInsecurePrivateRegistry: true }).ok).toBe(true);
+    expect(validateRegistryUrl('http://127.0.0.1:3080', { selfOrigin: 'http://127.0.0.1:3080' }).ok).toBe(false);
+  });
+
+  it('target-policy blocks path traversal, non-catalog installs, flag injection, and protected removals', () => {
+    expect(validatePluginSlugPath('dsh-market/dsh-market').ok).toBe(true);
+    expect(validatePluginSlugPath('..%2F..%2Fapi%2Finternal').ok).toBe(false);
+    expect(validatePluginSlugPath('owner/repo?x=1').ok).toBe(false);
+
+    const catalog: CatalogItem[] = [
+      {
+        id: 'dshmarket',
+        slug: 'dsh-market/dsh-market',
+        displayName: 'dshmarket',
+        owner: 'dsh-market',
+        repo: 'dsh-market',
+        npmName: 'dshmarket',
+        repoUrl: 'https://github.com/dsh-market/dsh-market',
+        latestVersion: '1.88.0',
+        latestPublishedAt: 1700000000,
+        stars: 100,
+        weeklyDownloads: 500,
+        category: 'market',
+        tags: [],
+        tldrZh: null,
+        tldrEn: 'Market',
+        tldrJa: null,
+        description: null,
+        harnessCompat: '>=0.2.0',
+        cliCommand: 'dsh plugin --profile web add dshmarket',
+        hasOverview: true,
+        sourceId: 'primary',
+      },
+      {
+        id: 'gh-only',
+        slug: 'someone/gh-only',
+        displayName: 'gh-only',
+        owner: 'someone',
+        repo: 'gh-only',
+        npmName: null,
+        repoUrl: 'https://github.com/someone/gh-only',
+        latestVersion: null,
+        latestPublishedAt: null,
+        stars: 5,
+        weeklyDownloads: 0,
+        category: 'tools',
+        tags: [],
+        tldrZh: null,
+        tldrEn: null,
+        tldrJa: null,
+        description: null,
+        harnessCompat: null,
+        cliCommand: 'dsh plugin --profile web add github:someone/gh-only',
+        hasOverview: false,
+        sourceId: 'primary',
+      },
+    ];
+
+    expect(resolveInstallTarget('dshmarket', catalog)).toEqual({
+      ok: true,
+      packageName: 'dshmarket',
+      installSpec: 'dshmarket@1.88.0',
+      version: '1.88.0',
+    });
+    expect(resolveInstallTarget('--evil-flag', catalog)).toMatchObject({ ok: false, status: 400 });
+    expect(resolveInstallTarget('unknown-pkg', catalog)).toMatchObject({ ok: false, status: 404 });
+    expect(resolveInstallTarget('someone/gh-only', catalog)).toMatchObject({ ok: false, status: 422 });
+
+    const installed: InstalledPlugin[] = [
+      {
+        name: 'dshmarket',
+        spec: '^1.80.0',
+        installedVersion: '1.80.0',
+        sourceKind: 'npm',
+        removable: true,
+        isSelf: false,
+        catalogSlug: 'dsh-market/dsh-market',
+        displayName: 'dshmarket',
+        latestVersion: '1.88.0',
+        updateAvailable: true,
+        tldrZh: null,
+        tldrEn: null,
+        tldrJa: null,
+      },
+      {
+        name: 'dsh-store-plugin',
+        spec: 'link:/tmp/dev',
+        installedVersion: '0.1.0',
+        sourceKind: 'link',
+        removable: true,
+        isSelf: true,
+        catalogSlug: null,
+        displayName: 'dsh-store-plugin',
+        latestVersion: null,
+        updateAvailable: false,
+        tldrZh: null,
+        tldrEn: null,
+        tldrJa: null,
+      },
+    ];
+
+    expect(resolveUpgradeTarget('dshmarket', installed, catalog)).toEqual({
+      ok: true,
+      packageName: 'dshmarket',
+      installSpec: 'dshmarket@1.88.0',
+      version: '1.88.0',
+    });
+    expect(resolveUpgradeTarget('dsh-store-plugin', installed, catalog)).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+    expect(validateUninstallTarget('@deepseek-ai/dsh-base', installed)).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+    expect(validateUninstallTarget('dsh-store-plugin', installed, false)).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+    expect(validateUninstallTarget('dshmarket', installed)).toEqual({
+      ok: true,
+      packageName: 'dshmarket',
+    });
+  });
+});
+
+describe('Router, RegistryService, Inventory & Coordinator integration', () => {
+  it('serves catalog, camelCase detail, installed inventory, favorites, backup, config & install/uninstall lifecycle', async () => {
+    const dshHome = makeTempDir('dsh-store-home-');
+    const profileDir = join(dshHome, 'profiles', 'web');
+    mkdirSync(join(profileDir, 'node_modules', 'dsh-pet'), { recursive: true });
+    writeFileSync(
+      join(profileDir, 'package.json'),
+      JSON.stringify({
+        dependencies: {
+          '@deepseek-ai/dsh-web-app': '0.2.2-rc.5',
+          'dsh-pet': '^0.4.0',
+          'dsh-store-plugin': 'link:/workspace/packages/dsh-plugin',
+        },
+      }),
+    );
+    writeFileSync(
+      join(profileDir, 'node_modules', 'dsh-pet', 'package.json'),
+      JSON.stringify({ name: 'dsh-pet', version: '0.4.0' }),
+    );
+
+    const stateStore = new StoreStateManager({
+      dshHome,
+      envRegistryUrl: 'http://127.0.0.1:8787',
+    });
+
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/api/catalog')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'gh:owner/dsh-pet',
+                slug: 'owner/dsh-pet',
+                display_name: 'dsh-pet',
+                owner: 'owner',
+                repo: 'dsh-pet',
+                npm_package_name: 'dsh-pet',
+                latest_version: '0.4.13',
+                stars: 42,
+                weekly_downloads: 320,
+                category: 'fun',
+                tags: ['pet'],
+                tldr_zh: '桌面宠物',
+                tldr_en: 'Desktop pet',
+                has_overview: true,
+              },
+            ],
+            total: 1,
+            page: 1,
+            limit: 50,
+            categories: [{ category: 'fun', count: 1 }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/plugins/owner/dsh-pet')) {
+        return new Response(
+          JSON.stringify({
+            plugin: {
+              slug: 'owner/dsh-pet',
+              displayName: 'dsh-pet',
+              owner: 'owner',
+              repo: 'dsh-pet',
+              stars: 42,
+              weeklyDownloads: 320,
+              latestVersion: '0.4.13',
+            },
+            sources: [{ sourceType: 'npm', externalId: 'dsh-pet' }],
+            latest_version: { version: '0.4.13', harnessCompat: '>=0.2.0', runtime: 'node' },
+            versions: [{ version: '0.4.13', harnessCompat: '>=0.2.0', runtime: 'node', publishedAt: 1700000000 }],
+            insights: {
+              category: 'fun',
+              tags: ['pet'],
+              tldrZh: '桌面宠物',
+              tldrEn: 'Desktop pet',
+              overviewZh: '### 核心定位\n这是深度介绍内容。',
+              overviewEn: '### Overview\nDetailed AI overview.',
+              capabilities: [],
+            },
+            readmes: { en: '# dsh-pet README', 'zh-CN': '# dsh-pet 中文文档', ja: null },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    };
+
+    const registry = new RegistryService({
+      getConfig: () => stateStore.getConfig(),
+      getUrlPolicy: () => ({ selfOrigin: 'http://127.0.0.1:3080' }),
+      fetchFn: fakeFetch,
+    });
+
+    const installedOps: string[] = [];
+    const mockStrategy: InstallerStrategy = {
+      mode: 'native-plugin-manager',
+      async install(spec, _opts, cb) {
+        installedOps.push(`install:${spec}`);
+        cb.onLog(`installed ${spec}`);
+        return { ok: true, exitCode: 0, application: 'applied', restartReason: null };
+      },
+      async upgrade(pkg, ver, _opts, cb) {
+        installedOps.push(`upgrade:${pkg}@${ver}`);
+        cb.onLog(`upgraded ${pkg}@${ver}`);
+        return { ok: true, exitCode: 0, application: 'restart-required', restartReason: 'Restart needed' };
+      },
+      async uninstall(pkg, _opts, cb) {
+        installedOps.push(`uninstall:${pkg}`);
+        cb.onLog(`removed ${pkg}`);
+        return { ok: true, exitCode: 0, application: 'applied', restartReason: null };
+      },
+      async cancel() {},
+    };
+
+    const coordinator = new TaskCoordinator(() => mockStrategy);
+
+    const routes = buildStoreRoutes({
+      pluginVersion: '0.1.0',
+      getProfile: () => ({ name: 'web', dir: profileDir, dshHome }),
+      getPluginManager: () => undefined,
+      stateStore,
+      registry,
+      coordinator,
+      authGate: createHostAuthGate(() => ({ admit: () => ({ peer: 'test' }) })),
+      getUrlPolicy: () => ({ selfOrigin: 'http://127.0.0.1:3080' }),
+    });
+
+    // 1. Health check
+    const rHealth = mockRes();
+    await findRoute(routes, '/dsh-store/health')!.handler(
+      mockReq({ method: 'GET', url: '/dsh-store/health' }),
+      rHealth.res,
+    );
+    expect(rHealth.result().status).toBe(200);
+    expect(rHealth.result().body).toMatchObject({
+      pluginName: 'dsh-store-plugin',
+      profileName: 'web',
+      installedCount: 2,
+      updatableCount: 1,
+    });
+
+    // 2. Catalog hydrated with installedVersion & updateAvailable
+    const rCat = mockRes();
+    await findRoute(routes, '/dsh-store/catalog')!.handler(
+      mockReq({ method: 'GET', url: '/dsh-store/catalog' }),
+      rCat.res,
+    );
+    expect(rCat.result().status).toBe(200);
+    const catBody = rCat.result().body as { items: CatalogItem[] };
+    expect(catBody.items).toHaveLength(1);
+    expect(catBody.items[0]).toMatchObject({
+      slug: 'owner/dsh-pet',
+      installedVersion: '0.4.0',
+      updateAvailable: true,
+    });
+
+    // 3. Detail prefix route (no trailing slash on prefix registration!)
+    const rDet = mockRes();
+    await findRoute(routes, '/dsh-store/plugin/owner/dsh-pet')!.handler(
+      mockReq({ method: 'GET', url: '/dsh-store/plugin/owner/dsh-pet' }),
+      rDet.res,
+    );
+    expect(rDet.result().status).toBe(200);
+    expect(rDet.result().body).toMatchObject({
+      slug: 'owner/dsh-pet',
+      overviewZh: '### 核心定位\n这是深度介绍内容。',
+      readmes: { 'zh-CN': '# dsh-pet 中文文档', en: '# dsh-pet README', ja: null },
+    });
+
+    // 4. Slug traversal rejected
+    const rTrav = mockRes();
+    await findRoute(routes, '/dsh-store/plugin/..%2Fapi')!.handler(
+      mockReq({ method: 'GET', url: '/dsh-store/plugin/..%2Fapi' }),
+      rTrav.res,
+    );
+    expect(rTrav.result().status).toBe(400);
+
+    // 5. SSRF config rejected
+    const rSsrf = mockRes();
+    await findRoute(routes, '/dsh-store/config')!.handler(
+      mockReq({
+        method: 'POST',
+        url: '/dsh-store/config',
+        headers: { origin: 'http://127.0.0.1:3080', 'content-type': 'application/json' },
+        body: { registryUrl: 'http://169.254.169.254' },
+      }),
+      rSsrf.res,
+    );
+    expect(rSsrf.result().status).toBe(400);
+
+    // 6. Upgrade route triggers coordinator
+    const rUpg = mockRes();
+    await findRoute(routes, '/dsh-store/upgrade')!.handler(
+      mockReq({
+        method: 'POST',
+        url: '/dsh-store/upgrade',
+        headers: { origin: 'http://127.0.0.1:3080', 'content-type': 'application/json' },
+        body: { name: 'dsh-pet' },
+      }),
+      rUpg.res,
+    );
+    expect(rUpg.result().status).toBe(202);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(installedOps).toEqual(['upgrade:dsh-pet@0.4.13']);
+
+    // 7. Inventory excludes official @deepseek-ai/dsh-web-app
+    const inv = await readInstalledPlugins({ profileDir, catalog: catBody.items });
+    expect(inv.map((i) => i.name)).toEqual(['dsh-pet', 'dsh-store-plugin']);
+  });
+});

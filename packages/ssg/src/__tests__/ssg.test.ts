@@ -1,0 +1,281 @@
+import Database from 'better-sqlite3';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { isIndexablePlugin } from '@dsh/core';
+import { createSiteUrlHelper } from '../config.js';
+import { buildStaticSite } from '../index.js';
+
+const tempDirs: string[] = [];
+
+function createFixtureSqlite(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-ssg-test-'));
+  tempDirs.push(dir);
+  const dbPath = join(dir, 'fixture.sqlite');
+  const db = new Database(dbPath);
+  db.exec(`
+    CREATE TABLE plugins (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      search_key TEXT NOT NULL,
+      owner TEXT,
+      repo TEXT,
+      subpath TEXT DEFAULT '',
+      repo_url TEXT,
+      description TEXT,
+      license TEXT,
+      default_branch TEXT DEFAULT 'main',
+      stars INTEGER DEFAULT 0,
+      forks INTEGER DEFAULT 0,
+      weekly_downloads INTEGER DEFAULT 0,
+      latest_version TEXT,
+      latest_published_at INTEGER,
+      priority INTEGER DEFAULT 0,
+      next_check_at INTEGER DEFAULT 0,
+      sync_locked_until INTEGER DEFAULT 0,
+      ai_status TEXT DEFAULT 'ready',
+      status TEXT DEFAULT 'active',
+      created_at INTEGER DEFAULT 0,
+      updated_at INTEGER DEFAULT 0
+    );
+    CREATE TABLE plugin_sources (
+      plugin_id TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      external_id TEXT NOT NULL,
+      external_url TEXT NOT NULL,
+      last_synced_at INTEGER DEFAULT 0,
+      PRIMARY KEY (plugin_id, source_type)
+    );
+    CREATE TABLE plugin_insights (
+      plugin_id TEXT PRIMARY KEY,
+      context_hash TEXT NOT NULL,
+      prompt_version TEXT NOT NULL,
+      enrichment_source TEXT DEFAULT 'cloud-agent',
+      category TEXT NOT NULL,
+      tags_json TEXT NOT NULL,
+      tldr_zh TEXT NOT NULL,
+      tldr_en TEXT NOT NULL,
+      tldr_ja TEXT,
+      use_cases_json TEXT NOT NULL,
+      capabilities_json TEXT NOT NULL,
+      security_level TEXT NOT NULL,
+      permissions_json TEXT NOT NULL,
+      security_note_zh TEXT NOT NULL,
+      security_note_en TEXT NOT NULL,
+      inferred_runtime TEXT,
+      inferred_install_json TEXT,
+      updated_at INTEGER NOT NULL,
+      overview_zh TEXT,
+      overview_en TEXT,
+      overview_ja TEXT
+    );
+    CREATE TABLE plugin_readmes (
+      plugin_id TEXT NOT NULL,
+      lang TEXT NOT NULL,
+      source_sha256 TEXT NOT NULL,
+      content_md TEXT NOT NULL,
+      is_translated INTEGER DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (plugin_id, lang)
+    );
+    CREATE TABLE plugin_versions (
+      plugin_id TEXT NOT NULL,
+      version TEXT NOT NULL,
+      semver_num INTEGER NOT NULL,
+      is_prerelease INTEGER DEFAULT 0,
+      published_at INTEGER,
+      runtime TEXT DEFAULT 'node',
+      harness_compat TEXT,
+      package_verified INTEGER DEFAULT 0,
+      install_snippets_json TEXT,
+      config_schema_json TEXT,
+      dependencies_json TEXT,
+      release_notes TEXT,
+      PRIMARY KEY (plugin_id, version)
+    );
+  `);
+
+  const now = 1797000000;
+  // 1. High-signal plugin with v3-editorial overview & bilingual READMEs
+  db.prepare(
+    `INSERT INTO plugins (id, slug, display_name, search_key, owner, repo, repo_url, description, license, stars, weekly_downloads, latest_version, latest_published_at, ai_status, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'active', ?, ?)`,
+  ).run(
+    'gh:acme/dsh-hero',
+    'acme/dsh-hero',
+    'dsh-hero',
+    'dsh-hero acme/dsh-hero',
+    'acme',
+    'dsh-hero',
+    'https://github.com/acme/dsh-hero',
+    'Hero DSH extension <script>alert(1)</script>',
+    'MIT',
+    120,
+    8400,
+    '1.4.2',
+    now,
+    now,
+    now,
+  );
+  db.prepare(`INSERT INTO plugin_sources VALUES (?, 'npm', ?, ?, ?)`).run(
+    'gh:acme/dsh-hero',
+    'dsh-hero',
+    'https://www.npmjs.com/package/dsh-hero',
+    now,
+  );
+  db.prepare(`INSERT INTO plugin_sources VALUES (?, 'github', ?, ?, ?)`).run(
+    'gh:acme/dsh-hero',
+    'acme/dsh-hero',
+    'https://github.com/acme/dsh-hero',
+    now,
+  );
+  db.prepare(
+    `INSERT INTO plugin_insights (plugin_id, context_hash, prompt_version, category, tags_json, tldr_zh, tldr_en, use_cases_json, capabilities_json, security_level, permissions_json, security_note_zh, security_note_en, updated_at, overview_zh, overview_en)
+     VALUES (?, 'h1', 'v3-editorial', 'memory', '["memory","context"]', '中文简介', 'English TLDR', '[]', '[]', 'low', '[]', '', '', ?, ?, ?)`,
+  ).run(
+    'gh:acme/dsh-hero',
+    now,
+    '### 核心定位\n这是一款深度记忆插件。\n\n### 解决什么痛点\n解决长上下文遗忘问题。',
+    '### Overview\nA deep memory plugin for DSH.\n\n### Why It Matters\nSolves context amnesia.',
+  );
+  db.prepare(`INSERT INTO plugin_readmes VALUES (?, 'en', 'sha-en', ?, 0, ?)`).run(
+    'gh:acme/dsh-hero',
+    '# dsh-hero\n\nInstall via npm.\n\n<script>evil()</script>',
+    now,
+  );
+  db.prepare(`INSERT INTO plugin_readmes VALUES (?, 'zh-CN', 'sha-zh', ?, 1, ?)`).run(
+    'gh:acme/dsh-hero',
+    '# dsh-hero 中文文档\n\n通过 npm 安装。',
+    now,
+  );
+  db.prepare(
+    `INSERT INTO plugin_versions (plugin_id, version, semver_num, is_prerelease, published_at, runtime, harness_compat, package_verified, install_snippets_json, config_schema_json)
+     VALUES (?, '1.4.2', 10004000201, 0, ?, 'node', '>=0.2.1', 1, '{}', '[]')`,
+  ).run('gh:acme/dsh-hero', now);
+
+  // 2. Low-signal 0-star plugin without README or editorial overview (should get noindex, follow + fallback)
+  db.prepare(
+    `INSERT INTO plugins (id, slug, display_name, search_key, owner, repo, repo_url, description, stars, weekly_downloads, latest_version, latest_published_at, ai_status, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'active', ?, ?)`,
+  ).run(
+    'gh:bob/tiny-tool',
+    'bob/tiny-tool',
+    'tiny-tool',
+    'tiny-tool bob/tiny-tool',
+    'bob',
+    'tiny-tool',
+    'https://github.com/bob/tiny-tool',
+    'A tiny long-tail tool',
+    2,
+    40,
+    '0.1.0',
+    now,
+    now,
+    now,
+  );
+  db.prepare(
+    `INSERT INTO plugin_insights (plugin_id, context_hash, prompt_version, category, tags_json, tldr_zh, tldr_en, use_cases_json, capabilities_json, security_level, permissions_json, security_note_zh, security_note_en, updated_at)
+     VALUES (?, 'h2', 'rule-v1', 'tools', '["cli"]', '小工具', 'Tiny tool', '[]', '[]', 'low', '[]', '', '', ?)`,
+  ).run('gh:bob/tiny-tool', now);
+
+  db.close();
+  return dbPath;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('@dsh/ssg static site generator', () => {
+  it('enforces SEO indexability thresholds accurately', () => {
+    expect(isIndexablePlugin({ stars: 15, weeklyDownloads: 0, hasEditorialOverview: false })).toBe(true);
+    expect(isIndexablePlugin({ stars: 0, weeklyDownloads: 5000, hasEditorialOverview: false })).toBe(true);
+    expect(isIndexablePlugin({ stars: 0, weeklyDownloads: 0, hasEditorialOverview: true })).toBe(true);
+    expect(isIndexablePlugin({ stars: 14, weeklyDownloads: 4999, hasEditorialOverview: false })).toBe(false);
+  });
+
+  it('handles GitHub Project Pages subpath BASE_PATH cleanly', () => {
+    const urls = createSiteUrlHelper('https://alice.github.io/dsh-plugin-store');
+    expect(urls.origin).toBe('https://alice.github.io');
+    expect(urls.basePath).toBe('/dsh-plugin-store');
+    expect(urls.withBase('/index.json')).toBe('/dsh-plugin-store/index.json');
+    expect(urls.localizedPath('en', '/')).toBe('/dsh-plugin-store/');
+    expect(urls.localizedPath('zh', '/plugins/acme/dsh-hero/')).toBe('/dsh-plugin-store/zh/plugins/acme/dsh-hero/');
+    expect(urls.absoluteLocalizedUrl('zh', '/')).toBe('https://alice.github.io/dsh-plugin-store/zh/');
+  });
+
+  it('builds complete static site with SEO gate, safe HTML, compact catalog JSON, and DSH index.json', async () => {
+    const dbPath = createFixtureSqlite();
+    const outDir = join(mkdtempSync(join(tmpdir(), 'dsh-ssg-out-')), 'dist');
+    tempDirs.push(join(outDir, '..'));
+
+    const summary = await buildStaticSite({
+      siteUrl: 'https://alice.github.io/dsh-plugin-store',
+      origin: 'https://alice.github.io',
+      basePath: '/dsh-plugin-store',
+      githubRepo: 'alice/dsh-plugin-store',
+      customDomain: '',
+      pvuvSiteId: 'site-123',
+      pvuvScriptUrl: 'https://pvuv.example/f.js',
+      pvuvIngestUrl: 'https://ingest.example/e',
+      outDir,
+      dbPath,
+      publicAssetsDir: join(outDir, '__nonexistent__'),
+    });
+
+    expect(summary.totalPlugins).toBe(2);
+    expect(summary.indexablePlugins).toBe(1);
+    expect(summary.editorialOverviews).toBe(1);
+    expect(existsSync(join(outDir, '.nojekyll'))).toBe(true);
+    expect(existsSync(join(outDir, '404.html'))).toBe(true);
+    expect(existsSync(join(outDir, 'index.html'))).toBe(true);
+    expect(existsSync(join(outDir, 'zh/index.html'))).toBe(true);
+
+    // High-signal plugin detail page: indexable, XSS sanitized, overview + bilingual README + unified copy buttons
+    const heroZh = readFileSync(join(outDir, 'zh/plugins/acme/dsh-hero/index.html'), 'utf8');
+    expect(heroZh).toContain('index, follow');
+    expect(heroZh).toContain('这是一款深度记忆插件');
+    expect(heroZh).toContain('dsh-hero 中文文档');
+    expect(heroZh).toContain('dsh plugin --profile web add dsh-hero');
+    expect(heroZh).toContain('dsh plugin --profile web add github:acme/dsh-hero');
+    expect(heroZh).not.toContain('<script>evil()</script>');
+    expect(heroZh).not.toContain('<script>alert(1)</script>');
+    expect(heroZh).toContain('data-site="site-123"');
+    expect(heroZh).toContain('/dsh-plugin-store/assets/app.');
+
+    // Low-signal long-tail plugin: noindex, follow + progressive GitHub README fallback + GitHub Issue translate link
+    const tinyZh = readFileSync(join(outDir, 'zh/plugins/bob/tiny-tool/index.html'), 'utf8');
+    expect(tinyZh).toContain('<meta name="robots" content="noindex, follow" />');
+    expect(tinyZh).toContain('data-readme-fallback');
+    expect(tinyZh).toContain('https://github.com/alice/dsh-plugin-store/issues/new?');
+    expect(tinyZh).toContain('translate-request');
+
+    // Sitemap quality gate: includes high-signal hero, excludes 2-star tiny-tool
+    const sitemap = readFileSync(join(outDir, 'sitemap.xml'), 'utf8');
+    expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/zh/plugins/acme/dsh-hero/');
+    expect(sitemap).not.toContain('bob/tiny-tool');
+
+    // Compact catalog JSON contains both plugins for instant client search
+    const catalogZh = JSON.parse(readFileSync(join(outDir, 'data/catalog.zh.json'), 'utf8')) as Array<{
+      s: string;
+      ov?: number;
+    }>;
+    expect(catalogZh).toHaveLength(2);
+    expect(catalogZh[0]?.s).toBe('acme/dsh-hero');
+    expect(catalogZh[0]?.ov).toBe(1);
+
+    // DSH 0.2.1+ Format-1 index.json
+    const indexJson = JSON.parse(readFileSync(join(outDir, 'index.json'), 'utf8')) as {
+      format: number;
+      plugins: Array<{ name: string }>;
+    };
+    expect(indexJson.format).toBe(1);
+    expect(indexJson.plugins).toHaveLength(1);
+    expect(indexJson.plugins[0]?.name).toBe('dsh-hero');
+  });
+});
