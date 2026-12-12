@@ -178,8 +178,8 @@ describe('@dsh/ssg standalone AI news articles + Daily AI Digest rendering', () 
       publicAssetsDir: join(dir, '__none__'),
     });
 
-    // Standalone article page
-    const articleZh = readFileSync(join(outDir, 'zh/news/2026-12-12/deepseek-v4-launch/index.html'), 'utf8');
+    // Standalone article page (Chinese default at root /news/...)
+    const articleZh = readFileSync(join(outDir, 'news/2026-12-12/deepseek-v4-launch/index.html'), 'utf8');
     expect(articleZh).toContain('DeepSeek 发布新一代开源大模型 V4');
     expect(articleZh).toContain('收录于 AI 日报 #1');
     expect(articleZh).toContain('"@type":"NewsArticle"');
@@ -187,20 +187,25 @@ describe('@dsh/ssg standalone AI news articles + Daily AI Digest rendering', () 
     expect(articleZh).not.toContain('<script>alert(1)</script>');
 
     // Standalone Daily Digest issue page links to standalone article
-    const digestZh = readFileSync(join(outDir, 'zh/news/daily/2026-12-12/index.html'), 'utf8');
+    const digestZh = readFileSync(join(outDir, 'news/daily/2026-12-12/index.html'), 'utf8');
     expect(digestZh).toContain('AI 日报 #1（2026-12-12）');
-    expect(digestZh).toContain('/zh/news/2026-12-12/deepseek-v4-launch/');
+    expect(digestZh).toContain('/news/2026-12-12/deepseek-v4-launch/');
     expect(digestZh).toContain('开源推理模型持续加速');
 
     // News hub, archive, RSS, latest JSON, homepage teaser, and sitemap
-    expect(existsSync(join(outDir, 'zh/news/index.html'))).toBe(true);
-    expect(existsSync(join(outDir, 'zh/news/daily/index.html'))).toBe(true);
-    const homeZh = readFileSync(join(outDir, 'zh/index.html'), 'utf8');
+    expect(existsSync(join(outDir, 'news/index.html'))).toBe(true);
+    expect(existsSync(join(outDir, 'news/daily/index.html'))).toBe(true);
+    expect(existsSync(join(outDir, 'en/news/index.html'))).toBe(true);
+    const homeZh = readFileSync(join(outDir, 'index.html'), 'utf8');
     expect(homeZh).toContain('AI 日报 · 第 1 期');
-    const newsRss = readFileSync(join(outDir, 'zh/news/feed.xml'), 'utf8');
-    expect(newsRss).toContain('https://deepseek.guide/zh/news/2026-12-12/deepseek-v4-launch/');
+    const newsRss = readFileSync(join(outDir, 'news/feed.xml'), 'utf8');
+    expect(newsRss).toContain('https://deepseek.guide/news/2026-12-12/deepseek-v4-launch/');
+    const newsRssEn = readFileSync(join(outDir, 'en/news/feed.xml'), 'utf8');
+    expect(newsRssEn).toContain('Daily AI News &amp; Digest');
+    expect(newsRssEn).not.toMatch(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/);
+    expect(newsRss).not.toMatch(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/);
     const sitemap = readFileSync(join(outDir, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('https://deepseek.guide/zh/news/2026-12-12/deepseek-v4-launch/');
-    expect(sitemap).toContain('https://deepseek.guide/zh/news/daily/2026-12-12/');
+    expect(sitemap).toContain('https://deepseek.guide/news/2026-12-12/deepseek-v4-launch/');
+    expect(sitemap).toContain('https://deepseek.guide/news/daily/2026-12-12/');
   });
 });

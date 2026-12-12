@@ -489,7 +489,7 @@ export function renderPluginDetailPage(params: {
     description: seoDescription,
     keywords: seoKeywords,
     pathWithoutLocale,
-    hreflangLocales: ['en', 'zh'],
+    hreflangLocales: ['zh', 'en'],
     jsonLd,
     ogImage: buildOgImageUrl(urls, locale),
     ogType: 'article',

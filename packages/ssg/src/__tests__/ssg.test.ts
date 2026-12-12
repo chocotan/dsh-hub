@@ -192,21 +192,24 @@ afterEach(() => {
 });
 
 describe('@dsh/ssg static site generator', () => {
-  it('enforces SEO indexability thresholds accurately', () => {
-    expect(isIndexablePlugin({ stars: 15, weeklyDownloads: 0, hasEditorialOverview: false })).toBe(true);
-    expect(isIndexablePlugin({ stars: 0, weeklyDownloads: 5000, hasEditorialOverview: false })).toBe(true);
-    expect(isIndexablePlugin({ stars: 0, weeklyDownloads: 0, hasEditorialOverview: true })).toBe(true);
-    expect(isIndexablePlugin({ stars: 14, weeklyDownloads: 4999, hasEditorialOverview: false })).toBe(false);
+  it('enforces SEO indexability & baked-content thresholds accurately', () => {
+    expect(isIndexablePlugin({ stars: 15, weeklyDownloads: 0, hasEditorialOverview: false, hasBakedReadme: true })).toBe(true);
+    expect(isIndexablePlugin({ stars: 15, weeklyDownloads: 0, hasEditorialOverview: false, hasBakedReadme: false })).toBe(false);
+    expect(isIndexablePlugin({ stars: 0, weeklyDownloads: 5000, hasEditorialOverview: false, hasBakedReadme: true })).toBe(true);
+    expect(isIndexablePlugin({ stars: 0, weeklyDownloads: 0, hasEditorialOverview: true, hasBakedReadme: false })).toBe(true);
+    expect(isIndexablePlugin({ stars: 14, weeklyDownloads: 4999, hasEditorialOverview: false, hasBakedReadme: true })).toBe(false);
   });
 
-  it('handles GitHub Project Pages subpath BASE_PATH cleanly', () => {
+  it('handles GitHub Project Pages subpath BASE_PATH cleanly (Chinese default at root)', () => {
     const urls = createSiteUrlHelper('https://alice.github.io/dsh-plugin-store');
     expect(urls.origin).toBe('https://alice.github.io');
     expect(urls.basePath).toBe('/dsh-plugin-store');
     expect(urls.withBase('/index.json')).toBe('/dsh-plugin-store/index.json');
-    expect(urls.localizedPath('en', '/')).toBe('/dsh-plugin-store/');
-    expect(urls.localizedPath('zh', '/plugins/acme/dsh-hero/')).toBe('/dsh-plugin-store/zh/plugins/acme/dsh-hero/');
-    expect(urls.absoluteLocalizedUrl('zh', '/')).toBe('https://alice.github.io/dsh-plugin-store/zh/');
+    expect(urls.localizedPath('zh', '/')).toBe('/dsh-plugin-store/');
+    expect(urls.localizedPath('en', '/')).toBe('/dsh-plugin-store/en/');
+    expect(urls.localizedPath('zh', '/plugins/acme/dsh-hero/')).toBe('/dsh-plugin-store/plugins/acme/dsh-hero/');
+    expect(urls.localizedPath('en', '/plugins/acme/dsh-hero/')).toBe('/dsh-plugin-store/en/plugins/acme/dsh-hero/');
+    expect(urls.absoluteLocalizedUrl('zh', '/')).toBe('https://alice.github.io/dsh-plugin-store/');
   });
 
   it('builds complete static site with SEO gate, safe HTML, compact catalog JSON, and DSH index.json', async () => {
@@ -234,10 +237,11 @@ describe('@dsh/ssg static site generator', () => {
     expect(existsSync(join(outDir, '.nojekyll'))).toBe(true);
     expect(existsSync(join(outDir, '404.html'))).toBe(true);
     expect(existsSync(join(outDir, 'index.html'))).toBe(true);
+    expect(existsSync(join(outDir, 'en/index.html'))).toBe(true);
     expect(existsSync(join(outDir, 'zh/index.html'))).toBe(true);
 
-    // High-signal plugin detail page: indexable, XSS sanitized, overview + bilingual README + unified copy buttons
-    const heroZh = readFileSync(join(outDir, 'zh/plugins/acme/dsh-hero/index.html'), 'utf8');
+    // High-signal plugin detail page (Chinese at root /plugins/...): indexable, XSS sanitized, overview + bilingual README
+    const heroZh = readFileSync(join(outDir, 'plugins/acme/dsh-hero/index.html'), 'utf8');
     expect(heroZh).toContain('index, follow');
     expect(heroZh).toContain('这是一款深度记忆插件');
     expect(heroZh).toContain('dsh-hero 中文文档');
@@ -249,15 +253,16 @@ describe('@dsh/ssg static site generator', () => {
     expect(heroZh).toContain('/dsh-plugin-store/assets/app.');
 
     // Low-signal long-tail plugin: noindex, follow + progressive GitHub README fallback + GitHub Issue translate link
-    const tinyZh = readFileSync(join(outDir, 'zh/plugins/bob/tiny-tool/index.html'), 'utf8');
+    const tinyZh = readFileSync(join(outDir, 'plugins/bob/tiny-tool/index.html'), 'utf8');
     expect(tinyZh).toContain('<meta name="robots" content="noindex, follow" />');
     expect(tinyZh).toContain('data-readme-fallback');
     expect(tinyZh).toContain('https://github.com/alice/dsh-plugin-store/issues/new?');
     expect(tinyZh).toContain('translate-request');
 
-    // Sitemap quality gate: includes high-signal hero, excludes 2-star tiny-tool
+    // Sitemap quality gate: includes high-signal hero (root Chinese + /en/), excludes 2-star tiny-tool
     const sitemap = readFileSync(join(outDir, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/zh/plugins/acme/dsh-hero/');
+    expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/plugins/acme/dsh-hero/');
+    expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/en/plugins/acme/dsh-hero/');
     expect(sitemap).not.toContain('bob/tiny-tool');
 
     // Compact catalog JSON contains both plugins for instant client search

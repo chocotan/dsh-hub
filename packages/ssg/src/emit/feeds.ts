@@ -32,7 +32,7 @@ export function buildDshIndexJson(catalog: SsgCatalogData, urls: SiteUrlHelper):
         en: p.insights?.tldrEn || p.description || '',
         zh: p.insights?.tldrZh || p.description || '',
       },
-      homepage: urls.absoluteLocalizedUrl('en', `/plugins/${p.slug}/`),
+      homepage: urls.absoluteLocalizedUrl('zh', `/plugins/${p.slug}/`),
       ...(p.repoUrl ? { repository: { url: p.repoUrl } } : {}),
       metadata: {
         category: p.category,
@@ -98,44 +98,44 @@ ${altXml}
   </url>`);
   };
 
-  // Homepages (EN, ZH, JA)
-  const homeAlts = urls.buildHreflangLinks('/', ['en', 'zh', 'ja']);
-  for (const loc of ['en', 'zh', 'ja'] as const) {
+  // Homepages (ZH default at /, EN at /en/, JA at /ja/)
+  const homeAlts = urls.buildHreflangLinks('/', ['zh', 'en', 'ja']);
+  for (const loc of ['zh', 'en', 'ja'] as const) {
     pushUrl(urls.absoluteLocalizedUrl(loc, '/'), homeAlts, today, 'daily', '1.0');
   }
 
-  // Category pages (EN, ZH)
+  // Category pages (ZH, EN)
   for (const cat of catalog.categories) {
     const p = `/categories/${cat.category}/`;
-    const alts = urls.buildHreflangLinks(p, ['en', 'zh', 'ja']);
-    for (const loc of ['en', 'zh'] as const) {
+    const alts = urls.buildHreflangLinks(p, ['zh', 'en', 'ja']);
+    for (const loc of ['zh', 'en'] as const) {
       pushUrl(urls.absoluteLocalizedUrl(loc, p), alts, today, 'daily', '0.85');
     }
   }
 
-  // AI News Hub, Daily Digest Archive, Daily Issues & Standalone News Articles (EN, ZH)
-  const newsHubAlts = urls.buildHreflangLinks('/news/', ['en', 'zh']);
-  const dailyIdxAlts = urls.buildHreflangLinks('/news/daily/', ['en', 'zh']);
-  for (const loc of ['en', 'zh'] as const) {
+  // AI News Hub, Daily Digest Archive, Daily Issues & Standalone News Articles (ZH, EN)
+  const newsHubAlts = urls.buildHreflangLinks('/news/', ['zh', 'en']);
+  const dailyIdxAlts = urls.buildHreflangLinks('/news/daily/', ['zh', 'en']);
+  for (const loc of ['zh', 'en'] as const) {
     pushUrl(urls.absoluteLocalizedUrl(loc, '/news/'), newsHubAlts, today, 'daily', '0.9');
     pushUrl(urls.absoluteLocalizedUrl(loc, '/news/daily/'), dailyIdxAlts, today, 'daily', '0.85');
   }
   for (const d of catalog.newsDigests) {
     const p = digestPath(d.digestDate);
-    const alts = urls.buildHreflangLinks(p, ['en', 'zh']);
-    for (const loc of ['en', 'zh'] as const) {
+    const alts = urls.buildHreflangLinks(p, ['zh', 'en']);
+    for (const loc of ['zh', 'en'] as const) {
       pushUrl(urls.absoluteLocalizedUrl(loc, p), alts, d.digestDate, 'weekly', '0.85');
     }
   }
   for (const a of catalog.newsArticles) {
     const p = articlePath(a);
-    const alts = urls.buildHreflangLinks(p, ['en', 'zh']);
-    for (const loc of ['en', 'zh'] as const) {
+    const alts = urls.buildHreflangLinks(p, ['zh', 'en']);
+    for (const loc of ['zh', 'en'] as const) {
       pushUrl(urls.absoluteLocalizedUrl(loc, p), alts, a.digestDate, 'weekly', '0.8');
     }
   }
 
-  // Indexable high-signal plugins (EN, ZH)
+  // Indexable high-signal plugins with substantive baked content (ZH, EN)
   for (const p of catalog.plugins) {
     if (!p.isIndexable) continue;
     const encoded = p.slug
@@ -143,10 +143,10 @@ ${altXml}
       .map((s) => encodeURIComponent(s))
       .join('/');
     const path = `/plugins/${encoded}/`;
-    const alts = urls.buildHreflangLinks(path, ['en', 'zh']);
+    const alts = urls.buildHreflangLinks(path, ['zh', 'en']);
     const lastmod = p.updatedAt ? new Date(p.updatedAt * 1000).toISOString().slice(0, 10) : today;
     const prio = p.hasEditorialOverview ? '0.8' : '0.7';
-    for (const loc of ['en', 'zh'] as const) {
+    for (const loc of ['zh', 'en'] as const) {
       pushUrl(urls.absoluteLocalizedUrl(loc, path), alts, lastmod, 'weekly', prio);
     }
   }
@@ -163,8 +163,9 @@ export function buildRobotsTxt(urls: SiteUrlHelper): string {
     'User-agent: *',
     'Allow: /',
     'Disallow: /search/',
-    'Disallow: /zh/search/',
+    'Disallow: /en/search/',
     'Disallow: /ja/search/',
+    'Disallow: /zh/',
     '',
     `Sitemap: ${urls.absoluteUrl('/sitemap.xml')}`,
     '',
@@ -263,12 +264,19 @@ export function buildNewsRssFeedXml(catalog: SsgCatalogData, urls: SiteUrlHelper
     })
     .join('\n');
 
+  const channelTitle = isZh
+    ? 'DeepSeek Guide · 每日 AI 热点新闻与日报'
+    : 'DeepSeek Guide · Daily AI News & Digest';
+  const channelDesc = isZh
+    ? '每日 10–20 篇 AI 热点深度报道与独立 AI 日报特刊。'
+    : '10–20 curated in-depth AI news stories & daily digest issues.';
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
 <channel>
-  <title>${isZh ? 'DeepSeek Guide · 每日 AI 热点新闻与日报' : 'DeepSeek Guide · Daily AI News & Digest'}</title>
+  <title>${escHtml(channelTitle)}</title>
   <link>${escHtml(urls.absoluteLocalizedUrl(locale, '/news/'))}</link>
-  <description>${isZh ? '每日 10–20 篇 AI 热点深度报道与独立 AI 日报特刊。' : '10–20 curated in-depth AI news stories & daily digest issues.'}</description>
+  <description>${escHtml(channelDesc)}</description>
   <lastBuildDate>${new Date(catalog.generatedAtIso).toUTCString()}</lastBuildDate>
 ${itemsXml}
 </channel>

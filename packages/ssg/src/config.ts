@@ -46,7 +46,7 @@ export function createSiteUrlHelper(siteUrlInput: string, explicitBasePath?: str
 
   function localizedPath(locale: UiLocale, pathWithoutLocale: string): string {
     const clean = pathWithoutLocale.startsWith('/') ? pathWithoutLocale : `/${pathWithoutLocale}`;
-    if (locale === 'en') return withBase(clean);
+    if (locale === 'zh') return withBase(clean);
     const prefixed = clean === '/' ? `/${locale}/` : `/${locale}${clean}`;
     return withBase(prefixed);
   }
@@ -65,7 +65,7 @@ export function createSiteUrlHelper(siteUrlInput: string, explicitBasePath?: str
 
   function buildHreflangLinks(
     pathWithoutLocale: string,
-    locales: readonly UiLocale[] = ['en', 'zh', 'ja'],
+    locales: readonly UiLocale[] = ['zh', 'en', 'ja'],
   ): Array<{ hreflang: string; href: string }> {
     const links: Array<{ hreflang: string; href: string }> = [];
     for (const loc of locales) {
@@ -76,7 +76,7 @@ export function createSiteUrlHelper(siteUrlInput: string, explicitBasePath?: str
     }
     links.push({
       hreflang: 'x-default',
-      href: absoluteLocalizedUrl('en', pathWithoutLocale),
+      href: absoluteLocalizedUrl('zh', pathWithoutLocale),
     });
     return links;
   }

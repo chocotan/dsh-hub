@@ -233,10 +233,14 @@ export function loadCatalogFromSqlite(dbPath: string): SsgCatalogData {
           insights.promptVersion === OVERVIEW_PROMPT_VERSION &&
           (insights.overviewZh || insights.overviewEn),
       );
+      const hasBakedReadme = Object.values(readmes).some(
+        (r) => Boolean(r && r.contentMd.trim().length > 300),
+      );
       const isIndexable = isIndexablePlugin({
         stars,
         weeklyDownloads,
         hasEditorialOverview,
+        hasBakedReadme,
       });
 
       if (isIndexable) indexableCount++;

@@ -170,9 +170,9 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     }
   }
 
-  // 4. Emit Home, Search, Submit, Category pages (EN, ZH, JA)
-  for (const locale of ['en', 'zh', 'ja'] as const) {
-    const prefix = locale === 'en' ? '' : `${locale}/`;
+  // 4. Emit Home, Search, Submit, Category pages (ZH default at root /, EN at /en/, JA at /ja/)
+  for (const locale of ['zh', 'en', 'ja'] as const) {
+    const prefix = locale === 'zh' ? '' : `${locale}/`;
     const catHref = catalogHrefFor(locale);
 
     emitFile(
@@ -232,13 +232,13 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     }
   }
 
-  // 5. Emit all plugin detail pages (EN + ZH) with pre-rendered markdown reuse
+  // 5. Emit all plugin detail pages (ZH at /plugins/..., EN at /en/plugins/...) with pre-rendered markdown reuse
   for (const plugin of catalog.plugins) {
     // Reject unsafe path segments defensively
     if (!plugin.slug || plugin.slug.includes('..')) continue;
     const mdCache = await preRenderPluginMarkdown(plugin);
-    for (const locale of ['en', 'zh'] as const) {
-      const prefix = locale === 'en' ? '' : `${locale}/`;
+    for (const locale of ['zh', 'en'] as const) {
+      const prefix = locale === 'zh' ? '' : `${locale}/`;
       const html = renderPluginDetailPage({
         locale,
         plugin,
@@ -252,7 +252,7 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     }
   }
 
-  // 5b. Emit AI News Hub, Standalone News Articles, Daily Digest Issues & News RSS (EN + ZH)
+  // 5b. Emit AI News Hub, Standalone News Articles, Daily Digest Issues & News RSS (ZH at /news/..., EN at /en/news/...)
   const digestByDate = new Map(catalog.newsDigests.map((d) => [d.digestDate, d]));
   const articlesByDate = new Map<string, typeof catalog.newsArticles>();
   for (const a of catalog.newsArticles) {
@@ -264,8 +264,8 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     arr.push(a);
   }
 
-  for (const locale of ['en', 'zh'] as const) {
-    const prefix = locale === 'en' ? '' : `${locale}/`;
+  for (const locale of ['zh', 'en'] as const) {
+    const prefix = locale === 'zh' ? '' : `${locale}/`;
     emitFile(
       `${prefix}news/index.html`,
       renderNewsHubPage({
@@ -325,6 +325,16 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
       emitFile(`${prefix}news/${article.digestDate}/${article.slug}/index.html`, html);
     }
   }
+  // 5c. Legacy `/zh/...` compatibility redirects -> clean Chinese default root `/`
+  const makeRedirectHtml = (targetPath: string) => {
+    const dest = urls.withBase(targetPath);
+    const abs = urls.absoluteUrl(targetPath);
+    return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8" /><meta name="robots" content="noindex, follow" /><link rel="canonical" href="${abs}" /><meta http-equiv="refresh" content="0; url=${dest}" /><script>location.replace(${JSON.stringify(dest)}+location.search+location.hash);</script><title>Redirecting…</title></head><body><a href="${dest}">前往中文页面 →</a></body></html>`;
+  };
+  for (const legacy of ['/', '/news/', '/news/daily/', '/search/', '/submit/']) {
+    const outRel = legacy === '/' ? 'zh/index.html' : `zh${legacy}index.html`;
+    emitFile(outRel, makeRedirectHtml(legacy));
+  }
   emitFile('/data/news-latest.json', buildLatestNewsJson(catalog, urls));
 
   // 6. Emit ecosystem & SEO files (index.json, sitemap.xml, robots.txt, llms.txt, 404.html, .nojekyll, CNAME)
@@ -337,25 +347,26 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     emitFile('/CNAME', `${config.customDomain}\n`);
   }
 
-  // Friendly 404 page
+  // Friendly 404 page (also seamlessly redirects legacy `/zh/...` deep links to clean root Chinese URLs)
   emitFile(
     '/404.html',
     renderLayout({
-      locale: 'en',
-      title: 'Page Not Found',
-      description: 'The requested plugin or page could not be found.',
+      locale: 'zh',
+      title: '页面未找到',
+      description: '请求的插件或页面不存在。',
       pathWithoutLocale: '/404.html',
       noindex: true,
       cssHref,
       jsHref,
       urls,
       config,
-      bodyHtml: `<div class="panel" style="padding:48px 28px;text-align:center;">
-  <h1 style="margin:0 0 12px;font-size:28px;">404 — Page Not Found</h1>
-  <p class="sec-text" style="margin:0 0 22px;">This plugin URL may have moved or is not indexed yet.</p>
+      bodyHtml: `<script>(()=>{const p=location.pathname;if(p==='/zh'||p.startsWith('/zh/')){location.replace((p.slice(3)||'/')+location.search+location.hash);}})();</script>
+<div class="panel" style="padding:48px 28px;text-align:center;">
+  <h1 style="margin:0 0 12px;font-size:28px;">404 — 页面未找到</h1>
+  <p class="sec-text" style="margin:0 0 22px;">该链接可能已迁移或尚未收录。</p>
   <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
-    <a class="btn-primary" style="display:inline-flex;align-items:center;" href="${urls.localizedPath('en', '/')}">Back to Registry</a>
-    <a class="pill" style="padding:10px 18px;" href="${urls.localizedPath('zh', '/')}">返回中文首页</a>
+    <a class="btn-primary" href="${urls.localizedPath('zh', '/')}">返回首页</a>
+    <a class="pill" style="padding:10px 18px;" href="${urls.localizedPath('en', '/')}">English Home</a>
   </div>
 </div>`,
     }),

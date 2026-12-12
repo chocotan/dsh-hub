@@ -114,6 +114,6 @@ jobs:
         run: |
           BASE="${SITE_URL:-https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}}"
           BASE="${BASE%/}"
-          BODY=$(printf '✅ Plugin `%s` verified (`dsh.bundle`) and indexed! GitHub Pages rebuild has been triggered:\n\n- 中文页: %s/zh/plugins/%s/\n- English: %s/plugins/%s/' "$SLUG" "$BASE" "$SLUG" "$BASE" "$SLUG")
+          BODY=$(printf '✅ Plugin `%s` verified (`dsh.bundle`) and indexed! GitHub Pages rebuild has been triggered:\n\n- 中文页: %s/plugins/%s/\n- English: %s/en/plugins/%s/' "$SLUG" "$BASE" "$SLUG" "$BASE" "$SLUG")
           gh issue comment "${{ github.event.issue.number }}" --body "$BODY"
           gh issue close "${{ github.event.issue.number }}"
