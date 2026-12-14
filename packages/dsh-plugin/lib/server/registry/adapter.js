@@ -1,6 +1,6 @@
 import { validateRegistryUrl } from '../security/url-policy.js';
-const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-const FETCH_TIMEOUT_MS = 10_000;
+const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
+const FETCH_TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 3;
 /**
  * Bounded, SSRF-safe JSON fetcher:
@@ -52,12 +52,12 @@ export async function safeFetchJson(url, policy, fetchFn = globalThis.fetch) {
         }
         const contentLength = Number.parseInt(response.headers.get('content-length') ?? '0', 10);
         if (contentLength > MAX_RESPONSE_BYTES) {
-            return { ok: false, status: 502, error: 'Upstream JSON payload exceeded 2 MiB limit' };
+            return { ok: false, status: 502, error: 'Upstream JSON payload exceeded 12 MiB limit' };
         }
         try {
             const buf = new Uint8Array(await response.arrayBuffer());
             if (buf.byteLength > MAX_RESPONSE_BYTES) {
-                return { ok: false, status: 502, error: 'Upstream JSON payload exceeded 2 MiB limit' };
+                return { ok: false, status: 502, error: 'Upstream JSON payload exceeded 12 MiB limit' };
             }
             const text = new TextDecoder().decode(buf);
             return { ok: true, data: JSON.parse(text) };
@@ -91,6 +91,73 @@ function buildCliFallback(item) {
     if (item.owner && item.repo)
         return `dsh plugin --profile web add github:${item.owner}/${item.repo}`;
     return `dsh plugin --profile web add ${item.slug}`;
+}
+/**
+ * Parses compact static catalog arrays emitted at `/data/catalog.zh.json` & `/data/catalog.en.json`
+ * on deepseek.guide (15,000+ plugins with stars, weekly downloads, category, tags & descriptions).
+ */
+export function parseStaticCompactCatalog(data, sourceId) {
+    if (!Array.isArray(data) || data.length === 0)
+        return null;
+    const first = data[0];
+    if (!first || typeof first !== 'object' || typeof first.s !== 'string') {
+        return null;
+    }
+    const items = [];
+    for (const row of data) {
+        if (!row || typeof row !== 'object')
+            continue;
+        const r = row;
+        const slug = asStr(r.s);
+        const displayName = asStr(r.n) ?? slug;
+        if (!slug || !displayName)
+            continue;
+        const npmName = asStr(r.npm);
+        const gh = asStr(r.gh);
+        const sub = asStr(r.sub);
+        let owner = null;
+        let repo = null;
+        if (gh && gh.includes('/')) {
+            const [o, rp] = gh.split('/');
+            owner = o || null;
+            repo = rp || null;
+        }
+        const repoUrl = owner && repo ? `https://github.com/${owner}/${repo}` : null;
+        const desc = asStr(r.d);
+        const hasCjk = Boolean(desc && /[\u4e00-\u9fff]/.test(desc));
+        const tags = Array.isArray(r.t) ? r.t.filter((t) => typeof t === 'string') : [];
+        const cliCommand = npmName
+            ? `dsh plugin --profile web add ${npmName}`
+            : owner && repo
+                ? sub
+                    ? `dsh plugin --profile web add "github:${owner}/${repo}#path:/${sub.replace(/^\/+|\/+$/g, '')}"`
+                    : `dsh plugin --profile web add github:${owner}/${repo}`
+                : `dsh plugin --profile web add ${slug}`;
+        items.push({
+            id: slug,
+            slug,
+            displayName,
+            owner,
+            repo,
+            npmName,
+            repoUrl,
+            latestVersion: asStr(r.v),
+            latestPublishedAt: r.p != null ? asNum(r.p) : null,
+            stars: asNum(r.st),
+            weeklyDownloads: asNum(r.dl),
+            category: asStr(r.c) ?? 'other',
+            tags,
+            tldrZh: hasCjk ? desc : null,
+            tldrEn: hasCjk ? null : desc,
+            tldrJa: null,
+            description: desc,
+            harnessCompat: null,
+            cliCommand,
+            hasOverview: Boolean(r.ov),
+            sourceId,
+        });
+    }
+    return items;
 }
 /**
  * Parses items from our `dsh-plugin-store` `/api/catalog` response.

@@ -1,0 +1,4 @@
+# dsh bundle patch: mounts dsh-plugin-store (DeepSeek Guide Plugin Store) into the active DSH profile
+- insert:
+    - id: dsh-store
+      name: 'dsh-plugin-store'

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-export const DEFAULT_REGISTRY_URL = 'https://plugins.deepseek-harness.dev';
+export const DEFAULT_REGISTRY_URL = 'https://deepseek.guide';
 export const MAX_FAVORITES = 200;
 export const MAX_EXTRA_CATALOGS = 10;
 function readJsonFile(filePath) {

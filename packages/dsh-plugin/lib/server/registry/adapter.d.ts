@@ -16,6 +16,11 @@ export declare function safeFetchJson(url: string, policy: UrlPolicyOptions, fet
     error: string;
 }>;
 /**
+ * Parses compact static catalog arrays emitted at `/data/catalog.zh.json` & `/data/catalog.en.json`
+ * on deepseek.guide (15,000+ plugins with stars, weekly downloads, category, tags & descriptions).
+ */
+export declare function parseStaticCompactCatalog(data: unknown, sourceId: string): CatalogItem[] | null;
+/**
  * Parses items from our `dsh-plugin-store` `/api/catalog` response.
  */
 export declare function parseDshStoreCatalog(data: unknown, sourceId: string): CatalogItem[] | null;

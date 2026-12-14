@@ -1,4 +1,4 @@
-import { parseDshStoreCatalog, parseDshStoreDetail, parseFormat1OrAwesomeCatalog, safeFetchJson, } from './adapter.js';
+import { parseDshStoreCatalog, parseDshStoreDetail, parseFormat1OrAwesomeCatalog, parseStaticCompactCatalog, safeFetchJson, } from './adapter.js';
 const CATALOG_TTL_MS = 5 * 60 * 1000;
 const DETAIL_TTL_MS = 5 * 60 * 1000;
 export class RegistryService {
@@ -89,13 +89,21 @@ export class RegistryService {
             const res = await safeFetchJson(clean, policy, this.#fetchFn);
             if (!res.ok)
                 return { ok: false, error: res.error };
-            const parsed = parseDshStoreCatalog(res.data, sourceId) ??
+            const parsed = parseStaticCompactCatalog(res.data, sourceId) ??
+                parseDshStoreCatalog(res.data, sourceId) ??
                 parseFormat1OrAwesomeCatalog(res.data, sourceId);
             if (!parsed)
                 return { ok: false, error: 'Unsupported catalog JSON format' };
             return { ok: true, items: parsed };
         }
-        // Rich dsh-plugin-store `/api/catalog` endpoint
+        // 1. Static deepseek.guide full compact catalog (`/data/catalog.zh.json` — 15,000+ plugins)
+        const staticRes = await safeFetchJson(`${clean}/data/catalog.zh.json`, policy, this.#fetchFn);
+        if (staticRes.ok) {
+            const parsed = parseStaticCompactCatalog(staticRes.data, sourceId);
+            if (parsed)
+                return { ok: true, items: parsed };
+        }
+        // 2. Rich dsh-plugin-store `/api/catalog` endpoint (for dynamic API servers)
         const richUrl = `${clean}/api/catalog?limit=100`;
         const richRes = await safeFetchJson(richUrl, policy, this.#fetchFn);
         if (richRes.ok) {
@@ -103,7 +111,7 @@ export class RegistryService {
             if (parsed)
                 return { ok: true, items: parsed };
         }
-        // Standard DSH format-1 `/index.json` fallback
+        // 3. Standard DSH format-1 `/index.json` fallback
         const indexRes = await safeFetchJson(`${clean}/index.json`, policy, this.#fetchFn);
         if (indexRes.ok) {
             const parsed = parseFormat1OrAwesomeCatalog(indexRes.data, sourceId);

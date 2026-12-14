@@ -28,24 +28,24 @@ export function renderHomePage(params: {
   const homeSeo =
     locale === 'zh'
       ? {
-          fullTitle: `DeepSeek Guide — DSH 开放插件注册表 (${catalog.totalActive.toLocaleString()}+ 插件) & 每日 AI 热点日报`,
-          description: `实时收录 ${catalog.totalActive.toLocaleString()}+ 款 DeepSeek Harness (DSH) 开源插件与一行安装命令，并附每日 AI 热点深度报道与日报。`,
+          fullTitle: `DeepSeek Guide — DeepSeek Harness (DSH) 插件商店与开源插件市场 (${catalog.totalActive.toLocaleString()}+ 插件)`,
+          description: `DeepSeek Harness (DSH) 开源插件商店与插件市场，实时收录 ${catalog.totalActive.toLocaleString()}+ 款社区插件，支持一行命令安装与中英介绍，并附每日 AI 热点日报。`,
           keywords:
-            'DeepSeek Guide,DeepSeek Harness 插件,DSH 插件,DSH 插件商店,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,AI新闻,AI日报',
+            'DeepSeek Guide,DSH 插件商店,DSH 插件市场,DeepSeek Harness 插件,DSH 插件,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,AI新闻,AI日报',
           faqHeading: '常见问题 · DeepSeek Harness 插件安装与介绍',
-          heroDesc: `实时收录 <strong>${catalog.totalActive.toLocaleString()}</strong> 款开源 DeepSeek Harness 插件，支持一行命令安装与双语文档，每日同步前沿 AI 热点。`,
-          kicker: 'OPEN DSH PLUGIN REGISTRY · DAILY AI BRIEF',
+          heroDesc: `DeepSeek Harness (DSH) 开源插件商店，收录 <strong>${catalog.totalActive.toLocaleString()}</strong> 款社区插件，支持一行命令安装与中英介绍，并附每日 AI 热点。`,
+          kicker: 'DSH PLUGIN STORE · OPEN MARKETPLACE',
           leaderboardLabel: '插件排行榜',
           allCatsBtn: `全部 ${catalog.categories.length} 分类 ▾`,
         }
       : {
-          fullTitle: `DeepSeek Guide — Open DSH Plugin Registry (${catalog.totalActive.toLocaleString()}+ Plugins) & Daily AI Brief`,
-          description: `Browse ${catalog.totalActive.toLocaleString()}+ DeepSeek Harness (DSH) plugins from npm & GitHub with one-line install commands, paired with a daily AI news digest.`,
+          fullTitle: `DeepSeek Guide — DeepSeek Harness (DSH) Plugin Store & Marketplace (${catalog.totalActive.toLocaleString()}+ Plugins)`,
+          description: `Open-source DeepSeek Harness (DSH) plugin store & marketplace with ${catalog.totalActive.toLocaleString()}+ community plugins, one-line CLI install, and daily AI news.`,
           keywords:
-            'DeepSeek Guide,DeepSeek Harness plugins,DSH plugin,dsh plugin add,dshmarket,dsh.bundle,AI news,AI daily digest',
+            'DeepSeek Guide,DSH plugin store,DSH plugin marketplace,DeepSeek Harness plugins,DSH plugin,dsh plugin add,dshmarket,dsh.bundle,AI news,AI daily digest',
           faqHeading: 'FAQ · DeepSeek Harness Plugins',
-          heroDesc: `Discover <strong>${catalog.totalActive.toLocaleString()}</strong> open-source DeepSeek Harness plugins with one-line CLI install, paired with daily AI news.`,
-          kicker: 'OPEN DSH PLUGIN REGISTRY · DAILY AI BRIEF',
+          heroDesc: `Open-source DeepSeek Harness (DSH) plugin store with <strong>${catalog.totalActive.toLocaleString()}</strong> community plugins, one-line CLI install, and daily AI news.`,
+          kicker: 'DSH PLUGIN STORE · OPEN MARKETPLACE',
           leaderboardLabel: 'Plugins Leaderboard',
           allCatsBtn: `All ${catalog.categories.length} categories ▾`,
         };
