@@ -936,7 +936,11 @@ table.data-table tbody tr:hover { background: var(--surface-hover); }
 .prose h1 { font-size: 24px; font-weight: 700; }
 .prose h2 { font-size: 20px; font-weight: 700; }
 .prose h3 { font-size: 17px; font-weight: 650; }
+.prose h4 { font-size: 15.5px; font-weight: 650; color: var(--text); margin: 1.35em 0 0.5em; line-height: 1.38; }
 .prose h1:first-child, .prose h2:first-child { margin-top: 0.2em; }
+.prose hr { border: 0; border-top: 1px solid var(--border); margin: 1.6em 0; }
+.prose ul, .prose ol { margin: 0.7em 0 1.25em; padding-left: 22px; }
+.prose li { margin: 0.35em 0; }
 .prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-border); }
 .prose a:hover { text-decoration-color: var(--accent); }
 .prose code {
@@ -965,7 +969,9 @@ table.data-table tbody tr:hover { background: var(--surface-hover); }
   color: var(--text-2);
 }
 .prose blockquote p { margin: 0; }
+.prose blockquote p + p { margin-top: 8px; }
 .prose img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
+.prose a img { display: inline-block; vertical-align: middle; border: 0; border-radius: 4px; margin: 2px 4px 2px 0; }
 .prose-table-wrap {
   overflow-x: auto;
   margin: 1.55em 0;

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { isIndexablePlugin } from '@dsh/core';
 import { createSiteUrlHelper } from '../config.js';
 import { buildStaticSite } from '../index.js';
+import { renderClientFallbackMarkdown } from '../client-markdown.js';
 
 const tempDirs: string[] = [];
 
@@ -296,5 +297,54 @@ describe('@dsh/ssg static site generator', () => {
     expect(indexJson.format).toBe(1);
     expect(indexJson.plugins).toHaveLength(1);
     expect(indexJson.plugins[0]?.name).toBe('dsh-hero');
+  });
+
+  it('renders client-side fallback GFM READMEs cleanly (tables, badges, relative URLs, blockquotes, XSS safe)', () => {
+    const sampleMd = [
+      '# dsh-consult-advisor · Advisor Mode',
+      '',
+      '[![npm](https://img.shields.io/npm/v/dsh-consult-advisor)](https://www.npmjs.com/package/dsh-consult-advisor)',
+      '',
+      '> **Zero execution rights** — see [`src/outbound.js`](src/outbound.js) and [Jump](#config-ref).',
+      '',
+      '![overview](assets/preview.png)',
+      '',
+      '| Field | Default | Notes |',
+      '|---|:---:|---|',
+      '| `redactBeforeSend` | `true` | Masks **secrets** & `a|b` |',
+      '',
+      '## Config Ref',
+      '',
+      '- [x] Ready for `dsh`',
+      '- [ ] Pending',
+      '',
+      '<script>alert(1)</script> [evil](javascript:alert(2))',
+    ].join('\n');
+
+    const html = renderClientFallbackMarkdown(sampleMd, {
+      owner: 'raj601822-debug',
+      repo: 'dsh-consult-advisor',
+      branch: 'main',
+    });
+
+    // Badges & relative image resolved to raw.githubusercontent.com
+    expect(html).toContain('<a href="https://www.npmjs.com/package/dsh-consult-advisor" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/npm/v/dsh-consult-advisor" alt="npm" loading="lazy"></a>');
+    expect(html).toContain('<img src="https://raw.githubusercontent.com/raj601822-debug/dsh-consult-advisor/main/assets/preview.png" alt="overview" loading="lazy">');
+    // Relative repo link resolved to github.com/blob & preserves inline code inside link label
+    expect(html).toContain('<a href="https://github.com/raj601822-debug/dsh-consult-advisor/blob/main/src/outbound.js" target="_blank" rel="noopener noreferrer"><code>src/outbound.js</code></a>');
+    // Anchor jump preserved without target="_blank" & heading id generated
+    expect(html).toContain('<a href="#config-ref">Jump</a>');
+    expect(html).toContain('<h2 id="config-ref">Config Ref</h2>');
+    // GFM table wrapped in .prose-table-wrap, respects inline code pipe `a|b`
+    expect(html).toContain('<div class="prose-table-wrap"><table><thead><tr><th>Field</th>');
+    expect(html).toContain('style="text-align:center;"');
+    expect(html).toContain('<code>a|b</code>');
+    expect(html).toContain('<strong>secrets</strong>');
+    // Blockquote & task list
+    expect(html).toContain('<blockquote><p><strong>Zero execution rights</strong>');
+    expect(html).toContain('<ul><li>☑ Ready for <code>dsh</code></li><li>☐ Pending</li></ul>');
+    // Strict XSS neutralization
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('javascript:alert');
   });
 });

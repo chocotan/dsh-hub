@@ -1,9 +1,11 @@
+import { CLIENT_GFM_RENDERER_SOURCE } from './client-markdown.js';
+
 /**
  * Zero-dependency browser runtime emitted once as `/assets/app.<hash>.js`.
  *
  * Responsibilities:
  * 1. Global theme toggle, `/` keyboard search shortcut, delegated copy-to-clipboard buttons.
- * 2. Detail page README tab switching + safe progressive GitHub README fallback when un-cached.
+ * 2. Detail page README tab switching + safe progressive GitHub GFM README fallback (with bilingual auto-detection).
  * 3. Instant client-side search dropdown, Home/Category sort/filter/pagination, and Search page
  *    powered by compact `/data/catalog.<lang>.json` & `/data/cat/<slug>.json`.
  * 4. Static Submit page form -> pre-filled GitHub Issue submission URL generator.
@@ -12,6 +14,7 @@ export const APP_CLIENT_SCRIPT = `(() => {
   'use strict';
 
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+${CLIENT_GFM_RENDERER_SOURCE}
   const fmtNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n || 0);
   const fmtDate = (sec) => {
     if (!sec) return '—';
@@ -94,56 +97,129 @@ export const APP_CLIENT_SCRIPT = `(() => {
     });
   });
 
-  // 5. Progressive GitHub README fallback for long-tail plugins without pre-baked README
+  // 5. Progressive GitHub GFM README fallback for long-tail plugins without pre-baked README
   const fallbackEl = document.querySelector('[data-readme-fallback]');
   if (fallbackEl) {
     const owner = fallbackEl.getAttribute('data-owner') || '';
     const repo = fallbackEl.getAttribute('data-repo') || '';
-    const branch = fallbackEl.getAttribute('data-branch') || 'main';
+    const primaryBranch = fallbackEl.getAttribute('data-branch') || 'main';
     const sub = (fallbackEl.getAttribute('data-subpath') || '').replace(/^\\/+|\\/+$/g, '');
+    const pageLocale = fallbackEl.getAttribute('data-locale') || (document.documentElement.lang && document.documentElement.lang.toLowerCase().startsWith('zh') ? 'zh' : 'en');
     if (owner && repo) {
-      const base = 'https://raw.githubusercontent.com/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + '/' + encodeURIComponent(branch) + (sub ? '/' + sub : '');
-      const renderBasicMd = (md) => {
-        const lines = md.replace(/\\r\\n/g, '\\n').split('\\n');
-        const out = [];
-        let inCode = false;
-        let codeBuf = [];
-        for (const line of lines) {
-          if (line.trim().startsWith('\`\`\`')) {
-            if (inCode) {
-              out.push('<pre><code>' + esc(codeBuf.join('\\n')) + '</code></pre>');
-              codeBuf = [];
-              inCode = false;
-            } else {
-              inCode = true;
-            }
-            continue;
-          }
-          if (inCode) { codeBuf.push(line); continue; }
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          if (/^###\\s+/.test(trimmed)) out.push('<h3>' + esc(trimmed.replace(/^###\\s+/, '')) + '</h3>');
-          else if (/^##\\s+/.test(trimmed)) out.push('<h2>' + esc(trimmed.replace(/^##\\s+/, '')) + '</h2>');
-          else if (/^#\\s+/.test(trimmed)) out.push('<h1>' + esc(trimmed.replace(/^#\\s+/, '')) + '</h1>');
-          else if (/^[-*]\\s+/.test(trimmed)) out.push('<p>• ' + esc(trimmed.replace(/^[-*]\\s+/, '')) + '</p>');
-          else out.push('<p>' + esc(trimmed) + '</p>');
+      const makeRawBase = (br) =>
+        'https://raw.githubusercontent.com/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + '/' + encodeURIComponent(br) + (sub ? '/' + sub : '');
+
+      const fetchRawFile = async (br, file) => {
+        try {
+          const res = await fetch(makeRawBase(br) + '/' + file);
+          if (!res.ok) return null;
+          const text = await res.text();
+          if (!text || text.trim().length < 20 || text.trimStart().startsWith('<!DOCTYPE html')) return null;
+          return text.slice(0, 150000);
+        } catch {
+          return null;
         }
-        if (inCode && codeBuf.length) out.push('<pre><code>' + esc(codeBuf.join('\\n')) + '</code></pre>');
-        return out.join('');
       };
+
+      const isMostlyChinese = (text) => {
+        const sample = text.slice(0, 3000);
+        const cjk = (sample.match(/[\\u4e00-\\u9fff]/g) || []).length;
+        return cjk >= 30;
+      };
+
       (async () => {
-        for (const f of ['README.md', 'readme.md']) {
-          try {
-            const res = await fetch(base + '/' + f);
-            if (!res.ok) continue;
-            const text = await res.text();
-            if (text && text.trim().length > 20) {
-              fallbackEl.innerHTML = renderBasicMd(text.slice(0, 32000));
-              return;
+        const branches = [primaryBranch, ...(primaryBranch === 'main' ? ['master'] : ['main'])];
+        let activeBranch = primaryBranch;
+        let defaultMd = null;
+
+        for (const br of branches) {
+          for (const f of ['README.md', 'readme.md', 'Readme.md']) {
+            const text = await fetchRawFile(br, f);
+            if (text) {
+              activeBranch = br;
+              defaultMd = text;
+              break;
             }
-          } catch {}
+          }
+          if (defaultMd) break;
         }
-        fallbackEl.innerHTML = '<p class="muted">README not available in repository.</p>';
+
+        // Discover linked or conventional localized README (e.g. README.zh.md / README_CN.md / README.en.md)
+        let zhMd = null;
+        let enMd = null;
+
+        if (defaultMd) {
+          if (isMostlyChinese(defaultMd)) zhMd = defaultMd;
+          else enMd = defaultMd;
+
+          // Check explicit links inside README first (zero wasted 404 probes!)
+          const zhLinkM = /\\(((?:\\.\\/)?(?:README|readme)[._-](?:zh(?:[-_]CN)?|cn|chs)\\.md)\\)/i.exec(defaultMd);
+          const enLinkM = /\\(((?:\\.\\/)?(?:README|readme)[._-](?:en(?:[-_]US)?)\\.md)\\)/i.exec(defaultMd);
+
+          if (!zhMd) {
+            const zhCandidates = [];
+            if (zhLinkM) zhCandidates.push(zhLinkM[1].replace(/^\\.\\//, ''));
+            if (pageLocale === 'zh') {
+              for (const c of ['README.zh.md', 'README.zh-CN.md', 'README_CN.md', 'README_zh.md']) {
+                if (!zhCandidates.includes(c)) zhCandidates.push(c);
+              }
+            }
+            for (const c of zhCandidates) {
+              const txt = await fetchRawFile(activeBranch, c);
+              if (txt) { zhMd = txt; break; }
+            }
+          }
+
+          if (!enMd && enLinkM) {
+            const txt = await fetchRawFile(activeBranch, enLinkM[1].replace(/^\\.\\//, ''));
+            if (txt) enMd = txt;
+          }
+        }
+
+        if (!zhMd && !enMd) {
+          fallbackEl.innerHTML = '<p class="muted">' + (pageLocale === 'zh' ? '该仓库暂未提供 README 文档。' : 'README not available in repository.') + '</p>';
+          return;
+        }
+
+        const ctx = { owner, repo, branch: activeBranch, subpath: sub };
+        const tabs = [];
+        if (zhMd) tabs.push({ id: 'fallback-doc-zh', label: '中文', html: renderGfmMarkdown(zhMd, ctx) });
+        if (enMd) tabs.push({ id: 'fallback-doc-en', label: 'EN', html: renderGfmMarkdown(enMd, ctx) });
+
+        const preferredId = pageLocale === 'zh' ? 'fallback-doc-zh' : 'fallback-doc-en';
+        const initialTab = tabs.find((t) => t.id === preferredId) || tabs[0];
+
+        if (tabs.length === 1) {
+          fallbackEl.innerHTML = initialTab.html;
+          return;
+        }
+
+        // Mount interactive 中文 / EN tab switch right inside the docs section bar
+        const section = fallbackEl.closest('.docs-section');
+        const secBar = section ? section.querySelector('.sec-bar') : null;
+        if (secBar && !secBar.querySelector('[data-fallback-tabs]')) {
+          const sw = document.createElement('div');
+          sw.className = 'seg-switch';
+          sw.setAttribute('data-fallback-tabs', '1');
+          tabs.forEach((tab) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'seg-btn' + (tab.id === initialTab.id ? ' active' : '');
+            btn.textContent = tab.label;
+            btn.addEventListener('click', () => {
+              sw.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+              fallbackEl.innerHTML = tab.html;
+            });
+            sw.appendChild(btn);
+          });
+          const titleEl = secBar.querySelector('.sec-bar-title');
+          if (titleEl && titleEl.nextSibling) {
+            secBar.insertBefore(sw, titleEl.nextSibling);
+          } else {
+            secBar.appendChild(sw);
+          }
+        }
+        fallbackEl.innerHTML = initialTab.html;
       })();
     }
   }

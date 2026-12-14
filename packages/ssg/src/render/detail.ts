@@ -340,7 +340,7 @@ export function renderPluginDetailPage(params: {
     }
   </div>
   <div class="doc-body">
-    <div class="prose" data-readme-fallback data-owner="${escHtml(plugin.owner)}" data-repo="${escHtml(plugin.repo)}" data-branch="${escHtml(plugin.defaultBranch)}" data-subpath="${escHtml(plugin.subpath)}">
+    <div class="prose" data-readme-fallback data-locale="${escHtml(locale)}" data-owner="${escHtml(plugin.owner)}" data-repo="${escHtml(plugin.repo)}" data-branch="${escHtml(plugin.defaultBranch)}" data-subpath="${escHtml(plugin.subpath)}">
       <p class="muted">${escHtml(dict.loadingReadme)}</p>
     </div>
   </div>
