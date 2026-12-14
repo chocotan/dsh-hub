@@ -13,6 +13,7 @@ export interface PluginCardProps {
   lang: UiLang;
   t: (key: string) => string;
   busy: boolean;
+  aiReason?: string;
   onOpenDetail: (slug: string) => void;
   onInstall: (item: CatalogItem) => void;
   onUpgrade: (item: CatalogItem) => void;
@@ -24,6 +25,7 @@ export function PluginCard({
   lang,
   t,
   busy,
+  aiReason,
   onOpenDetail,
   onInstall,
   onUpgrade,
@@ -63,6 +65,21 @@ export function PluginCard({
           {item.favorited ? '★' : '☆'}
         </button>
       </div>
+
+      {aiReason && (
+        <div
+          style={{
+            fontSize: 12,
+            padding: '6px 9px',
+            borderRadius: 6,
+            background: 'var(--ds-accent-soft)',
+            color: 'var(--ds-accent)',
+            lineHeight: 1.5,
+          }}
+        >
+          ✨ {aiReason}
+        </div>
+      )}
 
       {tldr && <p className="ds-card-tldr">{tldr}</p>}
 

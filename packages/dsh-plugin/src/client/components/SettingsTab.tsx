@@ -159,7 +159,26 @@ export function SettingsTab({
 
       {health && (
         <section className="ds-section-box">
-          <div className="ds-section-label ds-mono">{t('diagnosticsTitle')}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div className="ds-section-label ds-mono" style={{ margin: 0 }}>{t('diagnosticsTitle')}</div>
+            <button
+              type="button"
+              className="ds-btn ds-btn-sm"
+              onClick={() => {
+                const blob = new Blob([JSON.stringify({ health, config, exportedAt: new Date().toISOString() }, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `dsh-store-diagnostics-${health.profileName}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              {t('exportDiagBtn')}
+            </button>
+          </div>
           <table className="ds-table">
             <tbody>
               <tr>
@@ -169,6 +188,14 @@ export function SettingsTab({
               <tr>
                 <td>{t('installerModeLabel')}</td>
                 <td className="ds-mono">{health.installerMode}</td>
+              </tr>
+              <tr>
+                <td>AI Model</td>
+                <td className="ds-mono">{health.aiModelLabel ?? 'local-fallback'}</td>
+              </tr>
+              <tr>
+                <td>Restart Helper</td>
+                <td className="ds-mono">{health.restartAvailable ? 'available' : health.restartBlockedReason ?? 'disabled'}</td>
               </tr>
               <tr>
                 <td>Plugin Version</td>

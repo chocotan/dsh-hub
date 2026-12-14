@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import z from '@deepseek-ai/schemastery';
+import { PluginAiAdvisor } from './ai/recommender.js';
+import { registerFindPluginIntegrations } from './commands/find-plugin.js';
 import { TaskCoordinator } from './installer/coordinator.js';
 import { DshCliInstallerStrategy } from './installer/dsh-cli.js';
 import { NativePluginManagerStrategy, } from './installer/plugin-manager.js';
@@ -19,6 +21,8 @@ export const Config = z
     profile: z.string().loose(),
     registryUrl: z.string().loose(),
     allowInsecurePrivateRegistry: z.boolean().loose(),
+    allowRestart: z.boolean().loose(),
+    findPluginCommand: z.boolean().loose(),
 })
     .loose();
 function readSelfVersion() {
@@ -46,6 +50,8 @@ export function apply(ctx, config = {}) {
     const configProfile = valueOf(config.profile);
     const configRegistryUrl = valueOf(config.registryUrl);
     const allowInsecurePrivateRegistry = valueOf(config.allowInsecurePrivateRegistry) === true;
+    const allowRestart = valueOf(config.allowRestart) !== false;
+    const findPluginCommand = valueOf(config.findPluginCommand) !== false;
     const getProfile = () => resolveActiveProfile({
         profileContext: ctx.get('profileContext'),
         desktopProfiles: ctx.get('desktopProfiles'),
@@ -77,6 +83,17 @@ export function apply(ctx, config = {}) {
     const registry = new RegistryService({
         getConfig: () => stateStore.getConfig(),
         getUrlPolicy,
+    });
+    const advisor = new PluginAiAdvisor({
+        getLlm: () => ctx.get('llm'),
+        getDefaultModel: () => ctx.get('agentDefaultModel'),
+    });
+    // Register `/find-plugin` slash command + `dsh_store_find_plugin` read-only tool
+    registerFindPluginIntegrations({
+        ctx,
+        registry,
+        advisor,
+        enabled: findPluginCommand,
     });
     const cliStrategy = new DshCliInstallerStrategy(getProfile);
     const nativeStrategy = new NativePluginManagerStrategy(getPluginManager, ctx);
@@ -114,6 +131,8 @@ export function apply(ctx, config = {}) {
             coordinator,
             authGate,
             getUrlPolicy,
+            advisor,
+            allowRestart,
         });
         for (const route of routes) {
             webCtx.effect(() => webServer.register(route), `dsh-store: route ${route.path}`);

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { PluginAiAdvisor } from '../ai/recommender.js';
 import type { TaskCoordinator } from '../installer/coordinator.js';
 import { type PluginManagerInventoryLike } from '../profile/inventory.js';
 import type { ResolvedProfile } from '../profile/profile-resolver.js';
@@ -25,6 +26,8 @@ export interface RouterDeps {
     coordinator: TaskCoordinator;
     authGate: AuthGate;
     getUrlPolicy: () => UrlPolicyOptions;
+    advisor?: PluginAiAdvisor;
+    allowRestart?: boolean;
 }
 export declare function buildStoreRoutes(deps: RouterDeps): RouteDefinition[];
 //# sourceMappingURL=router.d.ts.map

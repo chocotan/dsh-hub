@@ -1,5 +1,7 @@
 import type {
+  AiSearchResponse,
   BackupManifest,
+  BackupValidationResult,
   CatalogResponse,
   CatalogSort,
   InstalledPlugin,
@@ -141,6 +143,59 @@ export const storeApi = {
     return requestJson('/dsh-store/backup', {
       method: 'POST',
       body: JSON.stringify({ favorites }),
+    });
+  },
+
+  validateBackup(raw: unknown): Promise<BackupValidationResult> {
+    return requestJson<BackupValidationResult>('/dsh-store/backup/validate', {
+      method: 'POST',
+      body: JSON.stringify(raw),
+    });
+  },
+
+  restoreBackup(
+    backup: unknown,
+    installMissing = false,
+  ): Promise<{ ok: boolean; favorites: string[]; validation: BackupValidationResult; task: TaskState }> {
+    return requestJson('/dsh-store/backup/restore', {
+      method: 'POST',
+      body: JSON.stringify({ backup, installMissing }),
+    });
+  },
+
+  cloudSyncBackup(payload: {
+    provider: 'webdav' | 'gist';
+    action: 'push' | 'pull';
+    url?: string;
+    username?: string;
+    password?: string;
+    token?: string;
+    gistId?: string;
+  }): Promise<{ ok: boolean; gistId?: string; backup?: BackupManifest }> {
+    return requestJson('/dsh-store/backup/cloud', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  aiSearch(query: string, lang: 'zh' | 'en', limit = 8): Promise<AiSearchResponse> {
+    return requestJson<AiSearchResponse>('/dsh-store/ai/search', {
+      method: 'POST',
+      body: JSON.stringify({ query, lang, limit }),
+    });
+  },
+
+  aiRecommend(lang: 'zh' | 'en', limit = 8): Promise<AiSearchResponse> {
+    return requestJson<AiSearchResponse>('/dsh-store/ai/recommend', {
+      method: 'POST',
+      body: JSON.stringify({ lang, limit }),
+    });
+  },
+
+  restartHost(): Promise<{ ok: boolean; restarting: boolean }> {
+    return requestJson('/dsh-store/restart', {
+      method: 'POST',
+      body: JSON.stringify({}),
     });
   },
 };

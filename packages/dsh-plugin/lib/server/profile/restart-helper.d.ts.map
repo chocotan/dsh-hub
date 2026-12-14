@@ -1,0 +1,1 @@
+{"version":3,"file":"restart-helper.d.ts","sourceRoot":"","sources":["../../../src/server/profile/restart-helper.ts"],"names":[],"mappings":"AAGA,MAAM,WAAW,iBAAiB;IAChC,SAAS,EAAE,OAAO,CAAC;IACnB,aAAa,EAAE,MAAM,GAAG,IAAI,CAAC;CAC9B;AAED;;;;GAIG;AACH,wBAAgB,wBAAwB,CAAC,kBAAkB,EAAE,OAAO,GAAG,iBAAiB,CAyBvF;AAED;;;GAGG;AACH,wBAAgB,mBAAmB,CAAC,OAAO,SAAM,GAAG,IAAI,CAoBvD"}

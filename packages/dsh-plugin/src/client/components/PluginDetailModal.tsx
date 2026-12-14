@@ -124,6 +124,56 @@ export function PluginDetailModal({
               )}
             </div>
 
+            {/* Static Permission & Risk Audit */}
+            {detail.permissions && (
+              <div
+                className="ds-section-box"
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '10px 14px',
+                  marginBottom: 12,
+                }}
+              >
+                <span
+                  className={`ds-badge ${
+                    detail.permissions.riskLevel === 'high'
+                      ? 'ds-badge-danger'
+                      : detail.permissions.riskLevel === 'medium'
+                        ? 'ds-badge-warn'
+                        : 'ds-badge-ok'
+                  }`}
+                >
+                  {detail.permissions.riskLevel === 'high'
+                    ? lang === 'zh' ? '高风险 · 含构建脚本/命令执行' : 'High · Build scripts / Commands'
+                    : detail.permissions.riskLevel === 'medium'
+                      ? lang === 'zh' ? '中等 · 读写与网络交互' : 'Medium · Files & Network'
+                      : lang === 'zh' ? '低风险 · 常规扩展' : 'Low · Standard plugin'}
+                </span>
+                {detail.permissions.hasBuildScripts && (
+                  <span className="ds-badge ds-badge-danger">
+                    ⚠ {lang === 'zh' ? '含构建脚本' : 'Build scripts'}
+                  </span>
+                )}
+                {detail.permissions.runsCommands && (
+                  <span className="ds-badge">⚡ {lang === 'zh' ? '执行命令' : 'Commands'}</span>
+                )}
+                {detail.permissions.readsFiles && (
+                  <span className="ds-badge">📁 {lang === 'zh' ? '读写文件' : 'Files'}</span>
+                )}
+                {detail.permissions.networkAccess && (
+                  <span className="ds-badge">🌐 {lang === 'zh' ? '联网访问' : 'Network'}</span>
+                )}
+                {detail.permissions.notes.length > 0 && (
+                  <span style={{ fontSize: 12, color: 'var(--ds-muted)' }}>
+                    {detail.permissions.notes[0]}
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Prominent Install Panel (Top Priority) */}
             <div className="ds-install-panel">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>

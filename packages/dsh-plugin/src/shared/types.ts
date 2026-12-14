@@ -71,6 +71,37 @@ export interface PluginConfigItem {
   description: string;
 }
 
+export interface PermissionAudit {
+  riskLevel: 'low' | 'medium' | 'high';
+  readsFiles: boolean;
+  networkAccess: boolean;
+  runsCommands: boolean;
+  hasBuildScripts: boolean;
+  notes: string[];
+}
+
+export interface AiMatchResult {
+  item: CatalogItem;
+  reason: string;
+}
+
+export interface AiSearchResponse {
+  mode: 'host-llm' | 'local-fallback';
+  modelUsed: string | null;
+  notice?: string;
+  items: AiMatchResult[];
+}
+
+export interface BackupValidationResult {
+  valid: boolean;
+  errors: string[];
+  favoritesCount: number;
+  pluginsTotal: number;
+  alreadyInstalled: string[];
+  missingInstallable: Array<{ name: string; installId: string; displayName: string }>;
+  missingUnavailable: string[];
+}
+
 export interface PluginDetail {
   slug: string;
   displayName: string;
@@ -103,6 +134,7 @@ export interface PluginDetail {
   };
   npmInstallCmd: string | null;
   githubInstallCmd: string | null;
+  permissions?: PermissionAudit;
   installedVersion?: string | null;
   updateAvailable?: boolean;
   favorited?: boolean;
@@ -169,6 +201,10 @@ export interface StoreHealth {
   region: DownloadRegion;
   installedCount: number;
   updatableCount: number;
+  restartAvailable?: boolean;
+  restartBlockedReason?: string | null;
+  aiAvailable?: boolean;
+  aiModelLabel?: string | null;
 }
 
 export interface BackupManifest {

@@ -7,9 +7,12 @@ import type {
   StoreConfig,
   StoreHealth,
 } from '../../shared/types.js';
+import type { PluginAiAdvisor } from '../ai/recommender.js';
 import type { TaskCoordinator } from '../installer/coordinator.js';
+import { syncBackupGist, syncBackupWebDav, validateBackupManifest } from '../profile/backup-sync.js';
 import { readInstalledPlugins, type PluginManagerInventoryLike } from '../profile/inventory.js';
 import type { ResolvedProfile } from '../profile/profile-resolver.js';
+import { inspectRestartCapability, scheduleHostRestart } from '../profile/restart-helper.js';
 import { MAX_EXTRA_CATALOGS, type StoreStateManager } from '../profile/state-store.js';
 import type { RegistryService } from '../registry/service.js';
 import type { AuthGate } from '../security/auth-gate.js';
@@ -44,6 +47,8 @@ export interface RouterDeps {
   coordinator: TaskCoordinator;
   authGate: AuthGate;
   getUrlPolicy: () => UrlPolicyOptions;
+  advisor?: PluginAiAdvisor;
+  allowRestart?: boolean;
 }
 
 export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
@@ -138,6 +143,8 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
           catalog: loaded.items,
           pluginManager: deps.getPluginManager(),
         });
+        const restartCap = inspectRestartCapability(deps.allowRestart !== false);
+        const aiStatus = deps.advisor?.getStatus() ?? { available: false, modelLabel: null };
         const health: StoreHealth = {
           pluginName: 'dsh-store-plugin',
           pluginVersion: deps.pluginVersion,
@@ -148,6 +155,10 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
           region: cfg.region,
           installedCount: installed.length,
           updatableCount: installed.filter((p) => p.updateAvailable).length,
+          restartAvailable: restartCap.available,
+          restartBlockedReason: restartCap.blockedReason,
+          aiAvailable: aiStatus.available,
+          aiModelLabel: aiStatus.modelLabel,
         };
         sendJson(res, 200, health);
       }),
@@ -566,6 +577,247 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
           deps.registry.invalidate();
           sendJson(res, 200, saved);
         },
+      }),
+    },
+    {
+      kind: 'exact',
+      path: '/dsh-store/ai/search',
+      handler: guardPost(async (req, res) => {
+        if (!deps.advisor) {
+          sendJson(res, 503, { error: 'AI advisor unavailable' });
+          return;
+        }
+        const body = await readJsonBody<{ query?: unknown; lang?: unknown; limit?: unknown }>(req);
+        if (!body.ok) {
+          sendJson(res, body.status, { error: body.error });
+          return;
+        }
+        const query = typeof body.data.query === 'string' ? body.data.query.trim() : '';
+        if (!query) {
+          sendJson(res, 400, { error: 'Missing AI search query' });
+          return;
+        }
+        const lang = body.data.lang === 'en' ? 'en' : 'zh';
+        const limit = Math.min(12, Math.max(1, Number(body.data.limit) || 8));
+        const loaded = await deps.registry.loadAllItems(false);
+        const profile = deps.getProfile();
+        const installed = await readInstalledPlugins({
+          profileDir: profile.dir,
+          catalog: loaded.items,
+          pluginManager: deps.getPluginManager(),
+        });
+        const installedByName = new Map(installed.map((p) => [p.name.toLowerCase(), p]));
+        const favs = new Set(deps.stateStore.getUserState().favorites.map((f) => f.toLowerCase()));
+
+        const result = await deps.advisor.aiSearch({ query, catalog: loaded.items, lang, limit });
+        sendJson(res, 200, {
+          ...result,
+          items: result.items.map(({ item, reason }) => {
+            const inst = item.npmName ? installedByName.get(item.npmName.toLowerCase()) : undefined;
+            const favKey = (item.npmName ?? item.slug).toLowerCase();
+            return {
+              reason,
+              item: {
+                ...item,
+                installedVersion: inst?.installedVersion ?? null,
+                updateAvailable: inst?.updateAvailable ?? false,
+                favorited: favs.has(favKey) || favs.has(item.slug.toLowerCase()),
+              },
+            };
+          }),
+        });
+      }),
+    },
+    {
+      kind: 'exact',
+      path: '/dsh-store/ai/recommend',
+      handler: guardPost(async (req, res) => {
+        if (!deps.advisor) {
+          sendJson(res, 503, { error: 'AI advisor unavailable' });
+          return;
+        }
+        const body = await readJsonBody<{ lang?: unknown; limit?: unknown }>(req);
+        const lang = body.ok && body.data.lang === 'en' ? 'en' : 'zh';
+        const limit = body.ok ? Math.min(12, Math.max(1, Number(body.data.limit) || 8)) : 8;
+        const loaded = await deps.registry.loadAllItems(false);
+        const profile = deps.getProfile();
+        const installed = await readInstalledPlugins({
+          profileDir: profile.dir,
+          catalog: loaded.items,
+          pluginManager: deps.getPluginManager(),
+        });
+        const favorites = deps.stateStore.getUserState().favorites;
+        const favs = new Set(favorites.map((f) => f.toLowerCase()));
+
+        const result = await deps.advisor.recommendForUser({
+          catalog: loaded.items,
+          installed,
+          favorites,
+          lang,
+          limit,
+        });
+        sendJson(res, 200, {
+          ...result,
+          items: result.items.map(({ item, reason }) => ({
+            reason,
+            item: {
+              ...item,
+              favorited: favs.has((item.npmName ?? item.slug).toLowerCase()) || favs.has(item.slug.toLowerCase()),
+            },
+          })),
+        });
+      }),
+    },
+    {
+      kind: 'exact',
+      path: '/dsh-store/backup/validate',
+      handler: guardPost(async (req, res) => {
+        const body = await readJsonBody<unknown>(req);
+        if (!body.ok) {
+          sendJson(res, body.status, { error: body.error });
+          return;
+        }
+        const profile = deps.getProfile();
+        const loaded = await deps.registry.loadAllItems(false);
+        const installed = await readInstalledPlugins({
+          profileDir: profile.dir,
+          catalog: loaded.items,
+          pluginManager: deps.getPluginManager(),
+        });
+        const report = validateBackupManifest({ raw: body.data, installed, catalog: loaded.items });
+        sendJson(res, 200, report);
+      }),
+    },
+    {
+      kind: 'exact',
+      path: '/dsh-store/backup/restore',
+      handler: guardPost(async (req, res) => {
+        const body = await readJsonBody<{ backup?: unknown; installMissing?: unknown }>(req);
+        if (!body.ok) {
+          sendJson(res, body.status, { error: body.error });
+          return;
+        }
+        const profile = deps.getProfile();
+        const loaded = await deps.registry.loadAllItems(false);
+        const installed = await readInstalledPlugins({
+          profileDir: profile.dir,
+          catalog: loaded.items,
+          pluginManager: deps.getPluginManager(),
+        });
+        const validation = validateBackupManifest({
+          raw: body.data.backup,
+          installed,
+          catalog: loaded.items,
+        });
+        if (!validation.valid) {
+          sendJson(res, 400, { error: validation.errors.join('; '), validation });
+          return;
+        }
+
+        // Snapshot previous favorites for atomic rollback on error
+        const prevFavorites = deps.stateStore.getUserState().favorites;
+        try {
+          const obj = body.data.backup as { favorites?: unknown };
+          const nextFavs = Array.isArray(obj.favorites)
+            ? obj.favorites.filter((x): x is string => typeof x === 'string')
+            : prevFavorites;
+          const saved = deps.stateStore.setFavorites(nextFavs);
+
+          let task = deps.coordinator.getSnapshot();
+          if (body.data.installMissing === true && validation.missingInstallable.length > 0) {
+            const first = validation.missingInstallable[0]!;
+            const cfg = deps.stateStore.getConfig();
+            const started = deps.coordinator.startInstall(first.installId, cfg.region);
+            if (started) task = started;
+          }
+          sendJson(res, 200, { ok: true, favorites: saved.favorites, validation, task });
+        } catch (err) {
+          deps.stateStore.setFavorites(prevFavorites);
+          sendJson(res, 500, {
+            error: `Restore rolled back: ${err instanceof Error ? err.message : 'unknown error'}`,
+          });
+        }
+      }),
+    },
+    {
+      kind: 'exact',
+      path: '/dsh-store/backup/cloud',
+      handler: guardPost(async (req, res) => {
+        const body = await readJsonBody<{
+          provider?: unknown;
+          action?: unknown;
+          url?: unknown;
+          username?: unknown;
+          password?: unknown;
+          token?: unknown;
+          gistId?: unknown;
+        }>(req);
+        if (!body.ok) {
+          sendJson(res, body.status, { error: body.error });
+          return;
+        }
+        const provider = body.data.provider === 'gist' ? 'gist' : 'webdav';
+        const action = body.data.action === 'pull' ? 'pull' : 'push';
+
+        let backup: BackupManifest | undefined;
+        if (action === 'push') {
+          const profile = deps.getProfile();
+          const loaded = await deps.registry.loadAllItems(false);
+          const installed = await readInstalledPlugins({
+            profileDir: profile.dir,
+            catalog: loaded.items,
+            pluginManager: deps.getPluginManager(),
+          });
+          backup = {
+            format: 1,
+            exportedAt: new Date().toISOString(),
+            profileName: profile.name,
+            plugins: installed.map((p) => ({ name: p.name, version: p.installedVersion, spec: p.spec })),
+            favorites: deps.stateStore.getUserState().favorites,
+          };
+        }
+
+        if (provider === 'webdav') {
+          const result = await syncBackupWebDav({
+            action,
+            url: typeof body.data.url === 'string' ? body.data.url : '',
+            username: typeof body.data.username === 'string' ? body.data.username : undefined,
+            password: typeof body.data.password === 'string' ? body.data.password : undefined,
+            backup,
+            policy: deps.getUrlPolicy(),
+          });
+          if (!result.ok) {
+            sendJson(res, result.status, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, { ok: true, backup: result.backup ?? backup });
+          return;
+        }
+
+        const result = await syncBackupGist({
+          action,
+          token: typeof body.data.token === 'string' ? body.data.token : '',
+          gistId: typeof body.data.gistId === 'string' ? body.data.gistId : undefined,
+          backup,
+        });
+        if (!result.ok) {
+          sendJson(res, result.status, { error: result.error });
+          return;
+        }
+        sendJson(res, 200, { ok: true, gistId: result.gistId, backup: result.backup ?? backup });
+      }),
+    },
+    {
+      kind: 'exact',
+      path: '/dsh-store/restart',
+      handler: guardPost((_req, res) => {
+        const cap = inspectRestartCapability(deps.allowRestart !== false);
+        if (!cap.available) {
+          sendJson(res, 409, { error: cap.blockedReason ?? 'Restart not permitted in this runtime' });
+          return;
+        }
+        sendJson(res, 202, { ok: true, restarting: true });
+        scheduleHostRestart(450);
       }),
     },
   ];

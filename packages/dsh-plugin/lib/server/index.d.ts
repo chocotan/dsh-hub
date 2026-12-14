@@ -5,15 +5,21 @@ export interface Config {
     profile?: string;
     registryUrl?: string;
     allowInsecurePrivateRegistry?: boolean;
+    allowRestart?: boolean;
+    findPluginCommand?: boolean;
 }
 export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     profile: z<string, string, "plain">;
     registryUrl: z<string, string, "plain">;
     allowInsecurePrivateRegistry: z<boolean, boolean, "plain">;
+    allowRestart: z<boolean, boolean, "plain">;
+    findPluginCommand: z<boolean, boolean, "plain">;
 }>>, Schemastery.ObjectT<NoInfer<{
     profile: z<string, string, "plain">;
     registryUrl: z<string, string, "plain">;
     allowInsecurePrivateRegistry: z<boolean, boolean, "plain">;
+    allowRestart: z<boolean, boolean, "plain">;
+    findPluginCommand: z<boolean, boolean, "plain">;
 }>>, "plain">;
 /**
  * DeepSeek Harness Cordis plugin entry for `dsh-store-plugin`.

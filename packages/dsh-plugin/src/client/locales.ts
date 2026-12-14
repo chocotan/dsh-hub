@@ -66,6 +66,16 @@ export const en: Record<string, string> = {
   aiOverviewBadge: 'AI Overview',
   updatesAvailable: 'updates available',
   githubManualOnly: 'GitHub-only (copy CLI)',
+  tabThemes: 'Themes',
+  aiSearchToggle: 'AI Search',
+  aiSearchPlaceholder: 'Describe the plugin you want, then press Enter...',
+  aiRecommendBtn: 'AI Picks for Me',
+  aiSearching: 'AI is picking plugins...',
+  aiClear: 'Back to catalog',
+  restartNow: 'Restart DSH',
+  confirmRestart: 'Confirm Restart?',
+  cloudBackupBtn: 'Cloud Sync (WebDAV / Gist)',
+  exportDiagBtn: 'Export Diagnostics',
 };
 
 export const zh: Record<string, string> = {
@@ -134,6 +144,16 @@ export const zh: Record<string, string> = {
   aiOverviewBadge: 'AI 深度介绍',
   updatesAvailable: '个可更新',
   githubManualOnly: 'GitHub 源码（复制命令）',
+  tabThemes: '主题',
+  aiSearchToggle: 'AI 搜索',
+  aiSearchPlaceholder: '一句话描述你想要的插件，按回车由当前 DSH 模型挑选...',
+  aiRecommendBtn: 'AI 猜你喜欢',
+  aiSearching: 'AI 正在为你筛选插件...',
+  aiClear: '返回全部插件',
+  restartNow: '一键重启 DSH',
+  confirmRestart: '确认立即重启？',
+  cloudBackupBtn: '云端同步 (WebDAV / Gist)',
+  exportDiagBtn: '导出诊断日志',
 };
 
 export const ja: Record<string, string> = {

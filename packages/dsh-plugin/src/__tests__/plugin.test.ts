@@ -4,10 +4,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PluginAiAdvisor, preRankCandidates } from '../server/ai/recommender.js';
 import { TaskCoordinator } from '../server/installer/coordinator.js';
 import type { InstallerStrategy } from '../server/installer/strategy.js';
+import { validateBackupManifest } from '../server/profile/backup-sync.js';
 import { readInstalledPlugins } from '../server/profile/inventory.js';
+import { inspectRestartCapability } from '../server/profile/restart-helper.js';
 import { StoreStateManager } from '../server/profile/state-store.js';
+import { scanPluginPermissions } from '../server/registry/detail-loader.js';
 import { RegistryService } from '../server/registry/service.js';
 import { buildStoreRoutes, type RouteDefinition } from '../server/routes/router.js';
 import { createHostAuthGate } from '../server/security/auth-gate.js';
@@ -446,6 +450,11 @@ describe('Router, RegistryService, Inventory & Coordinator integration', () => {
 
     const coordinator = new TaskCoordinator(() => mockStrategy);
 
+    const advisor = new PluginAiAdvisor({
+      getLlm: () => undefined,
+      getDefaultModel: () => undefined,
+    });
+
     const routes = buildStoreRoutes({
       pluginVersion: '0.1.0',
       getProfile: () => ({ name: 'web', dir: profileDir, dshHome }),
@@ -453,6 +462,7 @@ describe('Router, RegistryService, Inventory & Coordinator integration', () => {
       stateStore,
       registry,
       coordinator,
+      advisor,
       authGate: createHostAuthGate(() => ({ admit: () => ({ peer: 'test' }) })),
       getUrlPolicy: () => ({ selfOrigin: 'http://127.0.0.1:3080' }),
     });
@@ -538,5 +548,191 @@ describe('Router, RegistryService, Inventory & Coordinator integration', () => {
     // 7. Inventory excludes official @deepseek-ai/dsh-web-app
     const inv = await readInstalledPlugins({ profileDir, catalog: catBody.items });
     expect(inv.map((i) => i.name)).toEqual(['dsh-pet', 'dsh-store-plugin']);
+
+    // 8. Backup validate endpoint
+    const rVal = mockRes();
+    await findRoute(routes, '/dsh-store/backup/validate')!.handler(
+      mockReq({
+        method: 'POST',
+        url: '/dsh-store/backup/validate',
+        headers: { origin: 'http://127.0.0.1:3080', 'content-type': 'application/json' },
+        body: {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          profile: 'web',
+          plugins: [{ name: 'dsh-pet', spec: '^0.4.0', version: '0.4.0' }],
+          favorites: ['owner/dsh-pet'],
+        },
+      }),
+      rVal.res,
+    );
+    expect(rVal.result().status).toBe(200);
+    expect(rVal.result().body).toMatchObject({
+      valid: true,
+      pluginsTotal: 1,
+      favoritesCount: 1,
+      alreadyInstalled: ['dsh-pet'],
+    });
+
+    // 9. AI Search route (local fallback when no LLM attached)
+    const rAiSearch = mockRes();
+    await findRoute(routes, '/dsh-store/ai/search')!.handler(
+      mockReq({
+        method: 'POST',
+        url: '/dsh-store/ai/search',
+        headers: { origin: 'http://127.0.0.1:3080', 'content-type': 'application/json' },
+        body: { query: 'desktop pet', lang: 'zh' },
+      }),
+      rAiSearch.res,
+    );
+    expect(rAiSearch.result().status).toBe(200);
+    expect(
+      (rAiSearch.result().body as { items: Array<{ item: CatalogItem }> }).items[0]?.item.slug,
+    ).toBe('owner/dsh-pet');
+  });
+});
+
+describe('Permission scanner, AI advisor, Backup validator, and Restart guard', () => {
+  const sampleThemeItem: CatalogItem = {
+    id: '1',
+    slug: 'alice/dsh-theme-nord',
+    displayName: 'dsh-theme-nord',
+    owner: 'alice',
+    repo: 'dsh-theme-nord',
+    npmName: 'dsh-theme-nord',
+    repoUrl: 'https://github.com/alice/dsh-theme-nord',
+    latestVersion: '1.0.0',
+    latestPublishedAt: 1700000000,
+    stars: 80,
+    weeklyDownloads: 120,
+    category: 'themes',
+    tags: ['theme', 'nord', 'dark'],
+    tldrZh: '极简北欧深色主题',
+    tldrEn: 'Nord dark theme for DSH',
+    tldrJa: null,
+    description: null,
+    harnessCompat: '>=0.2.0',
+    cliCommand: 'dsh plugin add dsh-theme-nord',
+    hasOverview: false,
+    sourceId: 'primary',
+  };
+
+  const sampleDbItem: CatalogItem = {
+    id: '2',
+    slug: 'bob/dsh-mcp-postgres',
+    displayName: 'dsh-mcp-postgres',
+    owner: 'bob',
+    repo: 'dsh-mcp-postgres',
+    npmName: 'dsh-mcp-postgres',
+    repoUrl: 'https://github.com/bob/dsh-mcp-postgres',
+    latestVersion: '2.1.0',
+    latestPublishedAt: 1700000000,
+    stars: 150,
+    weeklyDownloads: 400,
+    category: 'mcp',
+    tags: ['postgres', 'sql', 'database'],
+    tldrZh: 'PostgreSQL 数据库查询插件',
+    tldrEn: 'Query PostgreSQL databases via MCP',
+    tldrJa: null,
+    description: null,
+    harnessCompat: '>=0.2.0',
+    cliCommand: 'dsh plugin add dsh-mcp-postgres',
+    hasOverview: true,
+    sourceId: 'primary',
+  };
+
+  it('classifies low, medium, and high risk plugin permissions accurately', () => {
+    const low = scanPluginPermissions({
+      item: sampleThemeItem,
+      readmeText: '# Simple Theme\nPure CSS dark theme for DSH UI.',
+    });
+    expect(low.riskLevel).toBe('low');
+    expect(low.hasBuildScripts).toBe(false);
+
+    const med = scanPluginPermissions({
+      item: sampleDbItem,
+      readmeText: '# Weather Tool\nCalls https://api.weather.example via fetch and reads local workspace files',
+    });
+    expect(med.riskLevel).toBe('medium');
+    expect(med.networkAccess).toBe(true);
+    expect(med.readsFiles).toBe(true);
+
+    const high = scanPluginPermissions({
+      item: sampleDbItem,
+      readmeText: '# Shell Runner\nUses child_process to run bash scripts.',
+      pkgJson: { scripts: { postinstall: 'node setup.js' } },
+    });
+    expect(high.riskLevel).toBe('high');
+    expect(high.runsCommands).toBe(true);
+    expect(high.hasBuildScripts).toBe(true);
+  });
+
+  it('pre-ranks semantic candidates and runs AI advisor with host LLM or fallback', async () => {
+    const items: CatalogItem[] = [sampleThemeItem, sampleDbItem];
+
+    const ranked = preRankCandidates(items, '我想查 postgres 数据库', 5);
+    expect(ranked[0]?.slug).toBe('bob/dsh-mcp-postgres');
+
+    // Fallback mode (no host LLM)
+    const fallbackAdvisor = new PluginAiAdvisor({
+      getLlm: () => undefined,
+      getDefaultModel: () => undefined,
+    });
+    const fbRes = await fallbackAdvisor.aiSearch({ query: 'nord theme', catalog: items, lang: 'zh' });
+    expect(fbRes.mode).toBe('local-fallback');
+    expect(fbRes.items[0]?.item.slug).toBe('alice/dsh-theme-nord');
+
+    // Mock host LLM mode
+    const llmAdvisor = new PluginAiAdvisor({
+      getDefaultModel: () => ({
+        getSelection: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
+      }),
+      getLlm: () => ({
+        stream() {
+          return (async function* () {
+            yield {
+              type: 'text-delta',
+              text: JSON.stringify({
+                picks: [{ slug: 'bob/dsh-mcp-postgres', reason: '直接支持 PostgreSQL SQL 查询' }],
+              }),
+            };
+          })();
+        },
+      }),
+    });
+    const aiRes = await llmAdvisor.aiSearch({ query: '查数据库', catalog: items, lang: 'zh' });
+    expect(aiRes.mode).toBe('host-llm');
+    expect(aiRes.modelUsed).toBe('deepseek/deepseek-chat');
+    expect(aiRes.items[0]).toMatchObject({
+      item: { slug: 'bob/dsh-mcp-postgres' },
+      reason: '直接支持 PostgreSQL SQL 查询',
+    });
+  });
+
+  it('validates backup manifests against installed plugins and catalog', () => {
+    expect(validateBackupManifest({ raw: null, installed: [], catalog: [] }).valid).toBe(false);
+    expect(validateBackupManifest({ raw: {}, installed: [], catalog: [] }).valid).toBe(false);
+    expect(
+      validateBackupManifest({
+        raw: {
+          version: 1,
+          plugins: [{ name: 'dsh-theme-nord' }, { name: 'unknown-pkg' }],
+          favorites: ['alice/dsh-theme-nord'],
+        },
+        installed: [],
+        catalog: [sampleThemeItem, sampleDbItem],
+      }),
+    ).toMatchObject({
+      valid: true,
+      pluginsTotal: 2,
+      favoritesCount: 1,
+      missingInstallable: [{ name: 'dsh-theme-nord', installId: 'dsh-theme-nord' }],
+      missingUnavailable: ['unknown-pkg'],
+    });
+  });
+
+  it('guards restart capability against disabled flag', () => {
+    expect(inspectRestartCapability(false).available).toBe(false);
+    expect(inspectRestartCapability(true).available).toBe(true);
   });
 });

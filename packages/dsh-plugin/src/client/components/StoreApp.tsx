@@ -1,6 +1,7 @@
 import React from 'react';
 import { categoryLabel } from '../../shared/categories.js';
 import type {
+  AiSearchResponse,
   CatalogItem,
   CatalogResponse,
   CatalogSort,
@@ -13,35 +14,51 @@ import type {
 } from '../../shared/types.js';
 import { storeApi } from '../api.js';
 import { en, ja, zh } from '../locales.js';
+import { InstallConfirmModal } from './InstallConfirmModal.tsx';
 import { InstalledTab } from './InstalledTab.tsx';
 import { PluginCard } from './PluginCard.tsx';
 import { PluginDetailModal } from './PluginDetailModal.tsx';
 import { SettingsTab } from './SettingsTab.tsx';
+import { ThemesTab, type RegisteredThemeInfo } from './ThemesTab.tsx';
 
 export interface StoreAppProps {
   lang: UiLang;
   colorScheme: 'dark' | 'light';
   openPackage?: (pkgName: string) => void;
+  themePreference?: string;
+  activeThemeId?: string;
+  registeredThemes?: readonly RegisteredThemeInfo[];
+  onSelectTheme?: (id: string) => void;
 }
 
-type ActiveTab = 'discover' | 'installed' | 'settings';
+type ActiveTab = 'discover' | 'themes' | 'installed' | 'settings';
 
 export function StoreApp({
   lang,
   colorScheme,
   openPackage,
+  themePreference,
+  activeThemeId,
+  registeredThemes,
+  onSelectTheme,
 }: StoreAppProps): React.ReactElement {
   const dict = lang === 'zh' ? zh : lang === 'ja' ? ja : en;
   const t = React.useCallback((key: string) => dict[key] ?? en[key] ?? key, [dict]);
 
   const [tab, setTab] = React.useState<ActiveTab>('discover');
   const [q, setQ] = React.useState('');
+  const [aiSearchMode, setAiSearchMode] = React.useState(false);
+  const [aiLoading, setAiLoading] = React.useState(false);
+  const [aiResult, setAiResult] = React.useState<AiSearchResponse | null>(null);
+  const [aiBannerLabel, setAiBannerLabel] = React.useState<string>('');
   const [category, setCategory] = React.useState('');
   const [npmOnly, setNpmOnly] = React.useState(false);
   const [favoritesOnly, setFavoritesOnly] = React.useState(false);
   const [sort, setSort] = React.useState<CatalogSort>('popular');
 
   const [catalog, setCatalog] = React.useState<CatalogResponse | null>(null);
+  const [themeCatalog, setThemeCatalog] = React.useState<CatalogItem[]>([]);
+  const [loadingThemes, setLoadingThemes] = React.useState(false);
   const [loadingCatalog, setLoadingCatalog] = React.useState(true);
   const [catalogError, setCatalogError] = React.useState<string | null>(null);
 
@@ -52,11 +69,13 @@ export function StoreApp({
 
   const [task, setTask] = React.useState<TaskState | null>(null);
   const [showLogs, setShowLogs] = React.useState(false);
+  const [confirmRestart, setConfirmRestart] = React.useState(false);
 
   const [detailSlug, setDetailSlug] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<PluginDetail | null>(null);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [detailError, setDetailError] = React.useState<string | null>(null);
+  const [installCandidate, setInstallCandidate] = React.useState<CatalogItem | null>(null);
 
   const loadCatalog = React.useCallback(
     async (refresh = false) => {
@@ -101,15 +120,66 @@ export function StoreApp({
   }, []);
 
   React.useEffect(() => {
+    if (aiSearchMode) return;
     const timer = setTimeout(() => {
       void loadCatalog(false);
     }, 120);
     return () => clearTimeout(timer);
-  }, [loadCatalog]);
+  }, [loadCatalog, aiSearchMode]);
+
+  React.useEffect(() => {
+    if (tab !== 'themes') return;
+    setLoadingThemes(true);
+    void storeApi
+      .getCatalog({ category: 'theme', limit: 60, sort: 'popular' })
+      .then((res) => setThemeCatalog(res.items))
+      .catch(() => setThemeCatalog([]))
+      .finally(() => setLoadingThemes(false));
+  }, [tab]);
 
   React.useEffect(() => {
     void loadSideData();
   }, [loadSideData]);
+
+  const handleAiSearch = async () => {
+    const query = q.trim();
+    if (!query) return;
+    setAiLoading(true);
+    setCatalogError(null);
+    try {
+      const res = await storeApi.aiSearch(query, lang === 'zh' ? 'zh' : 'en', 8);
+      setAiResult(res);
+      setAiBannerLabel(lang === 'zh' ? `AI 搜索：「${query}」` : `AI Search: "${query}"`);
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : 'AI search failed');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleAiRecommend = async () => {
+    setAiLoading(true);
+    setCatalogError(null);
+    try {
+      const res = await storeApi.aiRecommend(lang === 'zh' ? 'zh' : 'en', 8);
+      setAiResult(res);
+      setAiBannerLabel(lang === 'zh' ? 'AI 猜你喜欢（基于已安装与收藏）' : 'AI Picks for You');
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : 'AI recommendation failed');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleRestartHost = async () => {
+    try {
+      setConfirmRestart(false);
+      await storeApi.restartHost();
+      setCatalogError(lang === 'zh' ? '正在重启 DSH，请等待几秒后刷新页面...' : 'Restarting DSH — reload in a few seconds...');
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : 'Restart failed');
+    }
+  };
 
   // Poll active task while running
   const isRunning = task?.status === 'running';
@@ -250,7 +320,35 @@ export function StoreApp({
                 <span style={{ color: 'var(--ds-danger)', fontSize: 12 }}>{task.error}</span>
               )}
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {task.application === 'restart-required' && health?.restartAvailable && (
+                confirmRestart ? (
+                  <>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-primary ds-btn-sm"
+                      onClick={() => void handleRestartHost()}
+                    >
+                      {t('confirmRestart')}
+                    </button>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-sm"
+                      onClick={() => setConfirmRestart(false)}
+                    >
+                      {t('cancel')}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-primary ds-btn-sm"
+                    onClick={() => setConfirmRestart(true)}
+                  >
+                    {t('restartNow')}
+                  </button>
+                )
+              )}
               {task.logs.length > 0 && (
                 <button
                   type="button"
@@ -289,6 +387,13 @@ export function StoreApp({
         </button>
         <button
           type="button"
+          className={`ds-tab ${tab === 'themes' ? 'active' : ''}`}
+          onClick={() => setTab('themes')}
+        >
+          <span>{t('tabThemes')}</span>
+        </button>
+        <button
+          type="button"
           className={`ds-tab ${tab === 'installed' ? 'active' : ''}`}
           onClick={() => setTab('installed')}
         >
@@ -320,9 +425,50 @@ export function StoreApp({
               type="search"
               className="ds-input ds-search"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t('searchPlaceholder')}
+              onChange={(e) => {
+                setQ(e.target.value);
+                if (!aiSearchMode && aiResult) setAiResult(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && aiSearchMode) {
+                  e.preventDefault();
+                  void handleAiSearch();
+                }
+              }}
+              placeholder={aiSearchMode ? t('aiSearchPlaceholder') : t('searchPlaceholder')}
             />
+            <button
+              type="button"
+              className={`ds-toggle ${aiSearchMode ? 'on' : ''}`}
+              title={health?.aiModelLabel ? `Model: ${health.aiModelLabel}` : undefined}
+              onClick={() => {
+                setAiSearchMode((v) => {
+                  const next = !v;
+                  if (!next) setAiResult(null);
+                  return next;
+                });
+              }}
+            >
+              ✨ {t('aiSearchToggle')}
+            </button>
+            {aiSearchMode && (
+              <button
+                type="button"
+                className="ds-btn ds-btn-primary ds-btn-sm"
+                disabled={aiLoading || !q.trim()}
+                onClick={() => void handleAiSearch()}
+              >
+                {aiLoading ? t('loading') : t('aiSearchToggle')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ds-btn ds-btn-sm"
+              disabled={aiLoading}
+              onClick={() => void handleAiRecommend()}
+            >
+              ✨ {t('aiRecommendBtn')}
+            </button>
             <select
               className="ds-select"
               value={sort}
@@ -349,7 +495,61 @@ export function StoreApp({
             </button>
           </div>
 
-          {catalog && catalog.categories.length > 0 && (
+          {aiLoading && <div className="ds-alert">{t('aiSearching')}</div>}
+
+          {aiResult && !aiLoading && (
+            <div style={{ marginBottom: 18 }}>
+              <div
+                className="ds-section-box"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  marginBottom: 12,
+                  padding: '10px 14px',
+                }}
+              >
+                <div>
+                  <strong style={{ fontSize: 13.5 }}>✨ {aiBannerLabel}</strong>
+                  {aiResult.modelUsed && (
+                    <span className="ds-badge ds-badge-accent ds-mono" style={{ marginLeft: 8 }}>
+                      {aiResult.modelUsed}
+                    </span>
+                  )}
+                  {aiResult.notice && (
+                    <div style={{ fontSize: 12, color: 'var(--ds-muted)', marginTop: 4 }}>{aiResult.notice}</div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-sm"
+                  onClick={() => setAiResult(null)}
+                >
+                  {t('aiClear')}
+                </button>
+              </div>
+              <div className="ds-grid">
+                {aiResult.items.map(({ item, reason }) => (
+                  <PluginCard
+                    key={`ai:${item.slug}`}
+                    item={item}
+                    lang={lang}
+                    t={t}
+                    busy={busy}
+                    aiReason={reason}
+                    onOpenDetail={(slug) => void openDetail(slug)}
+                    onInstall={(it) => setInstallCandidate(it)}
+                    onUpgrade={(it) => it.npmName && void handleUpgrade(it.npmName)}
+                    onToggleFavorite={(it) => void handleToggleFavorite(it)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!aiResult && catalog && catalog.categories.length > 0 && (
             <div className="ds-cats">
               <button
                 type="button"
@@ -371,7 +571,7 @@ export function StoreApp({
             </div>
           )}
 
-          {loadingCatalog && !catalog ? (
+          {!aiResult && (loadingCatalog && !catalog ? (
             <div style={{ padding: 24, color: 'var(--ds-muted)' }}>{t('loading')}</div>
           ) : catalog && catalog.items.length === 0 ? (
             <div className="ds-alert">{t('emptyDiscover')}</div>
@@ -385,14 +585,33 @@ export function StoreApp({
                   t={t}
                   busy={busy}
                   onOpenDetail={(slug) => void openDetail(slug)}
-                  onInstall={(it) => void handleInstall(it.npmName ?? it.slug)}
+                  onInstall={(it) => setInstallCandidate(it)}
                   onUpgrade={(it) => it.npmName && void handleUpgrade(it.npmName)}
                   onToggleFavorite={(it) => void handleToggleFavorite(it)}
                 />
               ))}
             </div>
-          )}
+          ))}
         </div>
+      )}
+
+      {/* Themes Tab */}
+      {tab === 'themes' && (
+        <ThemesTab
+          lang={lang}
+          t={t}
+          busy={busy}
+          themePreference={themePreference}
+          activeThemeId={activeThemeId}
+          registeredThemes={registeredThemes}
+          onSelectTheme={onSelectTheme}
+          communityThemes={themeCatalog}
+          loadingCommunity={loadingThemes}
+          onOpenDetail={(slug) => void openDetail(slug)}
+          onInstall={(it) => setInstallCandidate(it)}
+          onUpgrade={(it) => it.npmName && void handleUpgrade(it.npmName)}
+          onToggleFavorite={(it) => void handleToggleFavorite(it)}
+        />
       )}
 
       {/* Installed Tab */}
@@ -408,7 +627,10 @@ export function StoreApp({
           onUpgrade={(pkg) => void handleUpgrade(pkg)}
           onUpgradeAll={() => void handleUpgradeAll()}
           onUninstall={(pkg) => void handleUninstall(pkg)}
-          onFavoritesImported={() => void loadCatalog(false)}
+          onFavoritesImported={() => {
+            void loadCatalog(false);
+            void loadSideData();
+          }}
         />
       )}
 
@@ -422,6 +644,21 @@ export function StoreApp({
             setConfig(next);
             void loadCatalog(true);
             void loadSideData();
+          }}
+        />
+      )}
+
+      {/* Pre-Install Permission Confirmation Modal */}
+      {installCandidate && (
+        <InstallConfirmModal
+          item={installCandidate}
+          lang={lang}
+          t={t}
+          busy={busy}
+          onCancel={() => setInstallCandidate(null)}
+          onConfirm={(id) => {
+            setInstallCandidate(null);
+            void handleInstall(id);
           }}
         />
       )}

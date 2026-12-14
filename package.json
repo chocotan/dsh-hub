@@ -20,6 +20,7 @@
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-plugin-manager",
         "@deepseek-ai/dsh-client-ui-settings-general"
       ],
@@ -31,7 +32,7 @@
       "types": "./packages/dsh-plugin/lib/server/index.d.ts",
       "default": "./packages/dsh-plugin/lib/server/index.js"
     },
-    "./client": "./packages/dsh-plugin/client/client.js",
+    "./client": "./packages/dsh-plugin/client/client.root.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },

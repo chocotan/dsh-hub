@@ -44,5 +44,13 @@ export declare class RegistryService {
         status: number;
         error: string;
     }>;
+    inspectPermissions(slug: string): Promise<{
+        ok: true;
+        detail: PluginDetail;
+    } | {
+        ok: false;
+        status: number;
+        error: string;
+    }>;
 }
 //# sourceMappingURL=service.d.ts.map

@@ -1,4 +1,5 @@
 import { parseDshStoreCatalog, parseDshStoreDetail, parseFormat1OrAwesomeCatalog, parseStaticCompactCatalog, safeFetchJson, } from './adapter.js';
+import { hydrateStaticPluginDetail, scanPluginPermissions } from './detail-loader.js';
 const CATALOG_TTL_MS = 5 * 60 * 1000;
 const DETAIL_TTL_MS = 5 * 60 * 1000;
 export class RegistryService {
@@ -212,54 +213,36 @@ export class RegistryService {
                 // Fall through to catalog synthesis if available
             }
         }
-        // Fallback: synthesize lightweight detail from loaded catalog item
+        // Fallback: hydrate full static detail (GitHub README + npm metadata + static permission scan)
         const loaded = await this.loadAllItems(false);
         const lower = slug.toLowerCase();
         const item = loaded.items.find((i) => i.slug.toLowerCase() === lower || i.npmName?.toLowerCase() === lower);
         if (!item) {
             return { ok: false, status: 404, error: `Plugin not found: ${slug}` };
         }
-        const fallback = {
-            slug: item.slug,
-            displayName: item.displayName,
-            owner: item.owner,
-            repo: item.repo,
-            npmName: item.npmName,
-            repoUrl: item.repoUrl,
-            homepageUrl: null,
-            license: null,
-            stars: item.stars,
-            weeklyDownloads: item.weeklyDownloads,
-            latestVersion: item.latestVersion,
-            latestPublishedAt: item.latestPublishedAt,
-            harnessCompat: item.harnessCompat,
-            category: item.category,
-            tags: item.tags,
-            tldrZh: item.tldrZh,
-            tldrEn: item.tldrEn,
-            tldrJa: item.tldrJa,
-            overviewZh: null,
-            overviewEn: null,
-            overviewJa: null,
-            capabilities: [],
-            configSchema: [],
-            versions: item.latestVersion
-                ? [
-                    {
-                        version: item.latestVersion,
-                        isPrerelease: item.latestVersion.includes('-'),
-                        publishedAt: item.latestPublishedAt,
-                        runtime: 'node',
-                        harnessCompat: item.harnessCompat,
-                        packageVerified: Boolean(item.npmName),
-                    },
-                ]
-                : [],
-            readmes: { en: null, 'zh-CN': null, ja: null },
-            npmInstallCmd: item.npmName ? `dsh plugin --profile web add ${item.npmName}` : null,
-            githubInstallCmd: item.owner && item.repo ? `dsh plugin --profile web add github:${item.owner}/${item.repo}` : null,
-        };
-        return { ok: true, detail: fallback };
+        const hydrated = await hydrateStaticPluginDetail(item);
+        this.#detailCache.set(cacheKey, { detail: hydrated, fetchedAt: now });
+        return { ok: true, detail: hydrated };
+    }
+    async inspectPermissions(slug) {
+        const encoded = slug
+            .split('/')
+            .map((s) => encodeURIComponent(s))
+            .join('/');
+        const res = await this.fetchPluginDetail(slug, encoded);
+        if (!res.ok)
+            return res;
+        if (!res.detail.permissions) {
+            const loaded = await this.loadAllItems(false);
+            const item = loaded.items.find((i) => i.slug.toLowerCase() === slug.toLowerCase() || i.npmName?.toLowerCase() === slug.toLowerCase());
+            if (item) {
+                res.detail.permissions = scanPluginPermissions({
+                    item,
+                    readmeText: res.detail.readmes['zh-CN'] ?? res.detail.readmes.en,
+                });
+            }
+        }
+        return res;
     }
 }
 //# sourceMappingURL=service.js.map

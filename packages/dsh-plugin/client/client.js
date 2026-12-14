@@ -36,7 +36,7 @@ __export(index_exports, {
   name: () => name
 });
 module.exports = __toCommonJS(index_exports);
-var import_react8 = __toESM(require("react"), 1);
+var import_react10 = __toESM(require("react"), 1);
 
 // src/client/components/ErrorBoundary.tsx
 var import_react = __toESM(require("react"), 1);
@@ -62,7 +62,7 @@ var StoreErrorBoundary = class extends import_react.default.Component {
 };
 
 // src/client/components/StoreApp.tsx
-var import_react7 = __toESM(require("react"), 1);
+var import_react9 = __toESM(require("react"), 1);
 
 // src/shared/categories.ts
 var DSH_CATEGORY_LABELS = {
@@ -204,6 +204,42 @@ var storeApi = {
       method: "POST",
       body: JSON.stringify({ favorites })
     });
+  },
+  validateBackup(raw) {
+    return requestJson("/dsh-store/backup/validate", {
+      method: "POST",
+      body: JSON.stringify(raw)
+    });
+  },
+  restoreBackup(backup, installMissing = false) {
+    return requestJson("/dsh-store/backup/restore", {
+      method: "POST",
+      body: JSON.stringify({ backup, installMissing })
+    });
+  },
+  cloudSyncBackup(payload) {
+    return requestJson("/dsh-store/backup/cloud", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+  aiSearch(query, lang, limit = 8) {
+    return requestJson("/dsh-store/ai/search", {
+      method: "POST",
+      body: JSON.stringify({ query, lang, limit })
+    });
+  },
+  aiRecommend(lang, limit = 8) {
+    return requestJson("/dsh-store/ai/recommend", {
+      method: "POST",
+      body: JSON.stringify({ lang, limit })
+    });
+  },
+  restartHost() {
+    return requestJson("/dsh-store/restart", {
+      method: "POST",
+      body: JSON.stringify({})
+    });
   }
 };
 
@@ -273,7 +309,17 @@ var en = {
   loading: "Loading...",
   aiOverviewBadge: "AI Overview",
   updatesAvailable: "updates available",
-  githubManualOnly: "GitHub-only (copy CLI)"
+  githubManualOnly: "GitHub-only (copy CLI)",
+  tabThemes: "Themes",
+  aiSearchToggle: "AI Search",
+  aiSearchPlaceholder: "Describe the plugin you want, then press Enter...",
+  aiRecommendBtn: "AI Picks for Me",
+  aiSearching: "AI is picking plugins...",
+  aiClear: "Back to catalog",
+  restartNow: "Restart DSH",
+  confirmRestart: "Confirm Restart?",
+  cloudBackupBtn: "Cloud Sync (WebDAV / Gist)",
+  exportDiagBtn: "Export Diagnostics"
 };
 var zh = {
   nav: "\u63D2\u4EF6\u5546\u5E97",
@@ -340,7 +386,17 @@ var zh = {
   loading: "\u52A0\u8F7D\u4E2D...",
   aiOverviewBadge: "AI \u6DF1\u5EA6\u4ECB\u7ECD",
   updatesAvailable: "\u4E2A\u53EF\u66F4\u65B0",
-  githubManualOnly: "GitHub \u6E90\u7801\uFF08\u590D\u5236\u547D\u4EE4\uFF09"
+  githubManualOnly: "GitHub \u6E90\u7801\uFF08\u590D\u5236\u547D\u4EE4\uFF09",
+  tabThemes: "\u4E3B\u9898",
+  aiSearchToggle: "AI \u641C\u7D22",
+  aiSearchPlaceholder: "\u4E00\u53E5\u8BDD\u63CF\u8FF0\u4F60\u60F3\u8981\u7684\u63D2\u4EF6\uFF0C\u6309\u56DE\u8F66\u7531\u5F53\u524D DSH \u6A21\u578B\u6311\u9009...",
+  aiRecommendBtn: "AI \u731C\u4F60\u559C\u6B22",
+  aiSearching: "AI \u6B63\u5728\u4E3A\u4F60\u7B5B\u9009\u63D2\u4EF6...",
+  aiClear: "\u8FD4\u56DE\u5168\u90E8\u63D2\u4EF6",
+  restartNow: "\u4E00\u952E\u91CD\u542F DSH",
+  confirmRestart: "\u786E\u8BA4\u7ACB\u5373\u91CD\u542F\uFF1F",
+  cloudBackupBtn: "\u4E91\u7AEF\u540C\u6B65 (WebDAV / Gist)",
+  exportDiagBtn: "\u5BFC\u51FA\u8BCA\u65AD\u65E5\u5FD7"
 };
 var ja = {
   ...en,
@@ -373,8 +429,57 @@ function normalizeLang(raw) {
   return "en";
 }
 
-// src/client/components/InstalledTab.tsx
+// src/client/components/InstallConfirmModal.tsx
 var import_react2 = __toESM(require("react"), 1);
+function InstallConfirmModal({
+  item,
+  lang,
+  t,
+  busy,
+  onCancel,
+  onConfirm
+}) {
+  const isZh = lang === "zh";
+  const [audit, setAudit] = import_react2.default.useState(null);
+  const [loading, setLoading] = import_react2.default.useState(true);
+  import_react2.default.useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    void storeApi.getPluginDetail(item.slug).then((detail) => {
+      if (alive) setAudit(detail.permissions ?? null);
+    }).catch(() => {
+    }).finally(() => {
+      if (alive) setLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [item.slug]);
+  const riskLabel = (level) => {
+    if (level === "high") return isZh ? "\u9AD8\u98CE\u9669 \xB7 \u542B\u6784\u5EFA\u811A\u672C/\u547D\u4EE4\u6267\u884C" : "High \xB7 Build scripts / Commands";
+    if (level === "medium") return isZh ? "\u4E2D\u7B49 \xB7 \u8BFB\u5199\u4E0E\u7F51\u7EDC\u4EA4\u4E92" : "Medium \xB7 Files & Network";
+    return isZh ? "\u4F4E\u98CE\u9669 \xB7 \u5E38\u89C4\u6269\u5C55" : "Low \xB7 Standard plugin";
+  };
+  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-modal-backdrop", onClick: onCancel }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-modal", style: { maxWidth: 540 }, onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react2.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 } }, /* @__PURE__ */ import_react2.default.createElement("h2", { style: { margin: 0, fontSize: 17, fontWeight: 700 } }, isZh ? `\u786E\u8BA4\u5B89\u88C5 ${item.displayName}` : `Confirm Install: ${item.displayName}`), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: onCancel }, t("close"))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-mono", style: { fontSize: 12, color: "var(--ds-muted)", marginTop: 6 } }, item.npmName ? `npm: ${item.npmName}` : `github: ${item.slug}`, item.latestVersion ? ` \xB7 v${item.latestVersion}` : ""), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-section-box", style: { marginTop: 14 } }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-section-label" }, isZh ? "\u88C5\u524D\u5B89\u5168\u4E0E\u6743\u9650\u9759\u6001\u626B\u63CF" : "Pre-Install Permission & Safety Scan"), loading ? /* @__PURE__ */ import_react2.default.createElement("div", { style: { fontSize: 12.5, color: "var(--ds-muted)" } }, isZh ? "\u6B63\u5728\u626B\u63CF\u5305\u6E05\u5355\u4E0E\u6743\u9650\u58F0\u660E..." : "Scanning package metadata & permissions...") : audit ? /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 } }, /* @__PURE__ */ import_react2.default.createElement(
+    "span",
+    {
+      className: `ds-badge ${audit.riskLevel === "low" ? "ds-badge-ok" : audit.riskLevel === "high" ? "ds-badge-danger" : "ds-badge-accent"}`
+    },
+    riskLabel(audit.riskLevel)
+  ), /* @__PURE__ */ import_react2.default.createElement("span", { className: "ds-badge" }, isZh ? "\u8BFB\u5199\u6587\u4EF6" : "Files", ": ", audit.readsFiles ? "\u2713" : "\u2014"), /* @__PURE__ */ import_react2.default.createElement("span", { className: "ds-badge" }, isZh ? "\u8054\u7F51\u8BBF\u95EE" : "Network", ": ", audit.networkAccess ? "\u2713" : "\u2014"), /* @__PURE__ */ import_react2.default.createElement("span", { className: "ds-badge" }, isZh ? "\u6267\u884C\u547D\u4EE4" : "Commands", ": ", audit.runsCommands ? "\u2713" : "\u2014"), /* @__PURE__ */ import_react2.default.createElement("span", { className: "ds-badge" }, isZh ? "\u6784\u5EFA\u811A\u672C" : "Build scripts", ": ", audit.hasBuildScripts ? "\u26A0" : isZh ? "\u65E0" : "None")), /* @__PURE__ */ import_react2.default.createElement("ul", { style: { margin: 0, paddingLeft: 18, fontSize: 12.5, color: "var(--ds-fg-2)", lineHeight: 1.6 } }, audit.notes.map((n, i) => /* @__PURE__ */ import_react2.default.createElement("li", { key: i }, n)))) : /* @__PURE__ */ import_react2.default.createElement("div", { style: { fontSize: 12.5, color: "var(--ds-fg-2)" } }, isZh ? "\u9ED8\u8BA4\u7981\u7528\u672A\u7ECF\u6388\u6743\u7684 pnpm \u6784\u5EFA\u811A\u672C\uFF08allowBuilds\uFF09\uFF0C\u5B89\u88C5\u8FC7\u7A0B\u53EF\u968F\u65F6\u53D6\u6D88\u3002" : "Untrusted pnpm build scripts remain blocked by default.")), /* @__PURE__ */ import_react2.default.createElement("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 } }, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ds-btn", onClick: onCancel }, t("cancel")), /* @__PURE__ */ import_react2.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary",
+      disabled: busy,
+      onClick: () => onConfirm(item.npmName ?? item.slug)
+    },
+    isZh ? "\u786E\u8BA4\u5B89\u88C5" : "Install Now"
+  ))));
+}
+
+// src/client/components/InstalledTab.tsx
+var import_react3 = __toESM(require("react"), 1);
 function InstalledTab({
   items,
   updatableCount,
@@ -388,8 +493,18 @@ function InstalledTab({
   onUninstall,
   onFavoritesImported
 }) {
-  const [confirming, setConfirming] = import_react2.default.useState(null);
-  const [backupMsg, setBackupMsg] = import_react2.default.useState(null);
+  const [confirming, setConfirming] = import_react3.default.useState(null);
+  const [backupMsg, setBackupMsg] = import_react3.default.useState(null);
+  const [pendingRestore, setPendingRestore] = import_react3.default.useState(null);
+  const [showCloud, setShowCloud] = import_react3.default.useState(false);
+  const [cloudProvider, setCloudProvider] = import_react3.default.useState("webdav");
+  const [webdavUrl, setWebdavUrl] = import_react3.default.useState("");
+  const [webdavUser, setWebdavUser] = import_react3.default.useState("");
+  const [webdavPass, setWebdavPass] = import_react3.default.useState("");
+  const [gistToken, setGistToken] = import_react3.default.useState("");
+  const [gistId, setGistId] = import_react3.default.useState("");
+  const [cloudBusy, setCloudBusy] = import_react3.default.useState(false);
+  const isZh = lang === "zh";
   const handleExport = async () => {
     try {
       const data = await storeApi.exportBackup();
@@ -413,20 +528,54 @@ function InstalledTab({
     reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result ?? ""));
-        if (!Array.isArray(parsed.favorites)) {
-          throw new Error("Invalid backup JSON (missing favorites array)");
+        const report = await storeApi.validateBackup(parsed);
+        if (!report.valid) {
+          setBackupMsg(report.errors.join("; ") || "Invalid backup");
+          return;
         }
-        await storeApi.importFavoritesBackup(parsed.favorites);
-        setBackupMsg(`Imported ${parsed.favorites.length} favorites`);
-        onFavoritesImported();
+        setPendingRestore({ raw: parsed, report });
       } catch (err) {
-        setBackupMsg(err instanceof Error ? err.message : "Import failed");
+        setBackupMsg(err instanceof Error ? err.message : "Import validation failed");
       }
     };
     reader.readAsText(file);
     e.target.value = "";
   };
-  return /* @__PURE__ */ import_react2.default.createElement("div", null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-toolbar", style: { justifyContent: "space-between", marginBottom: 14 } }, /* @__PURE__ */ import_react2.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, updatableCount > 0 && /* @__PURE__ */ import_react2.default.createElement(
+  const handleConfirmRestore = async (installMissing) => {
+    if (!pendingRestore) return;
+    try {
+      const res = await storeApi.restoreBackup(pendingRestore.raw, installMissing);
+      setPendingRestore(null);
+      setBackupMsg(
+        isZh ? `\u5DF2\u6062\u590D ${res.favorites.length} \u4E2A\u6536\u85CF${installMissing && res.validation.missingInstallable.length > 0 ? "\uFF0C\u5DF2\u5F00\u59CB\u5B89\u88C5\u7F3A\u5931\u63D2\u4EF6" : ""}` : `Restored ${res.favorites.length} favorites`
+      );
+      onFavoritesImported();
+    } catch (err) {
+      setBackupMsg(err instanceof Error ? err.message : "Restore failed");
+    }
+  };
+  const handleCloudSync = async (action) => {
+    setCloudBusy(true);
+    setBackupMsg(null);
+    try {
+      const res = await storeApi.cloudSyncBackup(
+        cloudProvider === "webdav" ? { provider: "webdav", action, url: webdavUrl, username: webdavUser, password: webdavPass } : { provider: "gist", action, token: gistToken, gistId }
+      );
+      if (res.gistId && !gistId) setGistId(res.gistId);
+      if (action === "pull" && res.backup) {
+        const report = await storeApi.validateBackup(res.backup);
+        setPendingRestore({ raw: res.backup, report });
+        setBackupMsg(isZh ? "\u5DF2\u62C9\u53D6\u4E91\u7AEF\u5907\u4EFD\uFF0C\u8BF7\u786E\u8BA4\u6062\u590D\u3002" : "Pulled cloud backup \u2014 review below.");
+      } else {
+        setBackupMsg(isZh ? `\u4E91\u7AEF\u5907\u4EFD\u63A8\u9001\u6210\u529F${res.gistId ? ` (Gist: ${res.gistId})` : ""}` : "Cloud backup pushed.");
+      }
+    } catch (err) {
+      setBackupMsg(err instanceof Error ? err.message : "Cloud sync failed");
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+  return /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-toolbar", style: { justifyContent: "space-between", marginBottom: 14 } }, /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, updatableCount > 0 && /* @__PURE__ */ import_react3.default.createElement(
     "button",
     {
       type: "button",
@@ -438,7 +587,7 @@ function InstalledTab({
     " (",
     updatableCount,
     ")"
-  ), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: () => void handleExport() }, t("exportBackup")), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ds-btn ds-btn-sm", style: { cursor: "pointer" } }, t("importBackup"), /* @__PURE__ */ import_react2.default.createElement(
+  ), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: () => void handleExport() }, t("exportBackup")), /* @__PURE__ */ import_react3.default.createElement("label", { className: "ds-btn ds-btn-sm", style: { cursor: "pointer" } }, t("importBackup"), /* @__PURE__ */ import_react3.default.createElement(
     "input",
     {
       type: "file",
@@ -446,16 +595,124 @@ function InstalledTab({
       style: { display: "none" },
       onChange: handleImportFile
     }
-  ))), backupMsg && /* @__PURE__ */ import_react2.default.createElement("span", { className: "ds-badge ds-badge-accent" }, backupMsg)), items.length === 0 ? /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-alert" }, t("emptyInstalled")) : /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-list" }, items.map((item) => {
+  )), /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: `ds-btn ds-btn-sm ${showCloud ? "ds-btn-primary" : ""}`,
+      onClick: () => setShowCloud((v) => !v)
+    },
+    "\u2601\uFE0F ",
+    t("cloudBackupBtn")
+  )), backupMsg && /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-badge ds-badge-accent" }, backupMsg)), pendingRestore && /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-section-box", style: { marginBottom: 14 } }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-section-label" }, isZh ? "\u6062\u590D\u524D\u6821\u9A8C\u901A\u8FC7 \xB7 \u8BF7\u786E\u8BA4\u64CD\u4F5C" : "Backup Validated \xB7 Confirm Restore"), /* @__PURE__ */ import_react3.default.createElement("div", { style: { fontSize: 12.5, color: "var(--ds-fg-2)", marginBottom: 10 } }, isZh ? `\u6536\u85CF ${pendingRestore.report.favoritesCount} \u9879 \xB7 \u5DF2\u5B89\u88C5 ${pendingRestore.report.alreadyInstalled.length} \u6B3E \xB7 \u53EF\u8865\u88C5\u7F3A\u5931\u63D2\u4EF6 ${pendingRestore.report.missingInstallable.length} \u6B3E` : `${pendingRestore.report.favoritesCount} favorites \xB7 ${pendingRestore.report.alreadyInstalled.length} installed \xB7 ${pendingRestore.report.missingInstallable.length} installable missing plugins`), /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary ds-btn-sm",
+      onClick: () => void handleConfirmRestore(false)
+    },
+    isZh ? "\u4EC5\u6062\u590D\u6536\u85CF\u5939" : "Restore Favorites Only"
+  ), pendingRestore.report.missingInstallable.length > 0 && /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-sm",
+      disabled: busy,
+      onClick: () => void handleConfirmRestore(true)
+    },
+    isZh ? "\u6062\u590D\u6536\u85CF\u5E76\u5B89\u88C5\u9996\u4E2A\u7F3A\u5931\u63D2\u4EF6" : "Restore & Install First Missing"
+  ), /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-sm",
+      onClick: () => setPendingRestore(null)
+    },
+    t("cancel")
+  ))), showCloud && /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-section-box", style: { marginBottom: 14 } }, /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", gap: 8, marginBottom: 10, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ import_react3.default.createElement("strong", { style: { fontSize: 13 } }, t("cloudBackupBtn")), /* @__PURE__ */ import_react3.default.createElement(
+    "select",
+    {
+      className: "ds-select",
+      value: cloudProvider,
+      onChange: (e) => setCloudProvider(e.target.value === "gist" ? "gist" : "webdav")
+    },
+    /* @__PURE__ */ import_react3.default.createElement("option", { value: "webdav" }, "WebDAV"),
+    /* @__PURE__ */ import_react3.default.createElement("option", { value: "gist" }, "GitHub Private Gist")
+  )), cloudProvider === "webdav" ? /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 } }, /* @__PURE__ */ import_react3.default.createElement(
+    "input",
+    {
+      className: "ds-input ds-mono",
+      style: { flex: 2, minWidth: 220 },
+      value: webdavUrl,
+      onChange: (e) => setWebdavUrl(e.target.value),
+      placeholder: "https://dav.example.com/dsh-backup.json"
+    }
+  ), /* @__PURE__ */ import_react3.default.createElement(
+    "input",
+    {
+      className: "ds-input",
+      style: { width: 120 },
+      value: webdavUser,
+      onChange: (e) => setWebdavUser(e.target.value),
+      placeholder: isZh ? "\u7528\u6237\u540D\uFF08\u53EF\u9009\uFF09" : "Username"
+    }
+  ), /* @__PURE__ */ import_react3.default.createElement(
+    "input",
+    {
+      type: "password",
+      className: "ds-input",
+      style: { width: 120 },
+      value: webdavPass,
+      onChange: (e) => setWebdavPass(e.target.value),
+      placeholder: isZh ? "\u5BC6\u7801\uFF08\u53EF\u9009\uFF09" : "Password"
+    }
+  )) : /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 } }, /* @__PURE__ */ import_react3.default.createElement(
+    "input",
+    {
+      type: "password",
+      className: "ds-input ds-mono",
+      style: { flex: 1, minWidth: 220 },
+      value: gistToken,
+      onChange: (e) => setGistToken(e.target.value),
+      placeholder: "GitHub PAT (gist scope)"
+    }
+  ), /* @__PURE__ */ import_react3.default.createElement(
+    "input",
+    {
+      className: "ds-input ds-mono",
+      style: { width: 220 },
+      value: gistId,
+      onChange: (e) => setGistId(e.target.value),
+      placeholder: isZh ? "Gist ID\uFF08\u65B0\u5EFA\u7559\u7A7A\uFF09" : "Gist ID (blank to create)"
+    }
+  )), /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", gap: 8 } }, /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary ds-btn-sm",
+      disabled: cloudBusy,
+      onClick: () => void handleCloudSync("push")
+    },
+    isZh ? "\u63A8\u9001\u5907\u4EFD\u5230\u4E91\u7AEF" : "Push Backup"
+  ), /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-sm",
+      disabled: cloudBusy,
+      onClick: () => void handleCloudSync("pull")
+    },
+    isZh ? "\u4ECE\u4E91\u7AEF\u62C9\u53D6\u5E76\u6821\u9A8C" : "Pull & Validate"
+  ))), items.length === 0 ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-alert" }, t("emptyInstalled")) : /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-list" }, items.map((item) => {
     const tldr = lang === "zh" ? item.tldrZh ?? item.tldrEn : lang === "ja" ? item.tldrJa ?? item.tldrEn : item.tldrEn;
-    return /* @__PURE__ */ import_react2.default.createElement("div", { key: item.name, className: "ds-list-row" }, /* @__PURE__ */ import_react2.default.createElement("div", { style: { minWidth: 0, flex: 1 } }, /* @__PURE__ */ import_react2.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react2.default.createElement(
+    return /* @__PURE__ */ import_react3.default.createElement("div", { key: item.name, className: "ds-list-row" }, /* @__PURE__ */ import_react3.default.createElement("div", { style: { minWidth: 0, flex: 1 } }, /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react3.default.createElement(
       "strong",
       {
         style: { cursor: item.catalogSlug ? "pointer" : "default" },
         onClick: () => item.catalogSlug && onOpenDetail(item.catalogSlug)
       },
       item.displayName
-    ), /* @__PURE__ */ import_react2.default.createElement("span", { className: "ds-badge ds-mono" }, "v", item.installedVersion ?? "?"), /* @__PURE__ */ import_react2.default.createElement("span", { className: "ds-badge ds-mono" }, item.sourceKind), item.updateAvailable && item.latestVersion && /* @__PURE__ */ import_react2.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono" }, "\u2192 v", item.latestVersion)), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ds-card-slug ds-mono" }, item.name, " (", item.spec, ")"), tldr && /* @__PURE__ */ import_react2.default.createElement("div", { style: { fontSize: 12.5, color: "var(--ds-fg-2)", marginTop: 3 } }, tldr)), /* @__PURE__ */ import_react2.default.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } }, item.catalogSlug && /* @__PURE__ */ import_react2.default.createElement(
+    ), /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-badge ds-mono" }, "v", item.installedVersion ?? "?"), /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-badge ds-mono" }, item.sourceKind), item.updateAvailable && item.latestVersion && /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono" }, "\u2192 v", item.latestVersion)), /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-card-slug ds-mono" }, item.name, " (", item.spec, ")"), tldr && /* @__PURE__ */ import_react3.default.createElement("div", { style: { fontSize: 12.5, color: "var(--ds-fg-2)", marginTop: 3 } }, tldr)), /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } }, item.catalogSlug && /* @__PURE__ */ import_react3.default.createElement(
       "button",
       {
         type: "button",
@@ -463,7 +720,7 @@ function InstalledTab({
         onClick: () => onOpenDetail(item.catalogSlug)
       },
       t("details")
-    ), openPackage && /* @__PURE__ */ import_react2.default.createElement(
+    ), openPackage && /* @__PURE__ */ import_react3.default.createElement(
       "button",
       {
         type: "button",
@@ -471,7 +728,7 @@ function InstalledTab({
         onClick: () => openPackage(item.name)
       },
       t("manageInDsh")
-    ), item.updateAvailable && !item.isSelf && /* @__PURE__ */ import_react2.default.createElement(
+    ), item.updateAvailable && !item.isSelf && /* @__PURE__ */ import_react3.default.createElement(
       "button",
       {
         type: "button",
@@ -480,7 +737,7 @@ function InstalledTab({
         onClick: () => onUpgrade(item.name)
       },
       t("update")
-    ), item.removable && !item.isSelf && (confirming === item.name ? /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement(
+    ), item.removable && !item.isSelf && (confirming === item.name ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement(
       "button",
       {
         type: "button",
@@ -492,7 +749,7 @@ function InstalledTab({
         }
       },
       t("confirmUninstall")
-    ), /* @__PURE__ */ import_react2.default.createElement(
+    ), /* @__PURE__ */ import_react3.default.createElement(
       "button",
       {
         type: "button",
@@ -500,7 +757,7 @@ function InstalledTab({
         onClick: () => setConfirming(null)
       },
       t("cancel")
-    )) : /* @__PURE__ */ import_react2.default.createElement(
+    )) : /* @__PURE__ */ import_react3.default.createElement(
       "button",
       {
         type: "button",
@@ -514,7 +771,7 @@ function InstalledTab({
 }
 
 // src/client/components/PluginCard.tsx
-var import_react3 = __toESM(require("react"), 1);
+var import_react4 = __toESM(require("react"), 1);
 function fmtNum(n) {
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`;
@@ -525,12 +782,13 @@ function PluginCard({
   lang,
   t,
   busy,
+  aiReason,
   onOpenDetail,
   onInstall,
   onUpgrade,
   onToggleFavorite
 }) {
-  const [copied, setCopied] = import_react3.default.useState(false);
+  const [copied, setCopied] = import_react4.default.useState(false);
   const tldr = lang === "zh" ? item.tldrZh ?? item.tldrEn ?? item.description ?? "" : lang === "ja" ? item.tldrJa ?? item.tldrEn ?? item.description ?? "" : item.tldrEn ?? item.description ?? "";
   const handleCopy = () => {
     void navigator.clipboard?.writeText(item.cliCommand).then(() => {
@@ -538,7 +796,7 @@ function PluginCard({
       setTimeout(() => setCopied(false), 1600);
     });
   };
-  return /* @__PURE__ */ import_react3.default.createElement("article", { className: "ds-card" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-card-head" }, /* @__PURE__ */ import_react3.default.createElement("div", { style: { minWidth: 0 } }, /* @__PURE__ */ import_react3.default.createElement("h3", { className: "ds-card-title", onClick: () => onOpenDetail(item.slug) }, item.displayName), /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-card-slug ds-mono" }, item.npmName ?? item.slug)), /* @__PURE__ */ import_react3.default.createElement(
+  return /* @__PURE__ */ import_react4.default.createElement("article", { className: "ds-card" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-card-head" }, /* @__PURE__ */ import_react4.default.createElement("div", { style: { minWidth: 0 } }, /* @__PURE__ */ import_react4.default.createElement("h3", { className: "ds-card-title", onClick: () => onOpenDetail(item.slug) }, item.displayName), /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-card-slug ds-mono" }, item.npmName ?? item.slug)), /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",
@@ -547,7 +805,21 @@ function PluginCard({
       onClick: () => onToggleFavorite(item)
     },
     item.favorited ? "\u2605" : "\u2606"
-  )), tldr && /* @__PURE__ */ import_react3.default.createElement("p", { className: "ds-card-tldr" }, tldr), /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-card-meta" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-badge" }, categoryLabel(item.category, lang)), item.latestVersion && /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-badge ds-mono" }, "v", item.latestVersion), item.hasOverview && /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-badge ds-badge-accent" }, t("aiOverviewBadge")), item.stars > 0 && /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-mono" }, "\u2605 ", fmtNum(item.stars)), item.weeklyDownloads > 0 && /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-mono" }, fmtNum(item.weeklyDownloads), "/wk")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "ds-card-actions" }, /* @__PURE__ */ import_react3.default.createElement(
+  )), aiReason && /* @__PURE__ */ import_react4.default.createElement(
+    "div",
+    {
+      style: {
+        fontSize: 12,
+        padding: "6px 9px",
+        borderRadius: 6,
+        background: "var(--ds-accent-soft)",
+        color: "var(--ds-accent)",
+        lineHeight: 1.5
+      }
+    },
+    "\u2728 ",
+    aiReason
+  ), tldr && /* @__PURE__ */ import_react4.default.createElement("p", { className: "ds-card-tldr" }, tldr), /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-card-meta" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge" }, categoryLabel(item.category, lang)), item.latestVersion && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge ds-mono" }, "v", item.latestVersion), item.hasOverview && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge ds-badge-accent" }, t("aiOverviewBadge")), item.stars > 0 && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-mono" }, "\u2605 ", fmtNum(item.stars)), item.weeklyDownloads > 0 && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-mono" }, fmtNum(item.weeklyDownloads), "/wk")), /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-card-actions" }, /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",
@@ -555,7 +827,7 @@ function PluginCard({
       onClick: () => onOpenDetail(item.slug)
     },
     t("details")
-  ), /* @__PURE__ */ import_react3.default.createElement("div", { style: { display: "flex", gap: 6 } }, item.updateAvailable && item.npmName ? /* @__PURE__ */ import_react3.default.createElement(
+  ), /* @__PURE__ */ import_react4.default.createElement("div", { style: { display: "flex", gap: 6 } }, item.updateAvailable && item.npmName ? /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",
@@ -564,7 +836,7 @@ function PluginCard({
       onClick: () => onUpgrade(item)
     },
     t("update")
-  ) : item.installedVersion ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", item.installedVersion) : item.npmName ? /* @__PURE__ */ import_react3.default.createElement(
+  ) : item.installedVersion ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", item.installedVersion) : item.npmName ? /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",
@@ -573,7 +845,7 @@ function PluginCard({
       onClick: () => onInstall(item)
     },
     t("install")
-  ) : /* @__PURE__ */ import_react3.default.createElement(
+  ) : /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",
@@ -585,10 +857,10 @@ function PluginCard({
 }
 
 // src/client/components/PluginDetailModal.tsx
-var import_react5 = __toESM(require("react"), 1);
+var import_react6 = __toESM(require("react"), 1);
 
 // src/client/components/SimpleMarkdown.tsx
-var import_react4 = __toESM(require("react"), 1);
+var import_react5 = __toESM(require("react"), 1);
 function renderInline(text) {
   const cleaned = text.replace(/<[^>]+>/g, "");
   const tokens = [];
@@ -602,10 +874,10 @@ function renderInline(text) {
     }
     const full = m[0];
     if (full.startsWith("**") && full.endsWith("**")) {
-      tokens.push(/* @__PURE__ */ import_react4.default.createElement("strong", { key: key++ }, full.slice(2, -2)));
+      tokens.push(/* @__PURE__ */ import_react5.default.createElement("strong", { key: key++ }, full.slice(2, -2)));
     } else if (full.startsWith("`") && full.endsWith("`")) {
       tokens.push(
-        /* @__PURE__ */ import_react4.default.createElement(
+        /* @__PURE__ */ import_react5.default.createElement(
           "code",
           {
             key: key++,
@@ -623,7 +895,7 @@ function renderInline(text) {
       );
     } else if (m[2] && m[3]) {
       tokens.push(
-        /* @__PURE__ */ import_react4.default.createElement(
+        /* @__PURE__ */ import_react5.default.createElement(
           "a",
           {
             key: key++,
@@ -668,7 +940,7 @@ function SimpleMarkdown({ content }) {
       }
       if (i < lines.length) i++;
       blocks.push(
-        /* @__PURE__ */ import_react4.default.createElement(
+        /* @__PURE__ */ import_react5.default.createElement(
           "pre",
           {
             key: key++,
@@ -684,7 +956,7 @@ function SimpleMarkdown({ content }) {
               lineHeight: 1.5
             }
           },
-          /* @__PURE__ */ import_react4.default.createElement("code", null, codeLines.join("\n"))
+          /* @__PURE__ */ import_react5.default.createElement("code", null, codeLines.join("\n"))
         )
       );
       continue;
@@ -694,7 +966,7 @@ function SimpleMarkdown({ content }) {
       const level = hMatch[1].length;
       const size = level === 1 ? 16 : level === 2 ? 15 : 14;
       blocks.push(
-        /* @__PURE__ */ import_react4.default.createElement(
+        /* @__PURE__ */ import_react5.default.createElement(
           "div",
           {
             key: key++,
@@ -715,12 +987,12 @@ function SimpleMarkdown({ content }) {
       const items = [];
       while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
         items.push(
-          /* @__PURE__ */ import_react4.default.createElement("li", { key: i, style: { marginBottom: 4 } }, renderInline(lines[i].trim().replace(/^[-*+]\s+/, "")))
+          /* @__PURE__ */ import_react5.default.createElement("li", { key: i, style: { marginBottom: 4 } }, renderInline(lines[i].trim().replace(/^[-*+]\s+/, "")))
         );
         i++;
       }
       blocks.push(
-        /* @__PURE__ */ import_react4.default.createElement("ul", { key: key++, style: { margin: "6px 0 10px", paddingLeft: 20 } }, items)
+        /* @__PURE__ */ import_react5.default.createElement("ul", { key: key++, style: { margin: "6px 0 10px", paddingLeft: 20 } }, items)
       );
       continue;
     }
@@ -733,11 +1005,11 @@ function SimpleMarkdown({ content }) {
     const text = paraLines.join(" ").replace(/<[^>]+>/g, "").trim();
     if (text) {
       blocks.push(
-        /* @__PURE__ */ import_react4.default.createElement("p", { key: key++, style: { margin: "0 0 10px" } }, renderInline(text))
+        /* @__PURE__ */ import_react5.default.createElement("p", { key: key++, style: { margin: "0 0 10px" } }, renderInline(text))
       );
     }
   }
-  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-md-rendered" }, blocks);
+  return /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-md-rendered" }, blocks);
 }
 
 // src/client/components/PluginDetailModal.tsx
@@ -752,11 +1024,11 @@ function PluginDetailModal({
   onInstall,
   onUpgrade
 }) {
-  const [copiedKey, setCopiedKey] = import_react5.default.useState(null);
-  const [readmeTab, setReadmeTab] = import_react5.default.useState(
+  const [copiedKey, setCopiedKey] = import_react6.default.useState(null);
+  const [readmeTab, setReadmeTab] = import_react6.default.useState(
     lang === "zh" ? "zh-CN" : lang === "ja" ? "ja" : "en"
   );
-  import_react5.default.useEffect(() => {
+  import_react6.default.useEffect(() => {
     const onKey = (e) => {
       if (e.key === "Escape") onClose();
     };
@@ -776,7 +1048,7 @@ function PluginDetailModal({
   if (detail?.readmes.en) availableReadmes.push({ id: "en", label: "README (EN)", content: detail.readmes.en });
   if (detail?.readmes.ja) availableReadmes.push({ id: "ja", label: "README (\u65E5\u672C\u8A9E)", content: detail.readmes.ja });
   const activeReadme = availableReadmes.find((r) => r.id === readmeTab) ?? availableReadmes[0] ?? null;
-  return /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-modal-backdrop", onClick: onClose }, /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-modal", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react5.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 } }, /* @__PURE__ */ import_react5.default.createElement("div", null, detail ? /* @__PURE__ */ import_react5.default.createElement(import_react5.default.Fragment, null, /* @__PURE__ */ import_react5.default.createElement("h2", { style: { margin: 0, fontSize: 20, fontWeight: 700 } }, detail.owner && /* @__PURE__ */ import_react5.default.createElement("span", { style: { color: "var(--ds-muted)", fontWeight: 500 } }, detail.owner, "/"), detail.displayName, detail.latestVersion && /* @__PURE__ */ import_react5.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono", style: { marginLeft: 8, verticalAlign: "middle" } }, "v", detail.latestVersion)), tldr && /* @__PURE__ */ import_react5.default.createElement("p", { style: { margin: "6px 0 0", color: "var(--ds-fg-2)", fontSize: 13.5 } }, tldr)) : /* @__PURE__ */ import_react5.default.createElement("h2", { style: { margin: 0, fontSize: 18 } }, t("details"))), /* @__PURE__ */ import_react5.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: onClose }, t("close"))), loading && /* @__PURE__ */ import_react5.default.createElement("div", { style: { padding: "24px 0", color: "var(--ds-muted)" } }, t("loading")), error && /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-alert ds-alert-err", style: { marginTop: 12 } }, error), detail && !loading && /* @__PURE__ */ import_react5.default.createElement(import_react5.default.Fragment, null, /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-spec-row" }, /* @__PURE__ */ import_react5.default.createElement("span", null, /* @__PURE__ */ import_react5.default.createElement("strong", null, "\u2605"), " ", /* @__PURE__ */ import_react5.default.createElement("span", { className: "ds-mono" }, detail.stars)), detail.weeklyDownloads > 0 && /* @__PURE__ */ import_react5.default.createElement("span", null, "DL/wk: ", /* @__PURE__ */ import_react5.default.createElement("span", { className: "ds-mono" }, detail.weeklyDownloads)), /* @__PURE__ */ import_react5.default.createElement("span", null, categoryLabel(detail.category, lang)), detail.npmName && /* @__PURE__ */ import_react5.default.createElement("span", null, "npm: ", /* @__PURE__ */ import_react5.default.createElement("code", { className: "ds-mono" }, detail.npmName)), detail.harnessCompat && /* @__PURE__ */ import_react5.default.createElement("span", null, "DSH: ", /* @__PURE__ */ import_react5.default.createElement("code", { className: "ds-mono" }, detail.harnessCompat)), detail.license && /* @__PURE__ */ import_react5.default.createElement("span", { className: "ds-mono" }, detail.license), detail.repoUrl && /* @__PURE__ */ import_react5.default.createElement(
+  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-modal-backdrop", onClick: onClose }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-modal", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 } }, /* @__PURE__ */ import_react6.default.createElement("div", null, detail ? /* @__PURE__ */ import_react6.default.createElement(import_react6.default.Fragment, null, /* @__PURE__ */ import_react6.default.createElement("h2", { style: { margin: 0, fontSize: 20, fontWeight: 700 } }, detail.owner && /* @__PURE__ */ import_react6.default.createElement("span", { style: { color: "var(--ds-muted)", fontWeight: 500 } }, detail.owner, "/"), detail.displayName, detail.latestVersion && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono", style: { marginLeft: 8, verticalAlign: "middle" } }, "v", detail.latestVersion)), tldr && /* @__PURE__ */ import_react6.default.createElement("p", { style: { margin: "6px 0 0", color: "var(--ds-fg-2)", fontSize: 13.5 } }, tldr)) : /* @__PURE__ */ import_react6.default.createElement("h2", { style: { margin: 0, fontSize: 18 } }, t("details"))), /* @__PURE__ */ import_react6.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: onClose }, t("close"))), loading && /* @__PURE__ */ import_react6.default.createElement("div", { style: { padding: "24px 0", color: "var(--ds-muted)" } }, t("loading")), error && /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-alert ds-alert-err", style: { marginTop: 12 } }, error), detail && !loading && /* @__PURE__ */ import_react6.default.createElement(import_react6.default.Fragment, null, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-spec-row" }, /* @__PURE__ */ import_react6.default.createElement("span", null, /* @__PURE__ */ import_react6.default.createElement("strong", null, "\u2605"), " ", /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.stars)), detail.weeklyDownloads > 0 && /* @__PURE__ */ import_react6.default.createElement("span", null, "DL/wk: ", /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.weeklyDownloads)), /* @__PURE__ */ import_react6.default.createElement("span", null, categoryLabel(detail.category, lang)), detail.npmName && /* @__PURE__ */ import_react6.default.createElement("span", null, "npm: ", /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-mono" }, detail.npmName)), detail.harnessCompat && /* @__PURE__ */ import_react6.default.createElement("span", null, "DSH: ", /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-mono" }, detail.harnessCompat)), detail.license && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.license), detail.repoUrl && /* @__PURE__ */ import_react6.default.createElement(
     "a",
     {
       href: detail.repoUrl,
@@ -785,7 +1057,32 @@ function PluginDetailModal({
       style: { color: "var(--ds-accent)", textDecoration: "none" }
     },
     "GitHub \u2197"
-  )), /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-install-panel" }, /* @__PURE__ */ import_react5.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 } }, /* @__PURE__ */ import_react5.default.createElement("strong", { style: { fontSize: 14 } }, t("installCommandTitle")), /* @__PURE__ */ import_react5.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, detail.updateAvailable && detail.npmName ? /* @__PURE__ */ import_react5.default.createElement(
+  )), detail.permissions && /* @__PURE__ */ import_react6.default.createElement(
+    "div",
+    {
+      className: "ds-section-box",
+      style: {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 8,
+        padding: "10px 14px",
+        marginBottom: 12
+      }
+    },
+    /* @__PURE__ */ import_react6.default.createElement(
+      "span",
+      {
+        className: `ds-badge ${detail.permissions.riskLevel === "high" ? "ds-badge-danger" : detail.permissions.riskLevel === "medium" ? "ds-badge-warn" : "ds-badge-ok"}`
+      },
+      detail.permissions.riskLevel === "high" ? lang === "zh" ? "\u9AD8\u98CE\u9669 \xB7 \u542B\u6784\u5EFA\u811A\u672C/\u547D\u4EE4\u6267\u884C" : "High \xB7 Build scripts / Commands" : detail.permissions.riskLevel === "medium" ? lang === "zh" ? "\u4E2D\u7B49 \xB7 \u8BFB\u5199\u4E0E\u7F51\u7EDC\u4EA4\u4E92" : "Medium \xB7 Files & Network" : lang === "zh" ? "\u4F4E\u98CE\u9669 \xB7 \u5E38\u89C4\u6269\u5C55" : "Low \xB7 Standard plugin"
+    ),
+    detail.permissions.hasBuildScripts && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge ds-badge-danger" }, "\u26A0 ", lang === "zh" ? "\u542B\u6784\u5EFA\u811A\u672C" : "Build scripts"),
+    detail.permissions.runsCommands && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge" }, "\u26A1 ", lang === "zh" ? "\u6267\u884C\u547D\u4EE4" : "Commands"),
+    detail.permissions.readsFiles && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge" }, "\u{1F4C1} ", lang === "zh" ? "\u8BFB\u5199\u6587\u4EF6" : "Files"),
+    detail.permissions.networkAccess && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge" }, "\u{1F310} ", lang === "zh" ? "\u8054\u7F51\u8BBF\u95EE" : "Network"),
+    detail.permissions.notes.length > 0 && /* @__PURE__ */ import_react6.default.createElement("span", { style: { fontSize: 12, color: "var(--ds-muted)" } }, detail.permissions.notes[0])
+  ), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-install-panel" }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 } }, /* @__PURE__ */ import_react6.default.createElement("strong", { style: { fontSize: 14 } }, t("installCommandTitle")), /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, detail.updateAvailable && detail.npmName ? /* @__PURE__ */ import_react6.default.createElement(
     "button",
     {
       type: "button",
@@ -796,7 +1093,7 @@ function PluginDetailModal({
     t("update"),
     " \u2192 v",
     detail.latestVersion
-  ) : detail.installedVersion ? /* @__PURE__ */ import_react5.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", detail.installedVersion) : detail.npmName ? /* @__PURE__ */ import_react5.default.createElement(
+  ) : detail.installedVersion ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", detail.installedVersion) : detail.npmName ? /* @__PURE__ */ import_react6.default.createElement(
     "button",
     {
       type: "button",
@@ -805,7 +1102,7 @@ function PluginDetailModal({
       onClick: () => onInstall(detail.npmName)
     },
     t("install")
-  ) : null)), detail.npmInstallCmd && /* @__PURE__ */ import_react5.default.createElement("div", { style: { marginTop: 10 } }, /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-mono", style: { fontSize: 11.5, color: "var(--ds-muted)" } }, t("fromNpm")), /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-cmd-bar" }, /* @__PURE__ */ import_react5.default.createElement("code", { className: "ds-cmd-code" }, "$ ", detail.npmInstallCmd), /* @__PURE__ */ import_react5.default.createElement(
+  ) : null)), detail.npmInstallCmd && /* @__PURE__ */ import_react6.default.createElement("div", { style: { marginTop: 10 } }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-mono", style: { fontSize: 11.5, color: "var(--ds-muted)" } }, t("fromNpm")), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-cmd-bar" }, /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-cmd-code" }, "$ ", detail.npmInstallCmd), /* @__PURE__ */ import_react6.default.createElement(
     "button",
     {
       type: "button",
@@ -813,7 +1110,7 @@ function PluginDetailModal({
       onClick: () => copyText("npm", detail.npmInstallCmd)
     },
     copiedKey === "npm" ? t("copied") : t("copyCmd")
-  ))), detail.githubInstallCmd && /* @__PURE__ */ import_react5.default.createElement("div", { style: { marginTop: 10 } }, /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-mono", style: { fontSize: 11.5, color: "var(--ds-muted)" } }, t("fromGithub")), /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-cmd-bar" }, /* @__PURE__ */ import_react5.default.createElement("code", { className: "ds-cmd-code" }, "$ ", detail.githubInstallCmd), /* @__PURE__ */ import_react5.default.createElement(
+  ))), detail.githubInstallCmd && /* @__PURE__ */ import_react6.default.createElement("div", { style: { marginTop: 10 } }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-mono", style: { fontSize: 11.5, color: "var(--ds-muted)" } }, t("fromGithub")), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-cmd-bar" }, /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-cmd-code" }, "$ ", detail.githubInstallCmd), /* @__PURE__ */ import_react6.default.createElement(
     "button",
     {
       type: "button",
@@ -821,7 +1118,7 @@ function PluginDetailModal({
       onClick: () => copyText("gh", detail.githubInstallCmd)
     },
     copiedKey === "gh" ? t("copied") : t("copyCmd")
-  )))), overview && /* @__PURE__ */ import_react5.default.createElement("section", { className: "ds-section-box ds-overview-box" }, /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-section-label ds-mono" }, t("overviewTitle")), /* @__PURE__ */ import_react5.default.createElement(SimpleMarkdown, { content: overview })), activeReadme && /* @__PURE__ */ import_react5.default.createElement("section", { className: "ds-section-box" }, /* @__PURE__ */ import_react5.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react5.default.createElement("span", { className: "ds-section-label ds-mono", style: { margin: 0 } }, t("readmeTitle")), availableReadmes.length > 1 && /* @__PURE__ */ import_react5.default.createElement("div", { style: { display: "flex", gap: 6 } }, availableReadmes.map((r) => /* @__PURE__ */ import_react5.default.createElement(
+  )))), overview && /* @__PURE__ */ import_react6.default.createElement("section", { className: "ds-section-box ds-overview-box" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-section-label ds-mono" }, t("overviewTitle")), /* @__PURE__ */ import_react6.default.createElement(SimpleMarkdown, { content: overview })), activeReadme && /* @__PURE__ */ import_react6.default.createElement("section", { className: "ds-section-box" }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-section-label ds-mono", style: { margin: 0 } }, t("readmeTitle")), availableReadmes.length > 1 && /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", gap: 6 } }, availableReadmes.map((r) => /* @__PURE__ */ import_react6.default.createElement(
     "button",
     {
       key: r.id,
@@ -830,28 +1127,28 @@ function PluginDetailModal({
       onClick: () => setReadmeTab(r.id)
     },
     r.label
-  )))), /* @__PURE__ */ import_react5.default.createElement("div", { style: { maxHeight: 380, overflowY: "auto" } }, /* @__PURE__ */ import_react5.default.createElement(SimpleMarkdown, { content: activeReadme.content }))), detail.capabilities.length > 0 && /* @__PURE__ */ import_react5.default.createElement("details", { className: "ds-fold" }, /* @__PURE__ */ import_react5.default.createElement("summary", { className: "ds-mono" }, /* @__PURE__ */ import_react5.default.createElement("span", null, t("capabilitiesTitle")), /* @__PURE__ */ import_react5.default.createElement("span", null, detail.capabilities.length)), /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-fold-body" }, /* @__PURE__ */ import_react5.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react5.default.createElement("tbody", null, detail.capabilities.map((c) => /* @__PURE__ */ import_react5.default.createElement("tr", { key: c.toolName }, /* @__PURE__ */ import_react5.default.createElement("td", { className: "ds-mono", style: { color: "var(--ds-accent)" } }, c.toolName), /* @__PURE__ */ import_react5.default.createElement("td", null, lang === "zh" ? c.descZh : c.descEn))))))), detail.configSchema.length > 0 && /* @__PURE__ */ import_react5.default.createElement("details", { className: "ds-fold" }, /* @__PURE__ */ import_react5.default.createElement("summary", { className: "ds-mono" }, /* @__PURE__ */ import_react5.default.createElement("span", null, t("configSchemaTitle")), /* @__PURE__ */ import_react5.default.createElement("span", null, detail.configSchema.length)), /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-fold-body" }, /* @__PURE__ */ import_react5.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react5.default.createElement("thead", null, /* @__PURE__ */ import_react5.default.createElement("tr", null, /* @__PURE__ */ import_react5.default.createElement("th", null, "Key"), /* @__PURE__ */ import_react5.default.createElement("th", null, "Required"), /* @__PURE__ */ import_react5.default.createElement("th", null, "Default"), /* @__PURE__ */ import_react5.default.createElement("th", null, "Description"))), /* @__PURE__ */ import_react5.default.createElement("tbody", null, detail.configSchema.map((c) => /* @__PURE__ */ import_react5.default.createElement("tr", { key: c.key }, /* @__PURE__ */ import_react5.default.createElement("td", { className: "ds-mono" }, c.key), /* @__PURE__ */ import_react5.default.createElement("td", null, c.required ? "Yes" : "No"), /* @__PURE__ */ import_react5.default.createElement("td", { className: "ds-mono" }, c.defaultValue ?? "\u2014"), /* @__PURE__ */ import_react5.default.createElement("td", null, c.description || "\u2014"))))))), detail.versions.length > 0 && /* @__PURE__ */ import_react5.default.createElement("details", { className: "ds-fold" }, /* @__PURE__ */ import_react5.default.createElement("summary", { className: "ds-mono" }, /* @__PURE__ */ import_react5.default.createElement("span", null, t("versionsTitle")), /* @__PURE__ */ import_react5.default.createElement("span", null, detail.versions.length)), /* @__PURE__ */ import_react5.default.createElement("div", { className: "ds-fold-body" }, /* @__PURE__ */ import_react5.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react5.default.createElement("thead", null, /* @__PURE__ */ import_react5.default.createElement("tr", null, /* @__PURE__ */ import_react5.default.createElement("th", null, "Version"), /* @__PURE__ */ import_react5.default.createElement("th", null, "DSH Compat"), /* @__PURE__ */ import_react5.default.createElement("th", null, "Runtime"), /* @__PURE__ */ import_react5.default.createElement("th", null, "Published"))), /* @__PURE__ */ import_react5.default.createElement("tbody", null, detail.versions.map((v) => /* @__PURE__ */ import_react5.default.createElement("tr", { key: v.version }, /* @__PURE__ */ import_react5.default.createElement("td", { className: "ds-mono" }, "v", v.version), /* @__PURE__ */ import_react5.default.createElement("td", { className: "ds-mono" }, v.harnessCompat ?? "\u2014"), /* @__PURE__ */ import_react5.default.createElement("td", null, v.runtime), /* @__PURE__ */ import_react5.default.createElement("td", { className: "ds-mono" }, v.publishedAt ? new Date(v.publishedAt * 1e3).toISOString().slice(0, 10) : "\u2014"))))))))));
+  )))), /* @__PURE__ */ import_react6.default.createElement("div", { style: { maxHeight: 380, overflowY: "auto" } }, /* @__PURE__ */ import_react6.default.createElement(SimpleMarkdown, { content: activeReadme.content }))), detail.capabilities.length > 0 && /* @__PURE__ */ import_react6.default.createElement("details", { className: "ds-fold" }, /* @__PURE__ */ import_react6.default.createElement("summary", { className: "ds-mono" }, /* @__PURE__ */ import_react6.default.createElement("span", null, t("capabilitiesTitle")), /* @__PURE__ */ import_react6.default.createElement("span", null, detail.capabilities.length)), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-fold-body" }, /* @__PURE__ */ import_react6.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react6.default.createElement("tbody", null, detail.capabilities.map((c) => /* @__PURE__ */ import_react6.default.createElement("tr", { key: c.toolName }, /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono", style: { color: "var(--ds-accent)" } }, c.toolName), /* @__PURE__ */ import_react6.default.createElement("td", null, lang === "zh" ? c.descZh : c.descEn))))))), detail.configSchema.length > 0 && /* @__PURE__ */ import_react6.default.createElement("details", { className: "ds-fold" }, /* @__PURE__ */ import_react6.default.createElement("summary", { className: "ds-mono" }, /* @__PURE__ */ import_react6.default.createElement("span", null, t("configSchemaTitle")), /* @__PURE__ */ import_react6.default.createElement("span", null, detail.configSchema.length)), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-fold-body" }, /* @__PURE__ */ import_react6.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react6.default.createElement("thead", null, /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("th", null, "Key"), /* @__PURE__ */ import_react6.default.createElement("th", null, "Required"), /* @__PURE__ */ import_react6.default.createElement("th", null, "Default"), /* @__PURE__ */ import_react6.default.createElement("th", null, "Description"))), /* @__PURE__ */ import_react6.default.createElement("tbody", null, detail.configSchema.map((c) => /* @__PURE__ */ import_react6.default.createElement("tr", { key: c.key }, /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, c.key), /* @__PURE__ */ import_react6.default.createElement("td", null, c.required ? "Yes" : "No"), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, c.defaultValue ?? "\u2014"), /* @__PURE__ */ import_react6.default.createElement("td", null, c.description || "\u2014"))))))), detail.versions.length > 0 && /* @__PURE__ */ import_react6.default.createElement("details", { className: "ds-fold" }, /* @__PURE__ */ import_react6.default.createElement("summary", { className: "ds-mono" }, /* @__PURE__ */ import_react6.default.createElement("span", null, t("versionsTitle")), /* @__PURE__ */ import_react6.default.createElement("span", null, detail.versions.length)), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-fold-body" }, /* @__PURE__ */ import_react6.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react6.default.createElement("thead", null, /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("th", null, "Version"), /* @__PURE__ */ import_react6.default.createElement("th", null, "DSH Compat"), /* @__PURE__ */ import_react6.default.createElement("th", null, "Runtime"), /* @__PURE__ */ import_react6.default.createElement("th", null, "Published"))), /* @__PURE__ */ import_react6.default.createElement("tbody", null, detail.versions.map((v) => /* @__PURE__ */ import_react6.default.createElement("tr", { key: v.version }, /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, "v", v.version), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, v.harnessCompat ?? "\u2014"), /* @__PURE__ */ import_react6.default.createElement("td", null, v.runtime), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, v.publishedAt ? new Date(v.publishedAt * 1e3).toISOString().slice(0, 10) : "\u2014"))))))))));
 }
 
 // src/client/components/SettingsTab.tsx
-var import_react6 = __toESM(require("react"), 1);
+var import_react7 = __toESM(require("react"), 1);
 function SettingsTab({
   config,
   health,
   t,
   onConfigSaved
 }) {
-  const [registryUrl, setRegistryUrl] = import_react6.default.useState(config?.registryUrl ?? "");
-  const [region, setRegion] = import_react6.default.useState(config?.region ?? "global");
-  const [extraCatalogs, setExtraCatalogs] = import_react6.default.useState(
+  const [registryUrl, setRegistryUrl] = import_react7.default.useState(config?.registryUrl ?? "");
+  const [region, setRegion] = import_react7.default.useState(config?.region ?? "global");
+  const [extraCatalogs, setExtraCatalogs] = import_react7.default.useState(
     config?.extraCatalogs ?? []
   );
-  const [newLabel, setNewLabel] = import_react6.default.useState("");
-  const [newUrl, setNewUrl] = import_react6.default.useState("");
-  const [saving, setSaving] = import_react6.default.useState(false);
-  const [statusMsg, setStatusMsg] = import_react6.default.useState(null);
-  const [errMsg, setErrMsg] = import_react6.default.useState(null);
-  import_react6.default.useEffect(() => {
+  const [newLabel, setNewLabel] = import_react7.default.useState("");
+  const [newUrl, setNewUrl] = import_react7.default.useState("");
+  const [saving, setSaving] = import_react7.default.useState(false);
+  const [statusMsg, setStatusMsg] = import_react7.default.useState(null);
+  const [errMsg, setErrMsg] = import_react7.default.useState(null);
+  import_react7.default.useEffect(() => {
     if (!config) return;
     setRegistryUrl(config.registryUrl);
     setRegion(config.region);
@@ -886,7 +1183,7 @@ function SettingsTab({
     setNewLabel("");
     setNewUrl("");
   };
-  return /* @__PURE__ */ import_react6.default.createElement("div", { style: { maxWidth: 680 } }, errMsg && /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-alert ds-alert-err" }, errMsg), statusMsg && /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-alert", style: { borderColor: "var(--ds-ok)", color: "var(--ds-ok)" } }, statusMsg), /* @__PURE__ */ import_react6.default.createElement("form", { className: "ds-section-box", onSubmit: (e) => void handleSave(e) }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-form-group" }, /* @__PURE__ */ import_react6.default.createElement("label", { className: "ds-form-label", htmlFor: "ds-reg-url" }, t("registryUrlLabel")), /* @__PURE__ */ import_react6.default.createElement(
+  return /* @__PURE__ */ import_react7.default.createElement("div", { style: { maxWidth: 680 } }, errMsg && /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-alert ds-alert-err" }, errMsg), statusMsg && /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-alert", style: { borderColor: "var(--ds-ok)", color: "var(--ds-ok)" } }, statusMsg), /* @__PURE__ */ import_react7.default.createElement("form", { className: "ds-section-box", onSubmit: (e) => void handleSave(e) }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-form-group" }, /* @__PURE__ */ import_react7.default.createElement("label", { className: "ds-form-label", htmlFor: "ds-reg-url" }, t("registryUrlLabel")), /* @__PURE__ */ import_react7.default.createElement(
     "input",
     {
       id: "ds-reg-url",
@@ -896,7 +1193,7 @@ function SettingsTab({
       onChange: (e) => setRegistryUrl(e.target.value),
       placeholder: "http://127.0.0.1:8787"
     }
-  ), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-form-hint" }, t("registryUrlHint"))), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-form-group" }, /* @__PURE__ */ import_react6.default.createElement("label", { className: "ds-form-label", htmlFor: "ds-region" }, t("regionLabel")), /* @__PURE__ */ import_react6.default.createElement(
+  ), /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-form-hint" }, t("registryUrlHint"))), /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-form-group" }, /* @__PURE__ */ import_react7.default.createElement("label", { className: "ds-form-label", htmlFor: "ds-region" }, t("regionLabel")), /* @__PURE__ */ import_react7.default.createElement(
     "select",
     {
       id: "ds-region",
@@ -904,9 +1201,9 @@ function SettingsTab({
       value: region,
       onChange: (e) => setRegion(e.target.value === "china" ? "china" : "global")
     },
-    /* @__PURE__ */ import_react6.default.createElement("option", { value: "global" }, t("regionGlobal")),
-    /* @__PURE__ */ import_react6.default.createElement("option", { value: "china" }, t("regionChina"))
-  )), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-form-group" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-form-label" }, t("extraCatalogsTitle")), extraCatalogs.length > 0 && /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-list", style: { marginBottom: 10 } }, extraCatalogs.map((cat) => /* @__PURE__ */ import_react6.default.createElement("div", { key: cat.id, className: "ds-list-row", style: { padding: "8px 10px" } }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { minWidth: 0, flex: 1 } }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { fontWeight: 600, fontSize: 12.5 } }, cat.label), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-card-slug ds-mono" }, cat.url)), /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", gap: 6 } }, /* @__PURE__ */ import_react6.default.createElement(
+    /* @__PURE__ */ import_react7.default.createElement("option", { value: "global" }, t("regionGlobal")),
+    /* @__PURE__ */ import_react7.default.createElement("option", { value: "china" }, t("regionChina"))
+  )), /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-form-group" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-form-label" }, t("extraCatalogsTitle")), extraCatalogs.length > 0 && /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-list", style: { marginBottom: 10 } }, extraCatalogs.map((cat) => /* @__PURE__ */ import_react7.default.createElement("div", { key: cat.id, className: "ds-list-row", style: { padding: "8px 10px" } }, /* @__PURE__ */ import_react7.default.createElement("div", { style: { minWidth: 0, flex: 1 } }, /* @__PURE__ */ import_react7.default.createElement("div", { style: { fontWeight: 600, fontSize: 12.5 } }, cat.label), /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-card-slug ds-mono" }, cat.url)), /* @__PURE__ */ import_react7.default.createElement("div", { style: { display: "flex", gap: 6 } }, /* @__PURE__ */ import_react7.default.createElement(
     "button",
     {
       type: "button",
@@ -916,7 +1213,7 @@ function SettingsTab({
       )
     },
     cat.enabled ? "ON" : "OFF"
-  ), /* @__PURE__ */ import_react6.default.createElement(
+  ), /* @__PURE__ */ import_react7.default.createElement(
     "button",
     {
       type: "button",
@@ -924,7 +1221,7 @@ function SettingsTab({
       onClick: () => setExtraCatalogs((prev) => prev.filter((c) => c.id !== cat.id))
     },
     "\xD7"
-  ))))), /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, /* @__PURE__ */ import_react6.default.createElement(
+  ))))), /* @__PURE__ */ import_react7.default.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, /* @__PURE__ */ import_react7.default.createElement(
     "input",
     {
       className: "ds-input",
@@ -933,7 +1230,7 @@ function SettingsTab({
       onChange: (e) => setNewLabel(e.target.value),
       placeholder: t("catalogLabelPlaceholder")
     }
-  ), /* @__PURE__ */ import_react6.default.createElement(
+  ), /* @__PURE__ */ import_react7.default.createElement(
     "input",
     {
       className: "ds-input ds-mono",
@@ -942,37 +1239,130 @@ function SettingsTab({
       onChange: (e) => setNewUrl(e.target.value),
       placeholder: t("catalogUrlPlaceholder")
     }
-  ), /* @__PURE__ */ import_react6.default.createElement("button", { type: "button", className: "ds-btn", onClick: handleAddCatalog }, t("addCatalog")))), /* @__PURE__ */ import_react6.default.createElement("button", { type: "submit", className: "ds-btn ds-btn-primary", disabled: saving }, saving ? t("loading") : t("saveSettings"))), health && /* @__PURE__ */ import_react6.default.createElement("section", { className: "ds-section-box" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-section-label ds-mono" }, t("diagnosticsTitle")), /* @__PURE__ */ import_react6.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react6.default.createElement("tbody", null, /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("td", null, t("profileLabel")), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, health.profileName, " (", health.profileDir, ")")), /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("td", null, t("installerModeLabel")), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, health.installerMode)), /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("td", null, "Plugin Version"), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, health.pluginName, "@", health.pluginVersion)), /* @__PURE__ */ import_react6.default.createElement("tr", null, /* @__PURE__ */ import_react6.default.createElement("td", null, "Registry"), /* @__PURE__ */ import_react6.default.createElement("td", { className: "ds-mono" }, health.registryUrl))))));
+  ), /* @__PURE__ */ import_react7.default.createElement("button", { type: "button", className: "ds-btn", onClick: handleAddCatalog }, t("addCatalog")))), /* @__PURE__ */ import_react7.default.createElement("button", { type: "submit", className: "ds-btn ds-btn-primary", disabled: saving }, saving ? t("loading") : t("saveSettings"))), health && /* @__PURE__ */ import_react7.default.createElement("section", { className: "ds-section-box" }, /* @__PURE__ */ import_react7.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-section-label ds-mono", style: { margin: 0 } }, t("diagnosticsTitle")), /* @__PURE__ */ import_react7.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-sm",
+      onClick: () => {
+        const blob = new Blob([JSON.stringify({ health, config, exportedAt: (/* @__PURE__ */ new Date()).toISOString() }, null, 2)], {
+          type: "application/json"
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `dsh-store-diagnostics-${health.profileName}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    },
+    t("exportDiagBtn")
+  )), /* @__PURE__ */ import_react7.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react7.default.createElement("tbody", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, t("profileLabel")), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.profileName, " (", health.profileDir, ")")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, t("installerModeLabel")), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.installerMode)), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "AI Model"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.aiModelLabel ?? "local-fallback")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Restart Helper"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.restartAvailable ? "available" : health.restartBlockedReason ?? "disabled")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Plugin Version"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.pluginName, "@", health.pluginVersion)), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Registry"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.registryUrl))))));
+}
+
+// src/client/components/ThemesTab.tsx
+var import_react8 = __toESM(require("react"), 1);
+function ThemesTab({
+  lang,
+  t,
+  busy,
+  themePreference,
+  activeThemeId,
+  registeredThemes = [],
+  onSelectTheme,
+  communityThemes,
+  loadingCommunity,
+  onOpenDetail,
+  onInstall,
+  onUpgrade,
+  onToggleFavorite
+}) {
+  const isZh = lang === "zh";
+  const liveOptions = [
+    { id: "system", label: isZh ? "\u8DDF\u968F\u7CFB\u7EDF (System)" : "System", scheme: "auto" },
+    ...registeredThemes.map((th) => ({
+      id: th.id,
+      label: th.id === "light" ? isZh ? "\u6D45\u8272\u9ED8\u8BA4 (Light)" : "Light" : th.id === "dark" ? isZh ? "\u6DF1\u8272\u9ED8\u8BA4 (Dark)" : "Dark" : th.id,
+      scheme: th.colorScheme
+    }))
+  ];
+  return /* @__PURE__ */ import_react8.default.createElement("div", null, /* @__PURE__ */ import_react8.default.createElement("section", { className: "ds-section-box", style: { marginBottom: 20 } }, /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" } }, /* @__PURE__ */ import_react8.default.createElement("div", null, /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-section-label", style: { margin: 0 } }, isZh ? "\u5DF2\u8F7D\u5165\u4E3B\u9898 \xB7 \u514D\u91CD\u542F\u4E00\u952E\u5207\u6362" : "Loaded Themes \xB7 Instant Live Switch"), /* @__PURE__ */ import_react8.default.createElement("div", { style: { fontSize: 12, color: "var(--ds-muted)", marginTop: 3 } }, isZh ? "\u4E3B\u9898\u4E4B\u95F4\u81EA\u52A8\u4E92\u65A5\uFF0C\u5207\u6362\u540E\u7ACB\u5373\u751F\u6548\u5E76\u5728\u91CD\u542F\u540E\u4FDD\u7559\u3002" : "Mutually exclusive live switching \u2014 applies immediately with no restart.")), activeThemeId && /* @__PURE__ */ import_react8.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono" }, isZh ? `\u5F53\u524D: ${themePreference ?? activeThemeId}` : `Active: ${themePreference ?? activeThemeId}`)), /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))", gap: 10 } }, liveOptions.map((opt) => {
+    const isActive = themePreference === opt.id || themePreference !== "system" && activeThemeId === opt.id;
+    return /* @__PURE__ */ import_react8.default.createElement(
+      "button",
+      {
+        key: opt.id,
+        type: "button",
+        className: `ds-card`,
+        style: {
+          textAlign: "left",
+          cursor: onSelectTheme ? "pointer" : "default",
+          padding: "12px 14px",
+          borderColor: isActive ? "var(--ds-accent)" : void 0,
+          background: isActive ? "var(--ds-accent-soft)" : void 0
+        },
+        disabled: !onSelectTheme,
+        onClick: () => onSelectTheme?.(opt.id)
+      },
+      /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react8.default.createElement("strong", { style: { fontSize: 13 } }, opt.label), isActive && /* @__PURE__ */ import_react8.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713")),
+      /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-mono", style: { fontSize: 11, color: "var(--ds-muted)", marginTop: 4 } }, opt.scheme)
+    );
+  }))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-section-label", style: { marginBottom: 10 } }, isZh ? `\u793E\u533A\u4E3B\u9898\u5546\u5E97 (${communityThemes.length})` : `Community Theme Store (${communityThemes.length})`), loadingCommunity ? /* @__PURE__ */ import_react8.default.createElement("div", { style: { padding: "24px 0", color: "var(--ds-muted)" } }, t("loading")) : communityThemes.length === 0 ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-alert" }, isZh ? "\u6682\u65E0\u793E\u533A\u4E3B\u9898\u63D2\u4EF6\u3002" : "No community theme plugins found.") : /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-grid" }, communityThemes.map((item) => /* @__PURE__ */ import_react8.default.createElement(
+    PluginCard,
+    {
+      key: item.id,
+      item,
+      lang,
+      t,
+      busy,
+      onOpenDetail,
+      onInstall,
+      onUpgrade,
+      onToggleFavorite
+    }
+  ))));
 }
 
 // src/client/components/StoreApp.tsx
 function StoreApp({
   lang,
   colorScheme,
-  openPackage
+  openPackage,
+  themePreference,
+  activeThemeId,
+  registeredThemes,
+  onSelectTheme
 }) {
   const dict = lang === "zh" ? zh : lang === "ja" ? ja : en;
-  const t = import_react7.default.useCallback((key) => dict[key] ?? en[key] ?? key, [dict]);
-  const [tab, setTab] = import_react7.default.useState("discover");
-  const [q, setQ] = import_react7.default.useState("");
-  const [category, setCategory] = import_react7.default.useState("");
-  const [npmOnly, setNpmOnly] = import_react7.default.useState(false);
-  const [favoritesOnly, setFavoritesOnly] = import_react7.default.useState(false);
-  const [sort, setSort] = import_react7.default.useState("popular");
-  const [catalog, setCatalog] = import_react7.default.useState(null);
-  const [loadingCatalog, setLoadingCatalog] = import_react7.default.useState(true);
-  const [catalogError, setCatalogError] = import_react7.default.useState(null);
-  const [installed, setInstalled] = import_react7.default.useState([]);
-  const [updatableCount, setUpdatableCount] = import_react7.default.useState(0);
-  const [health, setHealth] = import_react7.default.useState(null);
-  const [config, setConfig] = import_react7.default.useState(null);
-  const [task, setTask] = import_react7.default.useState(null);
-  const [showLogs, setShowLogs] = import_react7.default.useState(false);
-  const [detailSlug, setDetailSlug] = import_react7.default.useState(null);
-  const [detail, setDetail] = import_react7.default.useState(null);
-  const [detailLoading, setDetailLoading] = import_react7.default.useState(false);
-  const [detailError, setDetailError] = import_react7.default.useState(null);
-  const loadCatalog = import_react7.default.useCallback(
+  const t = import_react9.default.useCallback((key) => dict[key] ?? en[key] ?? key, [dict]);
+  const [tab, setTab] = import_react9.default.useState("discover");
+  const [q, setQ] = import_react9.default.useState("");
+  const [aiSearchMode, setAiSearchMode] = import_react9.default.useState(false);
+  const [aiLoading, setAiLoading] = import_react9.default.useState(false);
+  const [aiResult, setAiResult] = import_react9.default.useState(null);
+  const [aiBannerLabel, setAiBannerLabel] = import_react9.default.useState("");
+  const [category, setCategory] = import_react9.default.useState("");
+  const [npmOnly, setNpmOnly] = import_react9.default.useState(false);
+  const [favoritesOnly, setFavoritesOnly] = import_react9.default.useState(false);
+  const [sort, setSort] = import_react9.default.useState("popular");
+  const [catalog, setCatalog] = import_react9.default.useState(null);
+  const [themeCatalog, setThemeCatalog] = import_react9.default.useState([]);
+  const [loadingThemes, setLoadingThemes] = import_react9.default.useState(false);
+  const [loadingCatalog, setLoadingCatalog] = import_react9.default.useState(true);
+  const [catalogError, setCatalogError] = import_react9.default.useState(null);
+  const [installed, setInstalled] = import_react9.default.useState([]);
+  const [updatableCount, setUpdatableCount] = import_react9.default.useState(0);
+  const [health, setHealth] = import_react9.default.useState(null);
+  const [config, setConfig] = import_react9.default.useState(null);
+  const [task, setTask] = import_react9.default.useState(null);
+  const [showLogs, setShowLogs] = import_react9.default.useState(false);
+  const [confirmRestart, setConfirmRestart] = import_react9.default.useState(false);
+  const [detailSlug, setDetailSlug] = import_react9.default.useState(null);
+  const [detail, setDetail] = import_react9.default.useState(null);
+  const [detailLoading, setDetailLoading] = import_react9.default.useState(false);
+  const [detailError, setDetailError] = import_react9.default.useState(null);
+  const [installCandidate, setInstallCandidate] = import_react9.default.useState(null);
+  const loadCatalog = import_react9.default.useCallback(
     async (refresh = false) => {
       setLoadingCatalog(true);
       setCatalogError(null);
@@ -995,7 +1385,7 @@ function StoreApp({
     },
     [q, category, npmOnly, favoritesOnly, sort]
   );
-  const loadSideData = import_react7.default.useCallback(async () => {
+  const loadSideData = import_react9.default.useCallback(async () => {
     try {
       const [instRes, healthRes, cfgRes, taskRes] = await Promise.all([
         storeApi.getInstalled(),
@@ -1011,17 +1401,60 @@ function StoreApp({
     } catch {
     }
   }, []);
-  import_react7.default.useEffect(() => {
+  import_react9.default.useEffect(() => {
+    if (aiSearchMode) return;
     const timer = setTimeout(() => {
       void loadCatalog(false);
     }, 120);
     return () => clearTimeout(timer);
-  }, [loadCatalog]);
-  import_react7.default.useEffect(() => {
+  }, [loadCatalog, aiSearchMode]);
+  import_react9.default.useEffect(() => {
+    if (tab !== "themes") return;
+    setLoadingThemes(true);
+    void storeApi.getCatalog({ category: "theme", limit: 60, sort: "popular" }).then((res) => setThemeCatalog(res.items)).catch(() => setThemeCatalog([])).finally(() => setLoadingThemes(false));
+  }, [tab]);
+  import_react9.default.useEffect(() => {
     void loadSideData();
   }, [loadSideData]);
+  const handleAiSearch = async () => {
+    const query = q.trim();
+    if (!query) return;
+    setAiLoading(true);
+    setCatalogError(null);
+    try {
+      const res = await storeApi.aiSearch(query, lang === "zh" ? "zh" : "en", 8);
+      setAiResult(res);
+      setAiBannerLabel(lang === "zh" ? `AI \u641C\u7D22\uFF1A\u300C${query}\u300D` : `AI Search: "${query}"`);
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : "AI search failed");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+  const handleAiRecommend = async () => {
+    setAiLoading(true);
+    setCatalogError(null);
+    try {
+      const res = await storeApi.aiRecommend(lang === "zh" ? "zh" : "en", 8);
+      setAiResult(res);
+      setAiBannerLabel(lang === "zh" ? "AI \u731C\u4F60\u559C\u6B22\uFF08\u57FA\u4E8E\u5DF2\u5B89\u88C5\u4E0E\u6536\u85CF\uFF09" : "AI Picks for You");
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : "AI recommendation failed");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+  const handleRestartHost = async () => {
+    try {
+      setConfirmRestart(false);
+      await storeApi.restartHost();
+      setCatalogError(lang === "zh" ? "\u6B63\u5728\u91CD\u542F DSH\uFF0C\u8BF7\u7B49\u5F85\u51E0\u79D2\u540E\u5237\u65B0\u9875\u9762..." : "Restarting DSH \u2014 reload in a few seconds...");
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : "Restart failed");
+    }
+  };
   const isRunning = task?.status === "running";
-  import_react7.default.useEffect(() => {
+  import_react9.default.useEffect(() => {
     if (!isRunning) return;
     const interval = setInterval(() => {
       void storeApi.getTask().then((next) => {
@@ -1034,7 +1467,7 @@ function StoreApp({
     }, 1e3);
     return () => clearInterval(interval);
   }, [isRunning, loadCatalog, loadSideData]);
-  const openDetail = import_react7.default.useCallback(async (slug) => {
+  const openDetail = import_react9.default.useCallback(async (slug) => {
     setDetailSlug(slug);
     setDetail(null);
     setDetailError(null);
@@ -1089,7 +1522,7 @@ function StoreApp({
     }
   };
   const busy = task?.status === "running";
-  return /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-root", "data-scheme": colorScheme }, /* @__PURE__ */ import_react7.default.createElement("header", { className: "ds-header" }, /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("h1", { className: "ds-title" }, t("title")), /* @__PURE__ */ import_react7.default.createElement("p", { className: "ds-subtitle" }, t("subtitle"))), /* @__PURE__ */ import_react7.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, health && /* @__PURE__ */ import_react7.default.createElement("span", { className: "ds-badge ds-mono", title: health.registryUrl }, health.profileName), /* @__PURE__ */ import_react7.default.createElement(
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-root", "data-scheme": colorScheme }, /* @__PURE__ */ import_react9.default.createElement("header", { className: "ds-header" }, /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("h1", { className: "ds-title" }, t("title")), /* @__PURE__ */ import_react9.default.createElement("p", { className: "ds-subtitle" }, t("subtitle"))), /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, health && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-mono", title: health.registryUrl }, health.profileName), /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
@@ -1100,13 +1533,37 @@ function StoreApp({
       }
     },
     t("refresh")
-  ))), task && task.status !== "idle" && /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-task-banner" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-task-row" }, /* @__PURE__ */ import_react7.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react7.default.createElement("strong", { className: "ds-mono" }, task.kind, ": ", task.target), /* @__PURE__ */ import_react7.default.createElement(
+  ))), task && task.status !== "idle" && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-banner" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-row" }, /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react9.default.createElement("strong", { className: "ds-mono" }, task.kind, ": ", task.target), /* @__PURE__ */ import_react9.default.createElement(
     "span",
     {
       className: `ds-badge ${task.status === "succeeded" ? "ds-badge-ok" : task.status === "running" ? "ds-badge-accent" : ""}`
     },
     task.status === "running" ? task.phase : task.status === "succeeded" ? t("taskDone") : task.status === "cancelled" ? t("taskCancelled") : t("taskFailed")
-  ), task.application === "restart-required" && /* @__PURE__ */ import_react7.default.createElement("span", { style: { color: "var(--ds-warn)", fontSize: 12 } }, task.restartReason ?? t("restartRequired")), task.error && /* @__PURE__ */ import_react7.default.createElement("span", { style: { color: "var(--ds-danger)", fontSize: 12 } }, task.error)), /* @__PURE__ */ import_react7.default.createElement("div", { style: { display: "flex", gap: 6 } }, task.logs.length > 0 && /* @__PURE__ */ import_react7.default.createElement(
+  ), task.application === "restart-required" && /* @__PURE__ */ import_react9.default.createElement("span", { style: { color: "var(--ds-warn)", fontSize: 12 } }, task.restartReason ?? t("restartRequired")), task.error && /* @__PURE__ */ import_react9.default.createElement("span", { style: { color: "var(--ds-danger)", fontSize: 12 } }, task.error)), /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, task.application === "restart-required" && health?.restartAvailable && (confirmRestart ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary ds-btn-sm",
+      onClick: () => void handleRestartHost()
+    },
+    t("confirmRestart")
+  ), /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-sm",
+      onClick: () => setConfirmRestart(false)
+    },
+    t("cancel")
+  )) : /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary ds-btn-sm",
+      onClick: () => setConfirmRestart(true)
+    },
+    t("restartNow")
+  )), task.logs.length > 0 && /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
@@ -1117,7 +1574,7 @@ function StoreApp({
     " (",
     task.logs.length,
     ")"
-  ), task.status === "running" && /* @__PURE__ */ import_react7.default.createElement(
+  ), task.status === "running" && /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
@@ -1125,26 +1582,34 @@ function StoreApp({
       onClick: () => void storeApi.cancelTask().then((r) => setTask(r.task))
     },
     t("cancel")
-  ))), showLogs && task.logs.length > 0 && /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-task-logs" }, task.logs.join("\n"))), /* @__PURE__ */ import_react7.default.createElement("nav", { className: "ds-tabs" }, /* @__PURE__ */ import_react7.default.createElement(
+  ))), showLogs && task.logs.length > 0 && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-logs" }, task.logs.join("\n"))), /* @__PURE__ */ import_react9.default.createElement("nav", { className: "ds-tabs" }, /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
       className: `ds-tab ${tab === "discover" ? "active" : ""}`,
       onClick: () => setTab("discover")
     },
-    /* @__PURE__ */ import_react7.default.createElement("span", null, t("tabDiscover")),
-    catalog && /* @__PURE__ */ import_react7.default.createElement("span", { className: "ds-badge" }, catalog.total)
-  ), /* @__PURE__ */ import_react7.default.createElement(
+    /* @__PURE__ */ import_react9.default.createElement("span", null, t("tabDiscover")),
+    catalog && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge" }, catalog.total)
+  ), /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: `ds-tab ${tab === "themes" ? "active" : ""}`,
+      onClick: () => setTab("themes")
+    },
+    /* @__PURE__ */ import_react9.default.createElement("span", null, t("tabThemes"))
+  ), /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
       className: `ds-tab ${tab === "installed" ? "active" : ""}`,
       onClick: () => setTab("installed")
     },
-    /* @__PURE__ */ import_react7.default.createElement("span", null, t("tabInstalled")),
-    /* @__PURE__ */ import_react7.default.createElement("span", { className: "ds-badge" }, installed.length),
-    updatableCount > 0 && /* @__PURE__ */ import_react7.default.createElement("span", { className: "ds-badge ds-badge-accent" }, updatableCount, " ", t("updatesAvailable"))
-  ), /* @__PURE__ */ import_react7.default.createElement(
+    /* @__PURE__ */ import_react9.default.createElement("span", null, t("tabInstalled")),
+    /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge" }, installed.length),
+    updatableCount > 0 && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-badge-accent" }, updatableCount, " ", t("updatesAvailable"))
+  ), /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
@@ -1152,27 +1617,71 @@ function StoreApp({
       onClick: () => setTab("settings")
     },
     t("tabSettings")
-  )), catalogError && /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-alert ds-alert-err" }, catalogError), catalog?.warning && /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-alert ds-alert-warn" }, catalog.warning), tab === "discover" && /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-toolbar" }, /* @__PURE__ */ import_react7.default.createElement(
+  )), catalogError && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert ds-alert-err" }, catalogError), catalog?.warning && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert ds-alert-warn" }, catalog.warning), tab === "discover" && /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-toolbar" }, /* @__PURE__ */ import_react9.default.createElement(
     "input",
     {
       type: "search",
       className: "ds-input ds-search",
       value: q,
-      onChange: (e) => setQ(e.target.value),
-      placeholder: t("searchPlaceholder")
+      onChange: (e) => {
+        setQ(e.target.value);
+        if (!aiSearchMode && aiResult) setAiResult(null);
+      },
+      onKeyDown: (e) => {
+        if (e.key === "Enter" && aiSearchMode) {
+          e.preventDefault();
+          void handleAiSearch();
+        }
+      },
+      placeholder: aiSearchMode ? t("aiSearchPlaceholder") : t("searchPlaceholder")
     }
-  ), /* @__PURE__ */ import_react7.default.createElement(
+  ), /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: `ds-toggle ${aiSearchMode ? "on" : ""}`,
+      title: health?.aiModelLabel ? `Model: ${health.aiModelLabel}` : void 0,
+      onClick: () => {
+        setAiSearchMode((v) => {
+          const next = !v;
+          if (!next) setAiResult(null);
+          return next;
+        });
+      }
+    },
+    "\u2728 ",
+    t("aiSearchToggle")
+  ), aiSearchMode && /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary ds-btn-sm",
+      disabled: aiLoading || !q.trim(),
+      onClick: () => void handleAiSearch()
+    },
+    aiLoading ? t("loading") : t("aiSearchToggle")
+  ), /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-sm",
+      disabled: aiLoading,
+      onClick: () => void handleAiRecommend()
+    },
+    "\u2728 ",
+    t("aiRecommendBtn")
+  ), /* @__PURE__ */ import_react9.default.createElement(
     "select",
     {
       className: "ds-select",
       value: sort,
       onChange: (e) => setSort(e.target.value)
     },
-    /* @__PURE__ */ import_react7.default.createElement("option", { value: "popular" }, t("sortPopular")),
-    /* @__PURE__ */ import_react7.default.createElement("option", { value: "downloads" }, t("sortDownloads")),
-    /* @__PURE__ */ import_react7.default.createElement("option", { value: "new" }, t("sortNew")),
-    /* @__PURE__ */ import_react7.default.createElement("option", { value: "name" }, t("sortName"))
-  ), /* @__PURE__ */ import_react7.default.createElement(
+    /* @__PURE__ */ import_react9.default.createElement("option", { value: "popular" }, t("sortPopular")),
+    /* @__PURE__ */ import_react9.default.createElement("option", { value: "downloads" }, t("sortDownloads")),
+    /* @__PURE__ */ import_react9.default.createElement("option", { value: "new" }, t("sortNew")),
+    /* @__PURE__ */ import_react9.default.createElement("option", { value: "name" }, t("sortName"))
+  ), /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
@@ -1180,7 +1689,7 @@ function StoreApp({
       onClick: () => setNpmOnly((v) => !v)
     },
     t("npmOnly")
-  ), /* @__PURE__ */ import_react7.default.createElement(
+  ), /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
@@ -1189,7 +1698,45 @@ function StoreApp({
     },
     "\u2605 ",
     t("favoritesOnly")
-  )), catalog && catalog.categories.length > 0 && /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-cats" }, /* @__PURE__ */ import_react7.default.createElement(
+  )), aiLoading && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert" }, t("aiSearching")), aiResult && !aiLoading && /* @__PURE__ */ import_react9.default.createElement("div", { style: { marginBottom: 18 } }, /* @__PURE__ */ import_react9.default.createElement(
+    "div",
+    {
+      className: "ds-section-box",
+      style: {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        gap: 10,
+        flexWrap: "wrap",
+        marginBottom: 12,
+        padding: "10px 14px"
+      }
+    },
+    /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("strong", { style: { fontSize: 13.5 } }, "\u2728 ", aiBannerLabel), aiResult.modelUsed && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono", style: { marginLeft: 8 } }, aiResult.modelUsed), aiResult.notice && /* @__PURE__ */ import_react9.default.createElement("div", { style: { fontSize: 12, color: "var(--ds-muted)", marginTop: 4 } }, aiResult.notice)),
+    /* @__PURE__ */ import_react9.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "ds-btn ds-btn-sm",
+        onClick: () => setAiResult(null)
+      },
+      t("aiClear")
+    )
+  ), /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-grid" }, aiResult.items.map(({ item, reason }) => /* @__PURE__ */ import_react9.default.createElement(
+    PluginCard,
+    {
+      key: `ai:${item.slug}`,
+      item,
+      lang,
+      t,
+      busy,
+      aiReason: reason,
+      onOpenDetail: (slug) => void openDetail(slug),
+      onInstall: (it) => setInstallCandidate(it),
+      onUpgrade: (it) => it.npmName && void handleUpgrade(it.npmName),
+      onToggleFavorite: (it) => void handleToggleFavorite(it)
+    }
+  )))), !aiResult && catalog && catalog.categories.length > 0 && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-cats" }, /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       type: "button",
@@ -1197,7 +1744,7 @@ function StoreApp({
       onClick: () => setCategory("")
     },
     t("allCategories")
-  ), catalog.categories.map((c) => /* @__PURE__ */ import_react7.default.createElement(
+  ), catalog.categories.map((c) => /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {
       key: c.category,
@@ -1209,7 +1756,7 @@ function StoreApp({
     " (",
     c.count,
     ")"
-  ))), loadingCatalog && !catalog ? /* @__PURE__ */ import_react7.default.createElement("div", { style: { padding: 24, color: "var(--ds-muted)" } }, t("loading")) : catalog && catalog.items.length === 0 ? /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-alert" }, t("emptyDiscover")) : /* @__PURE__ */ import_react7.default.createElement("div", { className: "ds-grid" }, (catalog?.items ?? []).map((item) => /* @__PURE__ */ import_react7.default.createElement(
+  ))), !aiResult && (loadingCatalog && !catalog ? /* @__PURE__ */ import_react9.default.createElement("div", { style: { padding: 24, color: "var(--ds-muted)" } }, t("loading")) : catalog && catalog.items.length === 0 ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert" }, t("emptyDiscover")) : /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-grid" }, (catalog?.items ?? []).map((item) => /* @__PURE__ */ import_react9.default.createElement(
     PluginCard,
     {
       key: `${item.sourceId}:${item.slug}`,
@@ -1218,11 +1765,28 @@ function StoreApp({
       t,
       busy,
       onOpenDetail: (slug) => void openDetail(slug),
-      onInstall: (it) => void handleInstall(it.npmName ?? it.slug),
+      onInstall: (it) => setInstallCandidate(it),
       onUpgrade: (it) => it.npmName && void handleUpgrade(it.npmName),
       onToggleFavorite: (it) => void handleToggleFavorite(it)
     }
-  )))), tab === "installed" && /* @__PURE__ */ import_react7.default.createElement(
+  ))))), tab === "themes" && /* @__PURE__ */ import_react9.default.createElement(
+    ThemesTab,
+    {
+      lang,
+      t,
+      busy,
+      themePreference,
+      activeThemeId,
+      registeredThemes,
+      onSelectTheme,
+      communityThemes: themeCatalog,
+      loadingCommunity: loadingThemes,
+      onOpenDetail: (slug) => void openDetail(slug),
+      onInstall: (it) => setInstallCandidate(it),
+      onUpgrade: (it) => it.npmName && void handleUpgrade(it.npmName),
+      onToggleFavorite: (it) => void handleToggleFavorite(it)
+    }
+  ), tab === "installed" && /* @__PURE__ */ import_react9.default.createElement(
     InstalledTab,
     {
       items: installed,
@@ -1235,9 +1799,12 @@ function StoreApp({
       onUpgrade: (pkg) => void handleUpgrade(pkg),
       onUpgradeAll: () => void handleUpgradeAll(),
       onUninstall: (pkg) => void handleUninstall(pkg),
-      onFavoritesImported: () => void loadCatalog(false)
+      onFavoritesImported: () => {
+        void loadCatalog(false);
+        void loadSideData();
+      }
     }
-  ), tab === "settings" && /* @__PURE__ */ import_react7.default.createElement(
+  ), tab === "settings" && /* @__PURE__ */ import_react9.default.createElement(
     SettingsTab,
     {
       config,
@@ -1249,7 +1816,20 @@ function StoreApp({
         void loadSideData();
       }
     }
-  ), detailSlug && /* @__PURE__ */ import_react7.default.createElement(
+  ), installCandidate && /* @__PURE__ */ import_react9.default.createElement(
+    InstallConfirmModal,
+    {
+      item: installCandidate,
+      lang,
+      t,
+      busy,
+      onCancel: () => setInstallCandidate(null),
+      onConfirm: (id) => {
+        setInstallCandidate(null);
+        void handleInstall(id);
+      }
+    }
+  ), detailSlug && /* @__PURE__ */ import_react9.default.createElement(
     PluginDetailModal,
     {
       detail,
@@ -1291,9 +1871,10 @@ var STORE_CSS = `
   font-family: inherit;
   font-size: 13.5px;
   line-height: 1.5;
-  padding: 8px 0 28px;
+  padding: 20px 24px 36px;
+  margin: 0 auto;
   width: 100%;
-  max-width: 1080px;
+  max-width: 1120px;
   box-sizing: border-box;
 }
 
@@ -1367,6 +1948,16 @@ var STORE_CSS = `
   background: rgba(16, 185, 129, 0.14);
   border-color: rgba(16, 185, 129, 0.35);
   color: var(--ds-ok);
+}
+.ds-badge-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: var(--ds-warn);
+}
+.ds-badge-danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--ds-danger);
 }
 
 /* Buttons & Inputs */
@@ -1711,7 +2302,7 @@ function mountStoreStyles() {
 // src/client/index.ts
 var NS = "dsh-store";
 function StoreIcon({ size = 16 }) {
-  return import_react8.default.createElement(
+  return import_react10.default.createElement(
     "svg",
     {
       width: size,
@@ -1723,9 +2314,9 @@ function StoreIcon({ size = 16 }) {
       strokeLinecap: "round",
       strokeLinejoin: "round"
     },
-    import_react8.default.createElement("path", { d: "M12 2 2 7l10 5 10-5-10-5Z" }),
-    import_react8.default.createElement("path", { d: "m2 17 10 5 10-5" }),
-    import_react8.default.createElement("path", { d: "m2 12 10 5 10-5" })
+    import_react10.default.createElement("path", { d: "M12 2 2 7l10 5 10-5-10-5Z" }),
+    import_react10.default.createElement("path", { d: "m2 17 10 5 10-5" }),
+    import_react10.default.createElement("path", { d: "m2 12 10 5 10-5" })
   );
 }
 function ReactiveStoreRoot({
@@ -1733,24 +2324,51 @@ function ReactiveStoreRoot({
   openPackage
 }) {
   const readLang = () => normalizeLang(ctx.locale.getSnapshot()?.active);
-  const readScheme = () => ctx.theme.getTheme()?.active?.colorScheme === "light" ? "light" : "dark";
-  const [lang, setLang] = import_react8.default.useState(readLang);
-  const [scheme, setScheme] = import_react8.default.useState(readScheme);
-  import_react8.default.useEffect(() => {
+  const readThemeState = () => {
+    const snap = ctx.theme.getTheme();
+    return {
+      scheme: snap?.active?.colorScheme === "light" ? "light" : "dark",
+      preference: snap?.preference ?? snap?.active?.id ?? "system",
+      activeId: snap?.active?.id ?? "light",
+      themes: Array.isArray(snap?.themes) ? snap.themes.map((t) => ({ id: t.id, colorScheme: t.colorScheme })) : []
+    };
+  };
+  const [lang, setLang] = import_react10.default.useState(readLang);
+  const [themeState, setThemeState] = import_react10.default.useState(readThemeState);
+  import_react10.default.useEffect(() => {
     const offLocale = ctx.locale.subscribe(() => setLang(readLang()));
-    const offTheme = ctx.on("theme/change", () => setScheme(readScheme()));
+    const offTheme = ctx.on("theme/change", () => setThemeState(readThemeState()));
     return () => {
       if (typeof offLocale === "function") offLocale();
       if (typeof offTheme === "function") offTheme();
     };
   }, [ctx]);
-  return import_react8.default.createElement(
+  const handleOpenPackage = import_react10.default.useMemo(() => {
+    if (openPackage) return openPackage;
+    const nav = ctx.get?.("pluginNavigation");
+    return typeof nav?.openBundle === "function" ? (pkg) => nav.openBundle(pkg) : void 0;
+  }, [ctx, openPackage]);
+  const handleSelectTheme = import_react10.default.useCallback(
+    (id) => {
+      try {
+        ctx.theme.setTheme?.(id);
+        setThemeState(readThemeState());
+      } catch {
+      }
+    },
+    [ctx]
+  );
+  return import_react10.default.createElement(
     StoreErrorBoundary,
     null,
-    import_react8.default.createElement(StoreApp, {
+    import_react10.default.createElement(StoreApp, {
       lang,
-      colorScheme: scheme,
-      openPackage
+      colorScheme: themeState.scheme,
+      openPackage: handleOpenPackage,
+      themePreference: themeState.preference,
+      activeThemeId: themeState.activeId,
+      registeredThemes: themeState.themes,
+      onSelectTheme: typeof ctx.theme.setTheme === "function" ? handleSelectTheme : void 0
     })
   );
 }
@@ -1762,6 +2380,32 @@ function apply(ctx) {
     ctx.effect(() => ctx.locale.register(NS, { zh, en, ja }), "dsh-store: locale");
     const t = ctx.locale.bind(NS);
     ctx.slots.inject(
+      "main",
+      () => ctx.slots.register(
+        {
+          name: "main",
+          key: NS,
+          locale: NS
+        },
+        () => import_react10.default.createElement(ReactiveStoreRoot, { ctx })
+      )
+    );
+    ctx.slots.inject(
+      "sidebar.panellist",
+      () => ctx.slots.register(
+        {
+          name: "sidebar.panellist",
+          id: NS,
+          order: 5,
+          label: () => t("nav"),
+          locale: NS
+        },
+        (ownerProps = {}) => import_react10.default.createElement(StoreIcon, {
+          size: typeof ownerProps.size === "number" ? ownerProps.size : 16
+        })
+      )
+    );
+    ctx.slots.inject(
       "plugins.tab",
       () => ctx.slots.register(
         {
@@ -1771,7 +2415,7 @@ function apply(ctx) {
           label: () => t("nav"),
           locale: NS
         },
-        (ownerProps = {}) => import_react8.default.createElement(ReactiveStoreRoot, {
+        (ownerProps = {}) => import_react10.default.createElement(ReactiveStoreRoot, {
           ctx,
           openPackage: typeof ownerProps.openPackage === "function" ? ownerProps.openPackage : void 0
         })
@@ -1784,7 +2428,7 @@ function apply(ctx) {
           name: "settings.section.icon",
           id: NS
         },
-        (ownerProps = {}) => import_react8.default.createElement(StoreIcon, {
+        (ownerProps = {}) => import_react10.default.createElement(StoreIcon, {
           size: typeof ownerProps.size === "number" ? ownerProps.size : 16
         })
       )
@@ -1799,7 +2443,7 @@ function apply(ctx) {
           label: () => t("nav"),
           locale: NS
         },
-        () => import_react8.default.createElement(ReactiveStoreRoot, { ctx })
+        () => import_react10.default.createElement(ReactiveStoreRoot, { ctx })
       )
     );
   } catch (err) {

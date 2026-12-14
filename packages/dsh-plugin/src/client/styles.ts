@@ -21,9 +21,10 @@ export const STORE_CSS = `
   font-family: inherit;
   font-size: 13.5px;
   line-height: 1.5;
-  padding: 8px 0 28px;
+  padding: 20px 24px 36px;
+  margin: 0 auto;
   width: 100%;
-  max-width: 1080px;
+  max-width: 1120px;
   box-sizing: border-box;
 }
 
@@ -97,6 +98,16 @@ export const STORE_CSS = `
   background: rgba(16, 185, 129, 0.14);
   border-color: rgba(16, 185, 129, 0.35);
   color: var(--ds-ok);
+}
+.ds-badge-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: var(--ds-warn);
+}
+.ds-badge-danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--ds-danger);
 }
 
 /* Buttons & Inputs */

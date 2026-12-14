@@ -6,12 +6,21 @@ import { mountStoreStyles } from './styles.js';
 
 const NS = 'dsh-store';
 
+interface ThemeEntry {
+  id: string;
+  colorScheme: 'light' | 'dark';
+  tokens?: Record<string, string>;
+}
+
 interface ThemeSnapshot {
-  active?: { colorScheme?: string };
+  preference?: string;
+  active?: ThemeEntry;
+  themes?: readonly ThemeEntry[];
 }
 
 interface ThemeServiceLike {
   getTheme(): ThemeSnapshot | null;
+  setTheme?(id: string): void;
 }
 
 interface LocaleServiceLike {
@@ -29,9 +38,14 @@ interface SlotsServiceLike {
   register(meta: Record<string, unknown>, render: (props?: Record<string, unknown>) => unknown): unknown;
 }
 
+interface PluginNavLike {
+  openBundle?(pkgName: string): void;
+}
+
 interface StoreClientContext {
   effect(callback: () => (() => void) | void, label?: string): void;
   on(event: string, callback: () => void): () => void;
+  get?(name: string): unknown;
   locale: LocaleServiceLike;
   slots: SlotsServiceLike;
   theme: ThemeServiceLike;
@@ -64,28 +78,57 @@ function ReactiveStoreRoot({
   openPackage?: (pkgName: string) => void;
 }): React.ReactElement {
   const readLang = () => normalizeLang(ctx.locale.getSnapshot()?.active);
-  const readScheme = (): 'dark' | 'light' =>
-    ctx.theme.getTheme()?.active?.colorScheme === 'light' ? 'light' : 'dark';
+  const readThemeState = () => {
+    const snap = ctx.theme.getTheme();
+    return {
+      scheme: (snap?.active?.colorScheme === 'light' ? 'light' : 'dark') as 'dark' | 'light',
+      preference: snap?.preference ?? snap?.active?.id ?? 'system',
+      activeId: snap?.active?.id ?? 'light',
+      themes: Array.isArray(snap?.themes) ? snap!.themes.map((t) => ({ id: t.id, colorScheme: t.colorScheme })) : [],
+    };
+  };
 
   const [lang, setLang] = React.useState(readLang);
-  const [scheme, setScheme] = React.useState<'dark' | 'light'>(readScheme);
+  const [themeState, setThemeState] = React.useState(readThemeState);
 
   React.useEffect(() => {
     const offLocale = ctx.locale.subscribe(() => setLang(readLang()));
-    const offTheme = ctx.on('theme/change', () => setScheme(readScheme()));
+    const offTheme = ctx.on('theme/change', () => setThemeState(readThemeState()));
     return () => {
       if (typeof offLocale === 'function') offLocale();
       if (typeof offTheme === 'function') offTheme();
     };
   }, [ctx]);
 
+  const handleOpenPackage = React.useMemo(() => {
+    if (openPackage) return openPackage;
+    const nav = ctx.get?.('pluginNavigation') as PluginNavLike | undefined;
+    return typeof nav?.openBundle === 'function' ? (pkg: string) => nav.openBundle!(pkg) : undefined;
+  }, [ctx, openPackage]);
+
+  const handleSelectTheme = React.useCallback(
+    (id: string) => {
+      try {
+        ctx.theme.setTheme?.(id);
+        setThemeState(readThemeState());
+      } catch {
+        // ignore unregistered theme id
+      }
+    },
+    [ctx],
+  );
+
   return React.createElement(
     StoreErrorBoundary,
     null,
     React.createElement(StoreApp, {
       lang,
-      colorScheme: scheme,
-      openPackage,
+      colorScheme: themeState.scheme,
+      openPackage: handleOpenPackage,
+      themePreference: themeState.preference,
+      activeThemeId: themeState.activeId,
+      registeredThemes: themeState.themes,
+      onSelectTheme: typeof ctx.theme.setTheme === 'function' ? handleSelectTheme : undefined,
     }),
   );
 }
@@ -101,7 +144,35 @@ export function apply(ctx: StoreClientContext): void {
 
     const t = ctx.locale.bind(NS);
 
-    // 1. Primary seat on DSH 0.2.1+ Plugins page beside "Installed" & "Discover"
+    // 1. Primary left-sidebar panel entry + main view (one-click direct access from anywhere in DSH)
+    ctx.slots.inject('main', () =>
+      ctx.slots.register(
+        {
+          name: 'main',
+          key: NS,
+          locale: NS,
+        },
+        () => React.createElement(ReactiveStoreRoot, { ctx }),
+      ),
+    );
+
+    ctx.slots.inject('sidebar.panellist', () =>
+      ctx.slots.register(
+        {
+          name: 'sidebar.panellist',
+          id: NS,
+          order: 5,
+          label: () => t('nav'),
+          locale: NS,
+        },
+        (ownerProps: Record<string, unknown> = {}) =>
+          React.createElement(StoreIcon, {
+            size: typeof ownerProps.size === 'number' ? ownerProps.size : 16,
+          }),
+      ),
+    );
+
+    // 2. Seat on DSH 0.2.1+ Plugins page beside "Installed" & "Discover"
     ctx.slots.inject('plugins.tab', () =>
       ctx.slots.register(
         {
@@ -122,7 +193,7 @@ export function apply(ctx: StoreClientContext): void {
       ),
     );
 
-    // 2. Settings dialog section + matching icon (DSH 0.1.7+ & 0.2.2+)
+    // 3. Settings dialog section + matching icon (DSH 0.1.7+ & 0.2.2+)
     ctx.slots.inject('settings.section.icon', () =>
       ctx.slots.register(
         {
