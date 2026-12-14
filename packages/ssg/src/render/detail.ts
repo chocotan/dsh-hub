@@ -63,6 +63,32 @@ export async function preRenderPluginMarkdown(plugin: SsgPluginRecord): Promise<
   return cache;
 }
 
+/**
+ * Cleans up a plugin TL;DR / description into a readable, complete introduction sentence:
+ * strips embedded raw CLI install commands and snaps cleanly to a sentence boundary instead
+ * of chopping mid-word.
+ */
+function cleanPluginIntro(raw: string, maxLen: number): string {
+  const s = String(raw ?? '')
+    .replace(/\(\s*dsh plugin[^)]*\)/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return '';
+  if (s.length <= maxLen && /[。！？.!?…」”"']$/.test(s)) return s;
+  const slice = s.length > maxLen ? s.slice(0, maxLen) : s;
+  const stop = Math.max(
+    slice.lastIndexOf('。'),
+    slice.lastIndexOf('！'),
+    slice.lastIndexOf('？'),
+    slice.lastIndexOf('. '),
+  );
+  if (stop >= Math.floor(maxLen * 0.45)) {
+    return slice.slice(0, stop + 1).trim();
+  }
+  const trimmed = slice.replace(/[，,、；;：:\s]+$/, '');
+  return s.length > maxLen ? `${trimmed}…` : trimmed;
+}
+
 export function renderPluginDetailPage(params: {
   locale: UiLocale;
   plugin: SsgPluginRecord;
@@ -177,7 +203,7 @@ export function renderPluginDetailPage(params: {
         ? 'GitHub 源码'
         : plugin.npmPackageName
           ? 'npm 包'
-          : '插件';
+          : 'DSH';
   const sourceBadgeEn =
     plugin.npmPackageName && hasGithub
       ? 'npm & GitHub'
@@ -188,15 +214,36 @@ export function renderPluginDetailPage(params: {
           : 'DSH';
 
   const seoFullTitle = isZh
-    ? `${plugin.displayName}${verTag} — DSH ${categoryLabel}插件安装、${sourceBadgeZh}与使用指南 | DeepSeek Guide`
-    : `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} Plugin (${sourceBadgeEn}) Install & Guide | DeepSeek Guide`;
+    ? `${plugin.displayName}${verTag} — DSH ${categoryLabel}插件介绍与安装（${sourceBadgeZh}）| DeepSeek Guide`
+    : `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} Plugin Overview (${sourceBadgeEn}) | DeepSeek Guide`;
 
-  const sourceRefZh = repoFull ? `GitHub 仓库 ${repoFull}` : plugin.npmPackageName ? `npm 包 ${plugin.npmPackageName}` : '';
-  const sourceRefEn = repoFull ? `GitHub ${repoFull}` : plugin.npmPackageName ? `npm ${plugin.npmPackageName}` : '';
+  const cleanLead = cleanPluginIntro(tldr, isZh ? 140 : 180);
+  const metaIntroZh = cleanPluginIntro(tldr, 95);
+  const metaIntroEn = cleanPluginIntro(tldr, 130);
+  const statsZh =
+    plugin.stars > 0
+      ? `（GitHub ★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? `，周下载 ${formatCompactNumber(plugin.weeklyDownloads)}` : ''}）`
+      : '';
+  const statsEn =
+    plugin.stars > 0
+      ? ` (★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? `, ${formatCompactNumber(plugin.weeklyDownloads)}/wk` : ''})`
+      : '';
 
   const seoDescription = isZh
-    ? `${tldr || `${plugin.displayName} DeepSeek Harness 插件`}${sourceRefZh ? `（${sourceRefZh}）` : ''}。一键安装命令：${primaryInstallCmd}（★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? ` · 周下载 ${formatCompactNumber(plugin.weeklyDownloads)}` : ''}）。`
-    : `${tldr || `${plugin.displayName} plugin for DeepSeek Harness.`}${sourceRefEn ? ` (${sourceRefEn})` : ''} Install: ${primaryInstallCmd} (★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? ` · ${formatCompactNumber(plugin.weeklyDownloads)}/wk` : ''}).`;
+    ? `${plugin.displayName} 插件介绍：${
+        metaIntroZh
+          ? /[。！？…]$/.test(metaIntroZh)
+            ? metaIntroZh
+            : `${metaIntroZh}。`
+          : `一款面向 DeepSeek Harness 的 ${categoryLabel} 开源插件。`
+      }支持通过 ${sourceBadgeZh} 一键安装${statsZh}，收录于 DeepSeek Guide。`
+    : `${plugin.displayName} plugin overview: ${
+        metaIntroEn
+          ? /[.!?…]$/.test(metaIntroEn)
+            ? metaIntroEn
+            : `${metaIntroEn}.`
+          : `An open-source ${categoryLabel} plugin for DeepSeek Harness.`
+      } Install via ${sourceBadgeEn}${statsEn} on DeepSeek Guide.`;
 
   const seoKeywords = buildPluginSeoKeywords(plugin, locale, categoryLabel).join(',');
 
@@ -415,7 +462,7 @@ export function renderPluginDetailPage(params: {
     <div class="detail-subline">
       <a class="detail-chip" href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${escHtml(categoryLabel)}${plugin.latestVersion ? ` · v${escHtml(plugin.latestVersion)}` : ''}</a>
     </div>
-    ${tldr ? `<p class="detail-lead">${escHtml(tldr)}</p>` : ''}
+    ${cleanLead ? `<p class="detail-lead">${escHtml(cleanLead)}</p>` : ''}
   </header>
 
   <div class="detail-grid">

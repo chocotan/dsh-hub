@@ -254,14 +254,16 @@ describe('@dsh/ssg static site generator', () => {
     // Long-tail SEO keywords, localized plugin headings & Schema.org alternateName
     expect(heroZh).toContain('dsh-hero github');
     expect(heroZh).toContain('dsh-hero npm');
+    expect(heroZh).toContain('dsh-hero 介绍');
     expect(heroZh).toContain('dsh-hero 安装');
     expect(heroZh).toContain('acme/dsh-hero');
     expect(heroZh).toContain('安装 dsh-hero');
     expect(heroZh).toContain('dsh-hero 简介与核心功能');
+    expect(heroZh).not.toContain('使用指南');
     const heroEn = readFileSync(join(outDir, 'en/plugins/acme/dsh-hero/index.html'), 'utf8');
     expect(heroEn).toContain('dsh-hero github');
     expect(heroEn).toContain('dsh-hero npm');
-    expect(heroEn).toContain('dsh-hero install');
+    expect(heroEn).toContain('dsh-hero overview');
     expect(heroEn).toContain('Install dsh-hero');
 
     // Low-signal long-tail plugin: noindex, follow + progressive GitHub README fallback + GitHub Issue translate link

@@ -32,7 +32,7 @@ export function renderHomePage(params: {
           description: `实时收录 ${catalog.totalActive.toLocaleString()}+ 款 DeepSeek Harness (DSH) 开源插件与一行安装命令，并附每日 AI 热点深度报道与日报。`,
           keywords:
             'DeepSeek Guide,DeepSeek Harness 插件,DSH 插件,DSH 插件商店,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,AI新闻,AI日报',
-          faqHeading: '常见问题 · DeepSeek Harness 插件使用指南',
+          faqHeading: '常见问题 · DeepSeek Harness 插件安装与介绍',
           heroDesc: `实时收录 <strong>${catalog.totalActive.toLocaleString()}</strong> 款开源 DeepSeek Harness 插件，支持一行命令安装与双语文档，每日同步前沿 AI 热点。`,
           kicker: 'OPEN DSH PLUGIN REGISTRY · DAILY AI BRIEF',
           leaderboardLabel: '插件排行榜',

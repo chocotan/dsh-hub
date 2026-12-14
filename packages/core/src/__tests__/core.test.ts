@@ -433,13 +433,12 @@ describe('Editorial 5-section overview template & quality gate', () => {
   it('exposes canonical v3-editorial template instructions and user context builder', () => {
     expect(OVERVIEW_PROMPT_VERSION).toBe('v3-editorial');
     const instructions = buildEditorialOverviewInstructions(DSH_PRIMARY_CATEGORIES);
-    expect(instructions).toContain('### 解决什么痛点');
-    expect(instructions).toContain('### 装上它有什么好处');
-    expect(instructions).toContain('### 在 DeepSeek Harness 中怎么工作');
-    expect(instructions).toContain('### 适合谁用');
-    expect(instructions).toContain('### 上手配置与注意事项');
-    expect(instructions).toContain('### What Problem It Solves');
-    expect(instructions).toContain('### Setup & Caveats');
+    expect(instructions).toContain('### 这是什么插件');
+    expect(instructions).toContain('### 核心功能亮点');
+    expect(instructions).toContain('### 适用场景与工作方式');
+    expect(instructions).toContain('### 安装前了解');
+    expect(instructions).toContain('### What It Is');
+    expect(instructions).toContain('### Good to Know Before Installing');
 
     const ctx = buildEditorialUserContext({
       name: 'dsh-context',

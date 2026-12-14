@@ -266,11 +266,11 @@ async function callDeepSeekEditorial(row, artifacts, ruleHint, retryFeedback = n
     '{',
     '  "category": "<one of the 23 canonical DSH categories>",',
     '  "tags": ["<up to 6 concise lowercase tags>"],',
-    '  "tldr_zh": "<1 crisp Chinese sentence, 20-80 chars>",',
-    '  "tldr_en": "<1 crisp English sentence, 10-30 words>",',
+    '  "tldr_zh": "<1 plain-spoken, readable Chinese introduction sentence, 25-65 chars, no jargon dump>",',
+    '  "tldr_en": "<1 plain-spoken, readable English introduction sentence, 10-24 words>",',
     '  "tldr_ja": "<1 concise Japanese sentence>",',
-    '  "overview_zh": "<full 5-section Chinese Markdown editorial guide, 600-950 chars>",',
-    '  "overview_en": "<full 5-section English Markdown editorial guide, 350-550 words>"',
+    '  "overview_zh": "<full 4-section readable Chinese Markdown plugin introduction, 500-850 chars>",',
+    '  "overview_en": "<full 4-section readable English Markdown plugin introduction, 280-480 words>"',
     '}',
   ].join('\n');
 
@@ -303,7 +303,7 @@ async function callDeepSeekEditorial(row, artifacts, ruleHint, retryFeedback = n
   if (retryFeedback) {
     messages.push({
       role: 'user',
-      content: `Your previous draft failed editorial quality checks: ${retryFeedback.join('; ')}. Please regenerate the complete JSON with ALL 5 required ### sections and sufficient substantive technical detail in both overview_zh (600-950 Chinese chars) and overview_en (350-550 English words).`,
+      content: `Your previous draft failed editorial quality checks: ${retryFeedback.join('; ')}. Please regenerate the complete JSON with ALL 4 required ### sections and clear, plain-spoken plugin introduction in both overview_zh (500-850 Chinese chars) and overview_en (280-480 English words).`,
     });
   }
 

@@ -253,8 +253,9 @@ export function buildPluginSeoKeywords(
   if (locale === 'zh') {
     list.push(
       `${name} 插件`,
+      `${name} 介绍`,
+      `${name} 简介`,
       `${name} 安装`,
-      `${name} 使用教程`,
       `${name} dsh`,
       'DeepSeek Harness',
       'DSH 插件',
@@ -264,8 +265,8 @@ export function buildPluginSeoKeywords(
   } else {
     list.push(
       `${name} plugin`,
+      `${name} overview`,
       `${name} install`,
-      `${name} guide`,
       `${name} dsh`,
       'DeepSeek Harness',
       'DSH plugin',
