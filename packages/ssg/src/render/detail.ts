@@ -8,7 +8,7 @@ import {
   formatDateShort,
 } from '../html.js';
 import { getDictionary, localeToReadmeLang } from '../i18n.js';
-import { buildOgImageUrl, buildPluginDetailJsonLd } from '../seo.js';
+import { buildOgImageUrl, buildPluginDetailJsonLd, buildPluginSeoKeywords } from '../seo.js';
 import type { SsgPluginRecord } from '../types.js';
 import { renderLayout } from './layout.js';
 import { pickLocalizedTldr } from './table.js';
@@ -67,12 +67,14 @@ export function renderPluginDetailPage(params: {
   locale: UiLocale;
   plugin: SsgPluginRecord;
   mdCache: RenderedMarkdownCache;
+  relatedPlugins?: readonly SsgPluginRecord[];
   urls: SiteUrlHelper;
   config: SsgConfig;
   cssHref: string;
   jsHref: string;
 }): string {
-  const { locale, plugin, mdCache, urls, config, cssHref, jsHref } = params;
+  const { locale, plugin, mdCache, relatedPlugins = [], urls, config, cssHref, jsHref } = params;
+  const isZh = locale === 'zh';
   const dict = getDictionary(locale);
   const categoryLabel = dict.categoryLabels[plugin.category] ?? plugin.category;
   const encodedSlug = plugin.slug
@@ -166,31 +168,37 @@ export function renderPluginDetailPage(params: {
   const translateIssueHref = buildTranslateIssueUrl(config.githubRepo, plugin.slug, preferredReadmeLang);
 
   const verTag = plugin.latestVersion ? ` v${plugin.latestVersion}` : '';
-  const seoFullTitle =
-    locale === 'zh'
-      ? `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel}插件安装与介绍 | DeepSeek Guide`
-      : locale === 'ja'
-        ? `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} プラグイン導入ガイド | DeepSeek Guide`
-        : `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} Plugin Install & Guide | DeepSeek Guide`;
+  const repoFull = plugin.owner && plugin.repo ? `${plugin.owner}/${plugin.repo}` : null;
+  const hasGithub = Boolean(plugin.githubUrl || repoFull);
+  const sourceBadgeZh =
+    plugin.npmPackageName && hasGithub
+      ? 'npm & GitHub 源码'
+      : hasGithub
+        ? 'GitHub 源码'
+        : plugin.npmPackageName
+          ? 'npm 包'
+          : '插件';
+  const sourceBadgeEn =
+    plugin.npmPackageName && hasGithub
+      ? 'npm & GitHub'
+      : hasGithub
+        ? 'GitHub'
+        : plugin.npmPackageName
+          ? 'npm'
+          : 'DSH';
 
-  const seoDescription =
-    locale === 'zh'
-      ? `${tldr || `${plugin.displayName} DeepSeek Harness 插件`} 安装命令：${primaryInstallCmd}（★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? ` · 周下载 ${formatCompactNumber(plugin.weeklyDownloads)}` : ''}）。`
-      : locale === 'ja'
-        ? `${tldr || `${plugin.displayName} DeepSeek Harness プラグイン`} 導入コマンド: ${primaryInstallCmd}`
-        : `${tldr || `${plugin.displayName} plugin for DeepSeek Harness.`} Install: ${primaryInstallCmd} (★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? ` · ${formatCompactNumber(plugin.weeklyDownloads)}/wk` : ''}).`;
+  const seoFullTitle = isZh
+    ? `${plugin.displayName}${verTag} — DSH ${categoryLabel}插件安装、${sourceBadgeZh}与使用指南 | DeepSeek Guide`
+    : `${plugin.displayName}${verTag} — DeepSeek Harness ${categoryLabel} Plugin (${sourceBadgeEn}) Install & Guide | DeepSeek Guide`;
 
-  const seoKeywords = Array.from(
-    new Set([
-      plugin.displayName,
-      ...(plugin.npmPackageName ? [plugin.npmPackageName] : []),
-      'DeepSeek Harness',
-      'DSH plugin',
-      locale === 'zh' ? 'DSH 插件' : 'dsh plugin add',
-      categoryLabel,
-      ...(plugin.insights?.tags ?? []),
-    ]),
-  ).join(',');
+  const sourceRefZh = repoFull ? `GitHub 仓库 ${repoFull}` : plugin.npmPackageName ? `npm 包 ${plugin.npmPackageName}` : '';
+  const sourceRefEn = repoFull ? `GitHub ${repoFull}` : plugin.npmPackageName ? `npm ${plugin.npmPackageName}` : '';
+
+  const seoDescription = isZh
+    ? `${tldr || `${plugin.displayName} DeepSeek Harness 插件`}${sourceRefZh ? `（${sourceRefZh}）` : ''}。一键安装命令：${primaryInstallCmd}（★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? ` · 周下载 ${formatCompactNumber(plugin.weeklyDownloads)}` : ''}）。`
+    : `${tldr || `${plugin.displayName} plugin for DeepSeek Harness.`}${sourceRefEn ? ` (${sourceRefEn})` : ''} Install: ${primaryInstallCmd} (★${formatCompactNumber(plugin.stars)}${plugin.weeklyDownloads > 0 ? ` · ${formatCompactNumber(plugin.weeklyDownloads)}/wk` : ''}).`;
+
+  const seoKeywords = buildPluginSeoKeywords(plugin, locale, categoryLabel).join(',');
 
   const jsonLd = buildPluginDetailJsonLd({ plugin, canonicalUrl, locale, urls });
 
@@ -198,7 +206,7 @@ export function renderPluginDetailPage(params: {
 
   const installSectionHtml = `<section class="install-section" data-tab-group="install">
   <div class="sec-bar">
-    <span class="sec-bar-title">INSTALLATION</span>
+    <h2 class="sec-bar-title" style="margin:0;">${isZh ? `安装 ${escHtml(plugin.displayName)}` : `Install ${escHtml(plugin.displayName)}`}</h2>
     ${
       secondaryGithubCmd
         ? `<div class="seg-switch">
@@ -238,7 +246,7 @@ export function renderPluginDetailPage(params: {
     readmeTabs.length > 0
       ? `<section class="docs-section" data-tab-group="docs">
   <div class="sec-bar">
-    <span class="sec-bar-title">README.md</span>
+    <h2 class="sec-bar-title" style="margin:0;">${isZh ? `${escHtml(plugin.displayName)} README 文档` : `${escHtml(plugin.displayName)} README.md`}</h2>
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
       <div class="seg-switch" data-doc-tabs-list>
         ${readmeTabs
@@ -277,7 +285,7 @@ export function renderPluginDetailPage(params: {
       : plugin.owner && plugin.repo
         ? `<section class="docs-section">
   <div class="sec-bar">
-    <span class="sec-bar-title">README.md</span>
+    <h2 class="sec-bar-title" style="margin:0;">${isZh ? `${escHtml(plugin.displayName)} README 文档` : `${escHtml(plugin.displayName)} README.md`}</h2>
     ${
       translateIssueHref
         ? `<a class="translate-readme-link" href="${escHtml(translateIssueHref)}" target="_blank" rel="noopener noreferrer">${escHtml(dict.requestTranslateBtn)} ↗</a>`
@@ -350,15 +358,50 @@ export function renderPluginDetailPage(params: {
       : '';
 
   const hasDownloads = plugin.weeklyDownloads > 0;
-  const heroMetricLabel = hasDownloads ? (locale === 'zh' ? 'WEEKLY DOWNLOADS' : 'WEEKLY DOWNLOADS') : 'GITHUB STARS';
+  const heroMetricLabel = hasDownloads
+    ? isZh
+      ? '周下载量'
+      : 'Weekly Downloads'
+    : isZh
+      ? 'GitHub Stars'
+      : 'GitHub Stars';
   const heroMetricValue = hasDownloads
     ? formatCompactNumber(plugin.weeklyDownloads).toUpperCase()
     : formatCompactNumber(plugin.stars).toUpperCase();
 
+  const siblingPluginsHtml =
+    relatedPlugins.length > 0
+      ? `<section class="article-plugin-bridge" aria-label="${isZh ? `同分类热门插件 · ${categoryLabel}` : `Related ${categoryLabel} Plugins`}">
+          <div class="sec-bar">
+            <h2 class="sec-bar-title" style="margin:0;">${isZh ? `同分类热门插件 · ${escHtml(categoryLabel)}` : `Related ${escHtml(categoryLabel)} Plugins`}</h2>
+            <a class="link" style="font-size:12.5px;" href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${isZh ? `查看全部 ${escHtml(categoryLabel)} →` : `All ${escHtml(categoryLabel)} →`}</a>
+          </div>
+          <div class="bridge-plugin-grid">
+            ${relatedPlugins
+              .slice(0, 6)
+              .map((p) => {
+                const pHref = urls.localizedPath(
+                  locale,
+                  `/plugins/${p.slug.split('/').map(encodeURIComponent).join('/')}/`,
+                );
+                const pDesc = pickLocalizedTldr(p, locale);
+                return `<a class="bridge-plugin-card" href="${escHtml(pHref)}">
+              <div class="bridge-plugin-head">
+                <span class="bridge-plugin-name">${escHtml(p.displayName)}</span>
+                <span class="mono muted">★ ${formatCompactNumber(p.stars)}</span>
+              </div>
+              ${pDesc ? `<p>${escHtml(pDesc)}</p>` : ''}
+            </a>`;
+              })
+              .join('\n')}
+          </div>
+        </section>`
+      : '';
+
   const bodyHtml = `
 <div class="detail-wrap">
-  <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
-    <a href="${escHtml(urls.localizedPath(locale, '/'))}">plugins</a>
+  <nav class="page-breadcrumb" aria-label="Breadcrumb">
+    <a href="${escHtml(urls.localizedPath(locale, '/'))}">${isZh ? '插件榜' : 'Plugins'}</a>
     <span class="sep">/</span>
     <a href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${escHtml(categoryLabel)}</a>
     <span class="sep">/</span>
@@ -383,7 +426,7 @@ export function renderPluginDetailPage(params: {
         overviewHtml
           ? `<section class="summary-section">
         <div class="sec-bar">
-          <span class="sec-bar-title">SUMMARY · ${escHtml(dict.overviewTitle)}</span>
+          <h2 class="sec-bar-title" style="margin:0;">${isZh ? `${escHtml(plugin.displayName)} 简介与核心功能` : `${escHtml(plugin.displayName)} Overview`}</h2>
         </div>
         <div class="summary-box"><div class="prose">${overviewHtml}</div></div>
       </section>`
@@ -401,6 +444,8 @@ export function renderPluginDetailPage(params: {
       </div>`
           : ''
       }
+
+      ${siblingPluginsHtml}
     </div>
 
     <aside class="detail-rail">
@@ -415,7 +460,7 @@ export function renderPluginDetailPage(params: {
       ${
         plugin.githubUrl
           ? `<div>
-        <div class="rail-label">REPOSITORY</div>
+        <div class="rail-label">${isZh ? 'GitHub 源码仓库' : 'GitHub Repository'}</div>
         <div class="rail-val"><a href="${escHtml(plugin.githubUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(plugin.owner && plugin.repo ? `${plugin.owner}/${plugin.repo}` : plugin.slug)} ↗</a></div>
       </div>`
           : ''
@@ -424,7 +469,7 @@ export function renderPluginDetailPage(params: {
       ${
         hasDownloads
           ? `<div>
-        <div class="rail-label">GITHUB STARS</div>
+        <div class="rail-label">GitHub Stars</div>
         <div class="rail-val">☆ ${escHtml(formatCompactNumber(plugin.stars).toUpperCase())}</div>
       </div>`
           : ''
@@ -433,23 +478,23 @@ export function renderPluginDetailPage(params: {
       ${
         plugin.npmUrl && plugin.npmPackageName
           ? `<div>
-        <div class="rail-label">NPM PACKAGE</div>
+        <div class="rail-label">${isZh ? 'npm 包地址' : 'npm Package'}</div>
         <div class="rail-val"><a href="${escHtml(plugin.npmUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(plugin.npmPackageName)} ↗</a></div>
       </div>`
           : ''
       }
 
       <div>
-        <div class="rail-label">PUBLISHED</div>
+        <div class="rail-label">${isZh ? '最近发布' : 'Published'}</div>
         <div class="rail-val">${escHtml(formatDateShort(plugin.latestPublishedAt))}</div>
       </div>
 
       <div>
-        <div class="rail-label">COMPATIBILITY &amp; REGISTRY</div>
+        <div class="rail-label">${isZh ? '兼容性与分发状态' : 'Compatibility & Registry'}</div>
         ${
           plugin.npmPackageName
-            ? `<div class="rail-audit-row"><span>npm Prebuilt</span><span class="status-pass">PASS</span></div>`
-            : `<div class="rail-audit-row"><span>GitHub Source</span><span class="mono muted">REPO</span></div>`
+            ? `<div class="rail-audit-row"><span>${isZh ? 'npm 预构建包' : 'npm Prebuilt'}</span><span class="status-pass">PASS</span></div>`
+            : `<div class="rail-audit-row"><span>${isZh ? 'GitHub 源码' : 'GitHub Source'}</span><span class="mono muted">REPO</span></div>`
         }
         ${
           latestVer?.harnessCompat
@@ -466,7 +511,7 @@ export function renderPluginDetailPage(params: {
       ${
         plugin.insights && plugin.insights.tags.length > 0
           ? `<div>
-        <div class="rail-label">TAGS</div>
+        <div class="rail-label">${isZh ? '相关标签' : 'Tags'}</div>
         <div class="tag-row">${plugin.insights.tags
           .slice(0, 8)
           .map(

@@ -239,12 +239,16 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     // Reject unsafe path segments defensively
     if (!plugin.slug || plugin.slug.includes('..')) continue;
     const mdCache = await preRenderPluginMarkdown(plugin);
+    const siblings = (catalog.byCategory.get(plugin.category) ?? [])
+      .filter((p) => p.id !== plugin.id)
+      .slice(0, 6);
     for (const locale of ['zh', 'en'] as const) {
       const prefix = locale === 'zh' ? '' : `${locale}/`;
       const html = renderPluginDetailPage({
         locale,
         plugin,
         mdCache,
+        relatedPlugins: siblings,
         urls,
         config,
         cssHref,

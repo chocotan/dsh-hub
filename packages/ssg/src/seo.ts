@@ -194,6 +194,104 @@ export function buildCategoryJsonLd(params: {
   };
 }
 
+/**
+ * Builds deduplicated alternate identifiers for a plugin (npm package, owner/repo, repo name, slug)
+ * used in Schema.org `alternateName` and keyword derivation.
+ */
+export function buildPluginAlternateNames(plugin: SsgPluginRecord): string[] {
+  const repoFull = plugin.owner && plugin.repo ? `${plugin.owner}/${plugin.repo}` : null;
+  const baseName = plugin.displayName.includes('#') ? plugin.displayName.split('#')[0]!.trim() : null;
+  const candidates = [
+    plugin.npmPackageName,
+    repoFull,
+    plugin.repo,
+    baseName,
+    plugin.slug,
+  ];
+  const seen = new Set<string>([plugin.displayName.toLowerCase()]);
+  const out: string[] = [];
+  for (const c of candidates) {
+    const val = (c ?? '').trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(val);
+  }
+  return out;
+}
+
+/**
+ * Generates clean, high-intent long-tail SEO keywords per plugin (e.g. `dsh-test-plugin`,
+ * `dsh-test-plugin github`, `dsh-test-plugin npm`, `dsh-test-plugin 安装`, `owner/repo`)
+ * shared by both `<meta name="keywords">` and Schema.org JSON-LD `keywords`.
+ */
+export function buildPluginSeoKeywords(
+  plugin: SsgPluginRecord,
+  locale: UiLocale,
+  categoryLabel: string,
+): string[] {
+  const name = plugin.displayName.trim();
+  const repoFull = plugin.owner && plugin.repo ? `${plugin.owner}/${plugin.repo}` : null;
+  const hasGithub = Boolean(plugin.githubUrl || repoFull);
+  const pkg = plugin.npmPackageName?.trim() || null;
+
+  const list: string[] = [name];
+  if (hasGithub) list.push(`${name} github`);
+  if (pkg) {
+    list.push(`${name} npm`);
+    if (pkg.toLowerCase() !== name.toLowerCase()) {
+      list.push(pkg, `${pkg} npm`);
+    }
+  }
+  if (repoFull) list.push(repoFull);
+  if (plugin.repo && plugin.repo.toLowerCase() !== name.toLowerCase()) {
+    list.push(plugin.repo);
+    if (hasGithub) list.push(`${plugin.repo} github`);
+  }
+
+  if (locale === 'zh') {
+    list.push(
+      `${name} 插件`,
+      `${name} 安装`,
+      `${name} 使用教程`,
+      `${name} dsh`,
+      'DeepSeek Harness',
+      'DSH 插件',
+      'dsh.bundle',
+      categoryLabel,
+    );
+  } else {
+    list.push(
+      `${name} plugin`,
+      `${name} install`,
+      `${name} guide`,
+      `${name} dsh`,
+      'DeepSeek Harness',
+      'DSH plugin',
+      'dsh plugin add',
+      'dsh.bundle',
+      categoryLabel,
+    );
+  }
+
+  for (const tag of plugin.insights?.tags ?? []) {
+    if (tag) list.push(tag);
+  }
+
+  const seen = new Set<string>();
+  const deduped: string[] = [];
+  for (const kw of list) {
+    const clean = kw.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(clean);
+  }
+  return deduped;
+}
+
 export function buildPluginDetailJsonLd(params: {
   plugin: SsgPluginRecord;
   canonicalUrl: string;
@@ -212,15 +310,8 @@ export function buildPluginDetailJsonLd(params: {
         ? plugin.insights?.tldrJa || plugin.insights?.tldrEn || plugin.description || `${plugin.displayName} DeepSeek Harness プラグイン`
         : plugin.insights?.tldrEn || plugin.description || `${plugin.displayName} plugin for DeepSeek Harness`;
 
-  const keywords = [
-    plugin.displayName,
-    'DeepSeek Harness',
-    'DSH plugin',
-    'dsh.bundle',
-    catLabel,
-    ...(plugin.npmPackageName ? [plugin.npmPackageName] : []),
-    ...(plugin.insights?.tags ?? []),
-  ];
+  const keywords = buildPluginSeoKeywords(plugin, locale, catLabel);
+  const alternateNames = buildPluginAlternateNames(plugin);
 
   return {
     '@context': 'https://schema.org',
@@ -228,7 +319,9 @@ export function buildPluginDetailJsonLd(params: {
       {
         '@type': ['SoftwareApplication', 'SoftwareSourceCode'],
         name: plugin.displayName,
-        alternateName: plugin.npmPackageName ?? plugin.slug,
+        ...(alternateNames.length > 0
+          ? { alternateName: alternateNames.length === 1 ? alternateNames[0] : alternateNames }
+          : {}),
         identifier: plugin.id,
         url: canonicalUrl,
         applicationCategory: 'DeveloperApplication',
