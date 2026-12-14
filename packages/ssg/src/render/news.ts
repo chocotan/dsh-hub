@@ -3,7 +3,7 @@ import type { SiteUrlHelper, SsgConfig } from '../config.js';
 import { escHtml } from '../html.js';
 import { getDictionary } from '../i18n.js';
 import { buildOgImageUrl } from '../seo.js';
-import type { AiNewsCategory, SsgNewsArticle, SsgNewsDigest } from '../types.js';
+import type { AiNewsCategory, SsgNewsArticle, SsgNewsDigest, SsgPluginRecord } from '../types.js';
 import { renderLayout } from './layout.js';
 import {
   enhanceArticleHeadingsAndToc,
@@ -18,6 +18,71 @@ export const NEWS_CATEGORY_ORDER: readonly AiNewsCategory[] = [
   'ai-company',
   'industry',
 ];
+
+/**
+ * Cleans up excerpts that may have been hard-sliced mid-sentence by snapping back to the
+ * last natural sentence boundary when long enough, or adding a clean ellipsis.
+ */
+function formatCleanExcerpt(raw: string, maxLen: number): string {
+  const s = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  if (s.length <= maxLen && /[。！？.!?…」”"']$/.test(s)) return s;
+  const slice = s.length > maxLen ? s.slice(0, maxLen) : s;
+  const lastStop = Math.max(
+    slice.lastIndexOf('。'),
+    slice.lastIndexOf('！'),
+    slice.lastIndexOf('？'),
+    slice.lastIndexOf('. '),
+  );
+  if (lastStop >= Math.floor(maxLen * 0.45)) {
+    return slice.slice(0, lastStop + 1).trim();
+  }
+  if (s.length > maxLen) return `${slice.replace(/[，,、；;：:\s]+$/, '')}…`;
+  return /[。！？.!?…」”"']$/.test(slice) ? slice : `${slice.replace(/[，,、；;：:\s]+$/, '')}…`;
+}
+
+/**
+ * Picks up to 4 relevant DSH plugins matching an AI news article's tags/category/keywords
+ * so readers can jump smoothly from AI news straight into the plugin store.
+ */
+export function matchRelatedPluginsForArticle(
+  article: SsgNewsArticle,
+  plugins: readonly SsgPluginRecord[],
+  limit = 4,
+): SsgPluginRecord[] {
+  if (!plugins || plugins.length === 0) return [];
+  const terms = new Set<string>();
+  for (const tag of article.tags) {
+    for (const tok of tag.toLowerCase().split(/[^a-z0-9\u4e00-\u9fff]+/)) {
+      if (tok.length >= 2) terms.add(tok);
+    }
+  }
+  const catHints: Record<AiNewsCategory, string[]> = {
+    llm: ['llm', 'model', 'deepseek', 'openai', 'claude', 'prompt', 'chat', 'reasoning', 'code'],
+    'av-multimodal': ['video', 'audio', 'voice', 'image', 'vision', 'speech', 'media', 'ocr'],
+    'ai-company': ['agent', 'mcp', 'deepseek', 'workflow', 'api', 'search', 'memory'],
+    industry: ['agent', 'mcp', 'harness', 'cli', 'github', 'devtools', 'automation', 'skill'],
+  };
+  for (const h of catHints[article.category] ?? []) terms.add(h);
+
+  const scored: Array<{ plugin: SsgPluginRecord; score: number }> = [];
+  // Scan top 600 highest-signal plugins to keep SSG build super fast
+  for (const p of plugins.slice(0, 600)) {
+    const tags = p.insights?.tags ?? [];
+    const hay = `${p.displayName} ${p.slug} ${p.description ?? ''} ${p.category} ${tags.join(' ')}`.toLowerCase();
+    let score = 0;
+    for (const t of terms) {
+      if (hay.includes(t)) score += t.length >= 4 ? 3 : 1.5;
+    }
+    if (score > 0) {
+      score += Math.log10(Math.max(10, p.stars + p.weeklyDownloads * 0.1));
+      scored.push({ plugin: p, score });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const picked = scored.slice(0, limit).map((x) => x.plugin);
+  return picked.length >= 2 ? picked : plugins.slice(0, limit);
+}
 
 export function getNewsCategoryLabel(cat: AiNewsCategory, locale: UiLocale): string {
   if (locale === 'zh') {
@@ -90,28 +155,29 @@ export function renderNewsHubPage(params: {
   const wireItems = articles.slice(0, 4);
   const topSplitHtml = latestDigest
     ? `<section class="news-top-split">
-  <div>
+  <div class="digest-spotlight">
     <div class="micro-label">
-      <span>${isZh ? `AI 日报 · 第 ${latestDigest.issueNumber} 期` : `DAILY AI DIGEST · ISSUE #${latestDigest.issueNumber}`}</span>
-      <span>${escHtml(latestDigest.digestDate)} · ${latestDigest.articleCount} ${isZh ? '篇深度报道' : 'stories'}</span>
+      <span class="cat-badge">${isZh ? `AI 日报 · 第 ${latestDigest.issueNumber} 期` : `AI Daily Digest #${latestDigest.issueNumber}`}</span>
+      <span class="mono muted">${escHtml(latestDigest.digestDate)} · ${latestDigest.articleCount} ${isZh ? '篇深度报道' : 'stories'}</span>
     </div>
-    <div class="digest-spotlight">
-      <h2><a href="${escHtml(urls.localizedPath(locale, digestPath(latestDigest.digestDate)))}">${escHtml(isZh ? latestDigest.titleZh : latestDigest.titleEn)}</a></h2>
-      <p>${escHtml(isZh ? latestDigest.introZh : latestDigest.introEn)}</p>
-      <div class="digest-spotlight-actions">
-        <a class="btn-primary" href="${escHtml(urls.localizedPath(locale, digestPath(latestDigest.digestDate)))}">${isZh ? `阅读第 ${latestDigest.issueNumber} 期 AI 日报 →` : `Read Issue #${latestDigest.issueNumber} Digest →`}</a>
-        <a class="mono muted" style="font-size:12.5px;" href="${escHtml(urls.localizedPath(locale, '/news/daily/'))}">${isZh ? `往期归档 (${digests.length})` : `Archive (${digests.length})`}</a>
-      </div>
+    <h2><a href="${escHtml(urls.localizedPath(locale, digestPath(latestDigest.digestDate)))}">${escHtml(isZh ? latestDigest.titleZh : latestDigest.titleEn)}</a></h2>
+    <p>${escHtml(formatCleanExcerpt(isZh ? latestDigest.introZh : latestDigest.introEn, isZh ? 160 : 240))}</p>
+    <div class="digest-spotlight-actions">
+      <a class="btn-primary" href="${escHtml(urls.localizedPath(locale, digestPath(latestDigest.digestDate)))}">${isZh ? `阅读第 ${latestDigest.issueNumber} 期 AI 日报 →` : `Read Issue #${latestDigest.issueNumber} →`}</a>
+      <a class="link" style="font-size:13px;" href="${escHtml(urls.localizedPath(locale, '/news/daily/'))}">${isZh ? `往期归档 (${digests.length})` : `Archive (${digests.length})`}</a>
     </div>
   </div>
 
-  <div>
-    <div class="micro-label"><span>${isZh ? '今日热点快览' : "TODAY'S WIRE"}</span><span>TOP ${wireItems.length}</span></div>
+  <div class="news-wire-panel">
+    <div class="micro-label"><span>${isZh ? '今日热点速览' : "Today's Top Stories"}</span><span class="mono">TOP ${wireItems.length}</span></div>
     ${wireItems
-      .map((a) => {
+      .map((a, idx) => {
         const href = urls.localizedPath(locale, articlePath(a));
         return `<article class="wire-item">
-      <div class="wire-meta"><span>${escHtml(getNewsCategoryLabel(a.category, locale))}</span><span>${escHtml(a.sourceName)}</span></div>
+      <div class="wire-meta">
+        <span class="wire-cat">${escHtml(getNewsCategoryLabel(a.category, locale))}</span>
+        <span class="mono">${String(idx + 1).padStart(2, '0')} · ${escHtml(a.sourceName)}</span>
+      </div>
       <h3 class="wire-title"><a href="${escHtml(href)}">${escHtml(isZh ? a.titleZh : a.titleEn)}</a></h3>
     </article>`;
       })
@@ -123,26 +189,25 @@ export function renderNewsHubPage(params: {
   const listHtml =
     articles.length === 0
       ? `<div class="empty-state muted">${isZh ? '暂无 AI 新闻文章。' : 'No AI news articles yet.'}</div>`
-      : `<div class="stories-list" data-news-list>
+      : `<div class="stories-grid" data-news-list>
 ${articles
   .map((a) => {
     const href = urls.localizedPath(locale, articlePath(a));
     const title = isZh ? a.titleZh : a.titleEn;
-    const excerpt = isZh ? a.excerptZh : a.excerptEn;
+    const excerpt = formatCleanExcerpt(isZh ? a.excerptZh : a.excerptEn, isZh ? 118 : 170);
     const catLabel = getNewsCategoryLabel(a.category, locale);
     const readMins = estimateReadMinutes(isZh ? a.contentZhMd : a.contentEnMd, locale);
-    return `<article class="story-row${a.coverImageUrl ? ' has-thumb' : ''}" data-news-cat="${a.category}">
-  <div class="story-cat">${escHtml(catLabel)}</div>
-  <div class="story-main">
-    <h3><a href="${escHtml(href)}">${escHtml(title)}</a></h3>
-    <p>${escHtml(excerpt)}</p>
-    <div class="story-meta-inline mono muted">${escHtml(a.sourceName)} · ${readMins}m</div>
+    return `<article class="story-card" data-news-cat="${a.category}">
+  <div class="story-card-top">
+    <span class="cat-badge">${escHtml(catLabel)}</span>
+    <span class="mono muted">${escHtml(a.digestDate)} · ${readMins}${isZh ? ' 分钟' : 'm'}</span>
   </div>
-  ${
-    a.coverImageUrl
-      ? `<a class="story-thumb-link" href="${escHtml(href)}" aria-hidden="true" tabindex="-1"><img class="story-thumb" src="${escHtml(a.coverImageUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement&&this.parentElement.remove()" /></a>`
-      : `<div class="story-src">${escHtml(a.sourceName)} · ${readMins}m</div>`
-  }
+  <h3><a href="${escHtml(href)}">${escHtml(title)}</a></h3>
+  <p>${escHtml(excerpt)}</p>
+  <div class="story-card-foot">
+    <span class="muted">${escHtml(a.sourceName)}</span>
+    <a class="story-read-more" href="${escHtml(href)}">${isZh ? '阅读全文 →' : 'Read →'}</a>
+  </div>
 </article>`;
   })
   .join('\n')}
@@ -219,16 +284,17 @@ export async function renderNewsArticlePage(params: {
   article: SsgNewsArticle;
   digest: SsgNewsDigest | null;
   sameDayArticles: readonly SsgNewsArticle[];
+  recommendedPlugins?: readonly SsgPluginRecord[];
   urls: SiteUrlHelper;
   config: SsgConfig;
   cssHref: string;
   jsHref: string;
 }): Promise<string> {
-  const { locale, article, digest, sameDayArticles, urls, config, cssHref, jsHref } = params;
+  const { locale, article, digest, sameDayArticles, recommendedPlugins = [], urls, config, cssHref, jsHref } = params;
   const dict = getDictionary(locale);
   const isZh = locale === 'zh';
   const title = isZh ? article.titleZh : article.titleEn;
-  const excerpt = isZh ? article.excerptZh : article.excerptEn;
+  const excerpt = formatCleanExcerpt(isZh ? article.excerptZh : article.excerptEn, isZh ? 180 : 240);
   const takeaway = isZh ? article.takeawayZh : article.takeawayEn;
   const contentMd = isZh ? article.contentZhMd : article.contentEnMd;
   const rawContentHtml = await renderSafeMarkdown(contentMd);
@@ -286,7 +352,7 @@ export async function renderNewsArticlePage(params: {
     ],
   };
 
-  const peers = sameDayArticles.filter((a) => a.id !== article.id).slice(0, 5);
+  const peers = sameDayArticles.filter((a) => a.id !== article.id).slice(0, 4);
   const coverFigureHtml = renderArticleCoverFigure({
     article,
     categoryLabel: catLabel,
@@ -294,21 +360,57 @@ export async function renderNewsArticlePage(params: {
     issueNumber: digest?.issueNumber ?? null,
   });
 
+  const relatedPluginsHtml =
+    recommendedPlugins.length > 0
+      ? `<section class="article-plugin-bridge" aria-label="${isZh ? '相关 DSH 插件推荐' : 'Related DSH Plugins'}">
+          <div class="sec-bar">
+            <span class="sec-bar-title">${isZh ? '相关 DeepSeek Harness 插件' : 'Related DeepSeek Harness Plugins'}</span>
+            <a class="link" style="font-size:12.5px;" href="${escHtml(urls.localizedPath(locale, '/'))}">${isZh ? '浏览全部插件 →' : 'Browse all plugins →'}</a>
+          </div>
+          <div class="bridge-plugin-grid">
+            ${recommendedPlugins
+              .slice(0, 4)
+              .map((p) => {
+                const pHref = urls.localizedPath(
+                  locale,
+                  `/plugins/${p.slug.split('/').map(encodeURIComponent).join('/')}/`,
+                );
+                const pDesc = (isZh ? p.insights?.tldrZh : p.insights?.tldrEn) || p.description || '';
+                return `<a class="bridge-plugin-card" href="${escHtml(pHref)}">
+              <div class="bridge-plugin-head">
+                <span class="bridge-plugin-name">${escHtml(p.displayName)}</span>
+                <span class="mono muted">★ ${p.stars.toLocaleString()}</span>
+              </div>
+              ${pDesc ? `<p>${escHtml(pDesc)}</p>` : ''}
+            </a>`;
+              })
+              .join('\n')}
+          </div>
+        </section>`
+      : '';
+
   const bodyHtml = `
 <div class="detail-wrap">
-  <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
+  <nav class="page-breadcrumb" aria-label="Breadcrumb">
     <a href="${escHtml(urls.localizedPath(locale, '/'))}">${escHtml(dict.siteName)}</a>
     <span class="sep">/</span>
     <a href="${escHtml(urls.localizedPath(locale, '/news/'))}">${escHtml(dict.aiNews)}</a>
     <span class="sep">/</span>
-    <span class="sec-text">${escHtml(article.digestDate)}</span>
+    <span class="mono muted">${escHtml(article.digestDate)}</span>
   </nav>
 
   <div class="article-grid">
     <article class="article-main">
       <header class="article-head">
         <div class="article-meta-bar">
-          <span>${escHtml(catLabel)} · ${escHtml(article.digestDate)} · ${readMins} ${isZh ? '分钟阅读' : 'min read'}</span>
+          <div class="article-meta-left">
+            <span class="cat-badge">${escHtml(catLabel)}</span>
+            <span class="mono muted">${escHtml(article.digestDate)}</span>
+            <span class="muted">·</span>
+            <span class="muted">${readMins} ${isZh ? '分钟阅读' : 'min read'}</span>
+            <span class="muted">·</span>
+            <a class="muted" href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(article.sourceName)} ↗</a>
+          </div>
           ${
             digest
               ? `<a class="link" href="${escHtml(urls.localizedPath(locale, digestPath(digest.digestDate)))}">${isZh ? `收录于 AI 日报 #${digest.issueNumber} →` : `Featured in Digest #${digest.issueNumber} →`}</a>`
@@ -316,31 +418,39 @@ export async function renderNewsArticlePage(params: {
           }
         </div>
         <h1 class="news-article-h1">${escHtml(title)}</h1>
-        <p class="detail-lead" style="margin-top:0;">${escHtml(excerpt)}</p>
       </header>
 
-      ${coverFigureHtml}
-
       <div class="takeaway-box">
-        <div class="takeaway-label">${isZh ? '核心看点' : 'KEY TAKEAWAY'}</div>
+        <div class="takeaway-label">${isZh ? '核心看点' : 'Key Takeaway'}</div>
         <p>${escHtml(takeaway)}</p>
       </div>
+
+      ${coverFigureHtml}
 
       <div class="news-article-body">
         <div class="prose">${contentHtml}</div>
 
         <footer class="news-sources-box">
+          ${
+            article.tags.length > 0
+              ? `<div class="article-footer-tags">
+            ${article.tags.map((t) => `<span class="tag-item">#${escHtml(t)}</span>`).join('')}
+          </div>`
+              : ''
+          }
           <div class="micro-label"><span>${isZh ? '原文信源与参考报道' : 'Primary Source & References'}</span></div>
           <div class="source-links-row">
-            <a class="ext-link mono" href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(article.sourceName)} ↗</a>
+            <a class="ext-link" href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(article.sourceName)} ↗</a>
             ${article.relatedSources
               .map(
                 (s) =>
-                  `<a class="ext-link mono" href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escHtml(s.name)} ↗</a>`,
+                  `<a class="ext-link" href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escHtml(s.name)} ↗</a>`,
               )
               .join('')}
           </div>
         </footer>
+
+        ${relatedPluginsHtml}
       </div>
     </article>
 
@@ -348,12 +458,12 @@ export async function renderNewsArticlePage(params: {
       ${
         toc.length > 0
           ? `<div class="rail-section">
-        <div class="rail-label">${isZh ? '文章目录 · ON THIS PAGE' : 'ON THIS PAGE'}</div>
-        <nav class="rail-toc" aria-label="Table of contents">
+        <div class="rail-label">${isZh ? '文章目录' : 'On this page'}</div>
+        <nav class="rail-toc" aria-label="Table of contents" data-toc-nav>
           ${toc
             .map(
               (item, idx) =>
-                `<a class="rail-toc-link" href="#${escHtml(item.id)}"><span class="mono muted">${String(idx + 1).padStart(2, '0')}</span><span>${escHtml(item.text)}</span></a>`,
+                `<a class="rail-toc-link" href="#${escHtml(item.id)}" data-toc-id="${escHtml(item.id)}"><span class="mono muted">${String(idx + 1).padStart(2, '0')}</span><span>${escHtml(item.text)}</span></a>`,
             )
             .join('\n')}
         </nav>
@@ -364,30 +474,11 @@ export async function renderNewsArticlePage(params: {
       ${
         digest
           ? `<div class="rail-edition-box">
-        <div class="rail-label">${isZh ? `所属期刊 · ISSUE #${digest.issueNumber}` : `FEATURED IN · ISSUE #${digest.issueNumber}`}</div>
+        <div class="rail-label">${isZh ? `AI 日报 · 第 ${digest.issueNumber} 期` : `AI Digest #${digest.issueNumber}`}</div>
         <div class="rail-edition-title">
           <a href="${escHtml(urls.localizedPath(locale, digestPath(digest.digestDate)))}">${escHtml(isZh ? digest.titleZh : digest.titleEn)}</a>
         </div>
-        <a class="link mono" style="font-size:12px;" href="${escHtml(urls.localizedPath(locale, digestPath(digest.digestDate)))}">${isZh ? `查看第 ${digest.issueNumber} 期完整日报 →` : `Open Digest #${digest.issueNumber} →`}</a>
-      </div>`
-          : ''
-      }
-
-      <div class="rail-section">
-        <div class="rail-label">${isZh ? '文章信息 · METADATA' : 'METADATA'}</div>
-        <div class="rail-audit-row"><span class="muted">${isZh ? '栏目' : 'Section'}</span><span class="mono">${escHtml(catLabel)}</span></div>
-        <div class="rail-audit-row"><span class="muted">${isZh ? '日期' : 'Date'}</span><span class="mono">${escHtml(article.digestDate)}</span></div>
-        <div class="rail-audit-row"><span class="muted">${isZh ? '阅读' : 'Read'}</span><span class="mono">${readMins} ${isZh ? '分钟' : 'min'}</span></div>
-        <div class="rail-audit-row"><span class="muted">${isZh ? '信源' : 'Source'}</span><a class="link mono" href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(article.sourceName)} ↗</a></div>
-      </div>
-
-      ${
-        article.tags.length > 0
-          ? `<div class="rail-section">
-        <div class="rail-label">TAGS</div>
-        <div class="tag-row">${article.tags
-          .map((t) => `<span class="tag-item">#${escHtml(t)}</span>`)
-          .join('')}</div>
+        <a class="link" style="font-size:12.5px;" href="${escHtml(urls.localizedPath(locale, digestPath(digest.digestDate)))}">${isZh ? `查看完整日报 →` : `Open full digest →`}</a>
       </div>`
           : ''
       }
@@ -395,13 +486,13 @@ export async function renderNewsArticlePage(params: {
       ${
         peers.length > 0
           ? `<div class="rail-section">
-        <div class="rail-label">${isZh ? '同日其他热点' : 'MORE FROM TODAY'}</div>
+        <div class="rail-label">${isZh ? '同日其他热点' : 'More from today'}</div>
         <div class="rail-peers">
           ${peers
             .map((p) => {
               const pHref = urls.localizedPath(locale, articlePath(p));
               return `<a class="rail-peer-link" href="${escHtml(pHref)}">
-            <span class="rail-peer-cat mono">${escHtml(getNewsCategoryLabel(p.category, locale))}</span>
+            <span class="rail-peer-cat">${escHtml(getNewsCategoryLabel(p.category, locale))}</span>
             <span class="rail-peer-title">${escHtml(isZh ? p.titleZh : p.titleEn)}</span>
           </a>`;
             })
@@ -487,9 +578,9 @@ export function renderDailyDigestPage(params: {
       <span class="digest-rank">#${String(a.rank).padStart(2, '0')}</span>
       <div class="digest-entry-main">
         <h3><a href="${escHtml(href)}">${escHtml(isZh ? a.titleZh : a.titleEn)}</a></h3>
-        <p class="sec-text" style="margin:6px 0;">${escHtml(isZh ? a.excerptZh : a.excerptEn)}</p>
-        <p class="digest-takeaway-line"><strong class="mono" style="font-size:12px;">${isZh ? '要点：' : 'Takeaway: '}</strong>${escHtml(isZh ? a.takeawayZh : a.takeawayEn)}</p>
-        <div class="digest-entry-links mono">
+        <p class="sec-text" style="margin:6px 0;">${escHtml(formatCleanExcerpt(isZh ? a.excerptZh : a.excerptEn, isZh ? 140 : 200))}</p>
+        <p class="digest-takeaway-line"><strong style="font-size:12.5px;color:var(--accent);">${isZh ? '核心看点：' : 'Takeaway: '}</strong>${escHtml(isZh ? a.takeawayZh : a.takeawayEn)}</p>
+        <div class="digest-entry-links">
           <a class="link" href="${escHtml(href)}">${isZh ? '阅读深度全文 →' : 'Read full article →'}</a>
           <span class="muted">·</span>
           <a class="muted" href="${escHtml(a.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(a.sourceName)} ↗</a>
@@ -518,22 +609,22 @@ export function renderDailyDigestPage(params: {
 
   const bodyHtml = `
 <div class="detail-wrap">
-  <nav class="page-breadcrumb mono" aria-label="Breadcrumb">
+  <nav class="page-breadcrumb" aria-label="Breadcrumb">
     <a href="${escHtml(urls.localizedPath(locale, '/'))}">${escHtml(dict.siteName)}</a>
     <span class="sep">/</span>
     <a href="${escHtml(urls.localizedPath(locale, '/news/'))}">${escHtml(dict.aiNews)}</a>
     <span class="sep">/</span>
     <a href="${escHtml(urls.localizedPath(locale, '/news/daily/'))}">${escHtml(dict.aiDailyDigest)}</a>
     <span class="sep">/</span>
-    <span class="sec-text">${escHtml(digest.digestDate)}</span>
+    <span class="mono muted">${escHtml(digest.digestDate)}</span>
   </nav>
 
   <div class="article-grid">
     <div class="article-main">
       <header style="margin-bottom:24px;">
         <div class="article-meta-bar">
-          <span>${isZh ? `AI 日报 · 第 ${digest.issueNumber} 期` : `AI DAILY DIGEST · ISSUE #${digest.issueNumber}`}</span>
-          <span>${escHtml(digest.digestDate)} · ${digest.articles.length} ${isZh ? '篇深度报道' : 'stories'}</span>
+          <span class="cat-badge">${isZh ? `AI 日报 · 第 ${digest.issueNumber} 期` : `AI Daily Digest #${digest.issueNumber}`}</span>
+          <span class="mono muted">${escHtml(digest.digestDate)} · ${digest.articles.length} ${isZh ? '篇深度报道' : 'stories'}</span>
         </div>
         <h1 class="news-article-h1">${escHtml(title)}</h1>
         <p class="detail-lead" style="margin-top:0;">${escHtml(intro)}</p>

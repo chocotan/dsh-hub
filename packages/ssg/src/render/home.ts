@@ -28,38 +28,27 @@ export function renderHomePage(params: {
   const homeSeo =
     locale === 'zh'
       ? {
-          fullTitle: `DeepSeek Guide — 每日 AI 热点日报 & DSH 开放插件注册表 (${catalog.totalActive.toLocaleString()}+ 插件)`,
-          description: `每日精选 10–20 篇 AI 热点深度报道与独立 AI 日报，并实时收录 ${catalog.totalActive.toLocaleString()}+ 款 DeepSeek Harness (DSH) 社区插件与一行安装命令。`,
+          fullTitle: `DeepSeek Guide — DSH 开放插件注册表 (${catalog.totalActive.toLocaleString()}+ 插件) & 每日 AI 热点日报`,
+          description: `实时收录 ${catalog.totalActive.toLocaleString()}+ 款 DeepSeek Harness (DSH) 开源插件与一行安装命令，并附每日 AI 热点深度报道与日报。`,
           keywords:
-            'DeepSeek Guide,AI新闻,AI日报,DeepSeek Harness 插件,DSH 插件,DSH 插件商店,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle',
-          faqHeading: 'FAQ · DeepSeek Harness 插件使用常见问题',
-          heroDesc: `每日精选前沿 <strong>AI 深度新闻与日报</strong>，并聚合 <strong>${catalog.totalActive.toLocaleString()}</strong> 款开源 DeepSeek Harness 插件。`,
-          kicker: 'DAILY AI NEWS & OPEN DSH REGISTRY',
-          leaderboardLabel: 'PLUGINS LEADERBOARD',
+            'DeepSeek Guide,DeepSeek Harness 插件,DSH 插件,DSH 插件商店,dsh plugin add,dshmarket,awesome-dsh-plugin,dsh.bundle,AI新闻,AI日报',
+          faqHeading: '常见问题 · DeepSeek Harness 插件使用指南',
+          heroDesc: `实时收录 <strong>${catalog.totalActive.toLocaleString()}</strong> 款开源 DeepSeek Harness 插件，支持一行命令安装与双语文档，每日同步前沿 AI 热点。`,
+          kicker: 'OPEN DSH PLUGIN REGISTRY · DAILY AI BRIEF',
+          leaderboardLabel: '插件排行榜',
           allCatsBtn: `全部 ${catalog.categories.length} 分类 ▾`,
         }
-      : locale === 'ja'
-        ? {
-            fullTitle: `DeepSeek Guide — AI ニュース日報 & DSH プラグイン登録簿 (${catalog.totalActive.toLocaleString()}+ 件)`,
-            description: `毎日の AI ニュースと ${catalog.totalActive.toLocaleString()}+ 件の DeepSeek Harness (dsh.bundle) プラグインを収録。`,
-            keywords: 'DeepSeek Guide,AIニュース,DeepSeek Harness プラグイン,DSH プラグイン,dsh plugin add,dshmarket,dsh.bundle',
-            faqHeading: 'FAQ · DeepSeek Harness プラグイン',
-            heroDesc: `毎日の <strong>AI ニュース・日報</strong> と <strong>${catalog.totalActive.toLocaleString()}</strong> 件の DeepSeek Harness プラグインを収録。`,
-            kicker: 'DAILY AI NEWS & OPEN DSH REGISTRY',
-            leaderboardLabel: 'PLUGINS LEADERBOARD',
-            allCatsBtn: `全 ${catalog.categories.length} カテゴリ ▾`,
-          }
-        : {
-            fullTitle: `DeepSeek Guide — Daily AI News Digest & Open DSH Plugin Registry (${catalog.totalActive.toLocaleString()}+ Plugins)`,
-            description: `Daily curated AI news stories & digest paired with ${catalog.totalActive.toLocaleString()}+ DeepSeek Harness (DSH) plugins from npm & GitHub.`,
-            keywords:
-              'DeepSeek Guide,AI news,AI daily digest,DeepSeek Harness plugins,DSH plugin,dsh plugin add,dshmarket,dsh.bundle',
-            faqHeading: 'FAQ · DeepSeek Harness Plugins',
-            heroDesc: `Daily <strong>AI news &amp; digest</strong> alongside <strong>${catalog.totalActive.toLocaleString()}</strong> open-source DeepSeek Harness plugins.`,
-            kicker: 'DAILY AI NEWS & OPEN DSH REGISTRY',
-            leaderboardLabel: 'PLUGINS LEADERBOARD',
-            allCatsBtn: `All ${catalog.categories.length} categories ▾`,
-          };
+      : {
+          fullTitle: `DeepSeek Guide — Open DSH Plugin Registry (${catalog.totalActive.toLocaleString()}+ Plugins) & Daily AI Brief`,
+          description: `Browse ${catalog.totalActive.toLocaleString()}+ DeepSeek Harness (DSH) plugins from npm & GitHub with one-line install commands, paired with a daily AI news digest.`,
+          keywords:
+            'DeepSeek Guide,DeepSeek Harness plugins,DSH plugin,dsh plugin add,dshmarket,dsh.bundle,AI news,AI daily digest',
+          faqHeading: 'FAQ · DeepSeek Harness Plugins',
+          heroDesc: `Discover <strong>${catalog.totalActive.toLocaleString()}</strong> open-source DeepSeek Harness plugins with one-line CLI install, paired with daily AI news.`,
+          kicker: 'OPEN DSH PLUGIN REGISTRY · DAILY AI BRIEF',
+          leaderboardLabel: 'Plugins Leaderboard',
+          allCatsBtn: `All ${catalog.categories.length} categories ▾`,
+        };
 
   const homeFaqs = getHomeFaqs(locale, urls);
   const homeJsonLd = buildHomeJsonLd({ locale, urls, topPlugins: top50 });
@@ -93,87 +82,63 @@ export function renderHomePage(params: {
   const latestDigest = catalog.newsDigests[0] ?? null;
   const newsLocale: UiLocale = locale === 'zh' ? 'zh' : 'en';
   const isZhNews = newsLocale === 'zh';
-  const topNewsArticles = (latestDigest?.articles.length ? latestDigest.articles : catalog.newsArticles).slice(0, 5);
+  const topNewsArticles = (latestDigest?.articles.length ? latestDigest.articles : catalog.newsArticles).slice(0, 3);
   const totalNewsCount = latestDigest?.articles.length || catalog.newsArticles.length;
 
-  const newsShowcaseHtml =
-    latestDigest || topNewsArticles.length > 0
-      ? `<section class="home-news-showcase" aria-label="${escHtml(dict.aiNews)}">
+  // Compact single-line announcement ticker above the plugin leaderboard (keeps plugin store above the fold)
+  const newsTickerHtml = latestDigest
+    ? `<div class="home-news-ticker" role="region" aria-label="${escHtml(dict.aiNews)}">
+  <a class="ticker-main" href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">
+    <span class="ticker-badge">${isZhNews ? `AI 日报 · 第 ${latestDigest.issueNumber} 期` : `AI Digest #${latestDigest.issueNumber}`}</span>
+    <span class="ticker-title">${escHtml(isZhNews ? latestDigest.titleZh : latestDigest.titleEn)}</span>
+  </a>
+  <div class="ticker-actions">
+    <span class="mono muted ticker-date">${escHtml(latestDigest.digestDate)}</span>
+    <a class="link" href="${escHtml(urls.localizedPath(newsLocale, '/news/'))}">${isZhNews ? `今日 ${totalNewsCount} 篇深度报道 →` : `${totalNewsCount} AI stories →`}</a>
+  </div>
+</div>`
+    : '';
+
+  // Clean 3-column text-first Bento shelf below the plugin table (no blank gray thumbnails)
+  const newsBentoShelfHtml =
+    topNewsArticles.length > 0
+      ? `<section class="home-news-shelf" aria-label="${escHtml(dict.aiNews)}">
   <div class="sec-bar">
     <span class="sec-bar-title">${
       latestDigest
         ? isZhNews
-          ? `AI 热点新闻 · AI 日报 · 第 ${latestDigest.issueNumber} 期 (${latestDigest.digestDate})`
-          : `TODAY'S AI NEWS · DAILY DIGEST #${latestDigest.issueNumber} (${latestDigest.digestDate})`
+          ? `今日 AI 热点速览 · 第 ${latestDigest.issueNumber} 期 (${latestDigest.digestDate})`
+          : `Today's AI Briefing · Issue #${latestDigest.issueNumber} (${latestDigest.digestDate})`
         : isZhNews
-          ? 'AI 热点新闻'
-          : "TODAY'S AI NEWS"
+          ? '今日 AI 热点速览'
+          : "Today's AI Briefing"
     }</span>
-    <div class="home-news-links mono">
-      <a href="${escHtml(urls.localizedPath(newsLocale, '/news/daily/'))}">${isZhNews ? 'AI 日报归档' : 'Digest Archive'}</a>
-      <span class="muted">·</span>
-      <a href="${escHtml(urls.localizedPath(newsLocale, '/news/'))}">${isZhNews ? `全部 ${totalNewsCount} 篇深度报道 →` : `All ${totalNewsCount} stories →`}</a>
+    <div class="home-news-links">
+      ${latestDigest ? `<a href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">${isZhNews ? `阅读完整 AI 日报` : `Read Digest #${latestDigest.issueNumber}`}</a><span class="muted">·</span>` : ''}
+      <a class="link" href="${escHtml(urls.localizedPath(newsLocale, '/news/'))}">${isZhNews ? `进入 AI 新闻中心 (${catalog.newsArticles.length}) →` : `All AI News (${catalog.newsArticles.length}) →`}</a>
     </div>
   </div>
-
-  <div class="home-news-grid">
-    ${
-      latestDigest
-        ? `<div class="home-digest-card">
-      <div class="micro-label">
-        <span>${isZhNews ? `AI 日报 · 第 ${latestDigest.issueNumber} 期` : `DAILY AI DIGEST · ISSUE #${latestDigest.issueNumber}`}</span>
-        <span>${latestDigest.articles.length} ${isZhNews ? '篇深度报道' : 'stories'}</span>
+  <div class="home-news-bento">
+    ${topNewsArticles
+      .map((a) => {
+        const href = urls.localizedPath(newsLocale, articlePath(a));
+        const title = isZhNews ? a.titleZh : a.titleEn;
+        const takeaway = isZhNews ? a.takeawayZh : a.takeawayEn;
+        const catLabel = getNewsCategoryLabel(a.category, newsLocale);
+        return `<a class="bento-news-card" href="${escHtml(href)}">
+      <div class="bento-news-top">
+        <span class="cat-badge">${escHtml(catLabel)}</span>
+        <span class="mono muted">${escHtml(a.digestDate.slice(5))}</span>
       </div>
-      <h2><a href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">${escHtml(isZhNews ? latestDigest.titleZh : latestDigest.titleEn)}</a></h2>
-      <p class="home-digest-intro">${escHtml(isZhNews ? latestDigest.introZh : latestDigest.introEn)}</p>
-      ${
-        (isZhNews ? latestDigest.trendsZh : latestDigest.trendsEn).length > 0
-          ? `<ul class="home-digest-trends">
-        ${(isZhNews ? latestDigest.trendsZh : latestDigest.trendsEn)
-          .slice(0, 3)
-          .map((t) => `<li>${escHtml(t)}</li>`)
-          .join('')}
-      </ul>`
-          : ''
-      }
-      <div class="home-digest-actions">
-        <a class="btn-primary" href="${escHtml(urls.localizedPath(newsLocale, digestPath(latestDigest.digestDate)))}">${isZhNews ? `阅读第 ${latestDigest.issueNumber} 期 AI 日报 →` : `Read Digest #${latestDigest.issueNumber} →`}</a>
-        <a class="link mono" style="font-size:12.5px;" href="${escHtml(urls.localizedPath(newsLocale, '/news/'))}">${isZhNews ? '进入 AI 新闻中心' : 'Open AI News'}</a>
+      <h3>${escHtml(title)}</h3>
+      ${takeaway ? `<p>${escHtml(takeaway)}</p>` : ''}
+      <div class="bento-news-foot">
+        <span class="muted">${escHtml(a.sourceName)}</span>
+        <span class="bento-arrow">${isZhNews ? '阅读 →' : 'Read →'}</span>
       </div>
-    </div>`
-        : ''
-    }
-
-    <div class="home-news-wire">
-      <div class="micro-label">
-        <span>${isZhNews ? '今日精选深度报道' : 'TOP AI HEADLINES'}</span>
-        <span>TOP ${topNewsArticles.length}</span>
-      </div>
-      ${topNewsArticles
-        .map((a, idx) => {
-          const href = urls.localizedPath(newsLocale, articlePath(a));
-          const title = isZhNews ? a.titleZh : a.titleEn;
-          const takeaway = isZhNews ? a.takeawayZh : a.takeawayEn;
-          const catLabel = getNewsCategoryLabel(a.category, newsLocale);
-          return `<article class="home-wire-row${a.coverImageUrl ? ' has-thumb' : ''}">
-        <span class="home-wire-rank mono">${String(idx + 1).padStart(2, '0')}</span>
-        <div class="home-wire-body">
-          <div class="home-wire-meta mono">
-            <span>${escHtml(catLabel)}</span>
-            <span>${escHtml(a.sourceName)}</span>
-          </div>
-          <h3><a href="${escHtml(href)}">${escHtml(title)}</a></h3>
-          ${takeaway ? `<p>${escHtml(takeaway)}</p>` : ''}
-        </div>
-        ${
-          a.coverImageUrl
-            ? `<a class="home-wire-thumb-link" href="${escHtml(href)}" aria-hidden="true" tabindex="-1"><img class="home-wire-thumb" src="${escHtml(a.coverImageUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement&&this.parentElement.remove()" /></a>`
-            : ''
-        }
-      </article>`;
-        })
-        .join('\n')}
-    </div>
+    </a>`;
+      })
+      .join('\n')}
   </div>
 </section>`
       : '';
@@ -182,13 +147,13 @@ export function renderHomePage(params: {
 <section class="hero hero-compact">
   <div>
     <h1 class="hero-wordmark">DeepSeek Guide</h1>
-    <div class="hero-kicker">${homeSeo.kicker}</div>
+    <div class="hero-kicker mono">${homeSeo.kicker}</div>
     <p class="hero-desc hero-desc-compact">${homeSeo.heroDesc}</p>
   </div>
   <div class="hero-install-col">
     <div class="micro-label">
       <span>${escHtml(dict.tryItNow)}</span>
-      <button type="button" class="micro-link" data-copy-text="${escHtml(indexUrl)}" data-label-copy="index.json ↗" data-label-copied="${escHtml(dict.copied)}">
+      <button type="button" class="micro-link mono" data-copy-text="${escHtml(indexUrl)}" data-label-copy="index.json ↗" data-label-copied="${escHtml(dict.copied)}">
         <span class="copy-label">index.json ↗</span>
       </button>
     </div>
@@ -202,10 +167,10 @@ export function renderHomePage(params: {
   </div>
 </section>
 
-${newsShowcaseHtml}
+${newsTickerHtml}
 
 <section class="search-section">
-  <div class="micro-label"><span>${homeSeo.leaderboardLabel}</span><span>${catalog.totalActive.toLocaleString()} ${escHtml(dict.allPluginsCount)}</span></div>
+  <div class="micro-label"><span>${homeSeo.leaderboardLabel}</span><span class="mono">${catalog.totalActive.toLocaleString()} ${escHtml(dict.allPluginsCount)}</span></div>
   <form class="hero-search" action="${escHtml(searchAction)}" method="get">
     <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
       <circle cx="11" cy="11" r="8" />
@@ -229,7 +194,7 @@ ${newsShowcaseHtml}
 >
   <div class="toolbar-row">
     <div class="lb-tabs">
-      <button type="button" data-sort="popular" class="active">${escHtml(dict.popularPlugins)} (${catalog.totalActive.toLocaleString()})</button>
+      <button type="button" data-sort="popular" class="active">${escHtml(dict.popularPlugins)} <span class="mono tab-num">(${catalog.totalActive.toLocaleString()})</span></button>
       <button type="button" data-sort="downloads">${escHtml(dict.mostDownloaded)}</button>
       <button type="button" data-sort="new">${escHtml(dict.newReleases)}</button>
       <button type="button" data-sort="name">${escHtml(dict.sortNameAZ)}</button>
@@ -261,13 +226,15 @@ ${newsShowcaseHtml}
 
   ${
     totalPages > 1
-      ? `<nav id="catalog-pager" class="home-pager mono" aria-label="Pagination">
-          <span class="muted">${escHtml(pagerInfo)}</span>
+      ? `<nav id="catalog-pager" class="home-pager" aria-label="Pagination">
+          <span class="muted mono">${escHtml(pagerInfo)}</span>
           <button type="button" class="pill" data-page-delta="1">${escHtml(nextLabel)} →</button>
         </nav>`
       : ''
   }
 </div>
+
+${newsBentoShelfHtml}
 
 <section class="home-faq" aria-labelledby="home-faq-title">
   <h2 id="home-faq-title">${escHtml(homeSeo.faqHeading)}</h2>

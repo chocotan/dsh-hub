@@ -503,5 +503,48 @@ export const APP_CLIENT_SCRIPT = `(() => {
       });
     });
   });
+
+  // 12. Broken / hotlink-blocked / tiny tracking image auto-fallback guard
+  document.querySelectorAll('img[data-safe-img]').forEach((img) => {
+    const mode = img.getAttribute('data-safe-img');
+    const handleBad = () => {
+      if (mode === 'cover') {
+        img.style.display = 'none';
+        if (img.nextElementSibling) img.nextElementSibling.style.display = 'block';
+      } else {
+        const fig = img.closest('figure');
+        if (fig) fig.remove();
+      }
+    };
+    const check = () => {
+      if (!img.complete) return;
+      if (img.naturalWidth < 120 || img.naturalHeight < 60) handleBad();
+    };
+    img.addEventListener('error', handleBad);
+    img.addEventListener('load', check);
+    if (img.complete) check();
+  });
+
+  // 13. Article TOC active section scroll spy
+  const tocNav = document.querySelector('[data-toc-nav]');
+  if (tocNav && 'IntersectionObserver' in window) {
+    const links = Array.from(tocNav.querySelectorAll('[data-toc-id]'));
+    const targets = links.map((a) => document.getElementById(a.getAttribute('data-toc-id') || '')).filter(Boolean);
+    if (targets.length > 0) {
+      const setActive = (id) => {
+        links.forEach((a) => a.classList.toggle('active', a.getAttribute('data-toc-id') === id));
+      };
+      setActive(targets[0].id);
+      const obs = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (e.isIntersecting) setActive(e.target.id);
+          }
+        },
+        { rootMargin: '-12% 0px -70% 0px', threshold: 0 },
+      );
+      targets.forEach((t) => obs.observe(t));
+    }
+  }
 })();
 `.trim();

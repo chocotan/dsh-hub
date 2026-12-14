@@ -21,6 +21,7 @@ import { preRenderPluginMarkdown, renderPluginDetailPage } from './render/detail
 import { renderHomePage } from './render/home.js';
 import { renderLayout } from './render/layout.js';
 import {
+  matchRelatedPluginsForArticle,
   renderDailyArchivePage,
   renderDailyDigestPage,
   renderNewsArticlePage,
@@ -318,6 +319,7 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
         article,
         digest: digestByDate.get(article.digestDate) ?? null,
         sameDayArticles: articlesByDate.get(article.digestDate) ?? [],
+        recommendedPlugins: matchRelatedPluginsForArticle(article, catalog.plugins, 4),
         urls,
         config,
         cssHref,

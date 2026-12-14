@@ -235,6 +235,15 @@ Output valid JSON only:
   return picked;
 }
 
+function trimAtSentence(raw, maxLen) {
+  const s = String(raw ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  if (!s || s.length <= maxLen) return s;
+  const slice = s.slice(0, maxLen);
+  const stop = Math.max(slice.lastIndexOf('。'), slice.lastIndexOf('！'), slice.lastIndexOf('？'), slice.lastIndexOf('. '));
+  if (stop >= Math.floor(maxLen * 0.45)) return slice.slice(0, stop + 1).trim();
+  return `${slice.replace(/[，,、；;：:\s]+$/, '')}…`;
+}
+
 async function writeDeepChineseArticle(entry, sourceDossier, expandFeedback = '') {
   const c = entry.candidate;
   const systemPrompt = `You are a chief investigative AI technology reporter writing in-depth Chinese reporting for deepseek.guide (editorial bar: LatePost 晚点 / The Information / SemiAnalysis).
@@ -278,9 +287,9 @@ ${(sourceDossier || '').slice(0, 12500) || '(Full HTML unavailable — rely stri
 
   const parsed = await callDeepSeekJson(systemPrompt, userPrompt, 8192);
   return {
-    titleZh: String(parsed.title_zh ?? '').trim() || c.title,
-    excerptZh: String(parsed.excerpt_zh ?? '').trim().slice(0, 260) || c.summary.slice(0, 180),
-    takeawayZh: String(parsed.takeaway_zh ?? '').trim().slice(0, 220) || c.title,
+    titleZh: String(parsed.title_zh ?? '').replace(/<[^>]+>/g, '').trim() || c.title,
+    excerptZh: trimAtSentence(parsed.excerpt_zh, 260) || trimAtSentence(c.summary, 180),
+    takeawayZh: trimAtSentence(parsed.takeaway_zh, 220) || c.title,
     contentZhMd: String(parsed.content_zh_md ?? '').trim(),
     tags: Array.isArray(parsed.tags)
       ? parsed.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 5)
@@ -330,9 +339,9 @@ ${zhResult.contentZhMd.slice(0, 3600)}`;
 
   const parsed = await callDeepSeekJson(systemPrompt, userPrompt, 6144);
   return {
-    titleEn: String(parsed.title_en ?? '').trim() || c.title,
-    excerptEn: String(parsed.excerpt_en ?? '').trim().slice(0, 300) || c.summary.slice(0, 200),
-    takeawayEn: String(parsed.takeaway_en ?? '').trim().slice(0, 240) || c.title,
+    titleEn: String(parsed.title_en ?? '').replace(/<[^>]+>/g, '').trim() || c.title,
+    excerptEn: trimAtSentence(parsed.excerpt_en, 300) || trimAtSentence(c.summary, 200),
+    takeawayEn: trimAtSentence(parsed.takeaway_en, 240) || c.title,
     contentEnMd: String(parsed.content_en_md ?? '').trim(),
   };
 }

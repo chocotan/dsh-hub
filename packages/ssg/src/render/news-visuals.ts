@@ -38,7 +38,13 @@ export function enhanceArticleHeadingsAndToc(html: string): {
     return `<h${lvl}${cleanAttrs} id="${id}">${inner}</h${lvl}>`;
   });
 
-  return { html: enhanced, toc };
+  // Wrap every rendered <table> in a horizontal scroll container so tables stay full-width (`display: table`)
+  const tableWrapped = enhanced.replace(
+    /<table\b[^>]*>[\s\S]*?<\/table>/gi,
+    (tbl) => `<div class="prose-table-wrap">${tbl}</div>`,
+  );
+
+  return { html: tableWrapped, toc };
 }
 
 /**
@@ -203,8 +209,8 @@ export function injectInlineArticleImages(params: {
     const captionText = img.caption || img.alt || (locale === 'zh' ? `原文配图 ${idx + 1}` : `Source figure ${idx + 1}`);
     const altText = img.alt || captionText;
     return `<figure class="article-inline-figure">
-  <img src="${escHtml(img.url)}" alt="${escHtml(altText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('figure')&&this.closest('figure').remove()" />
-  <figcaption class="editorial-cover-cap mono">
+  <img data-safe-img="inline" src="${escHtml(img.url)}" alt="${escHtml(altText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('figure')&&this.closest('figure').remove()" />
+  <figcaption class="editorial-cover-cap">
     <span>${escHtml(captionText.slice(0, 110))}</span>
     <a href="${escHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(sourceName)} ↗</a>
   </figcaption>
@@ -268,11 +274,11 @@ export function renderArticleCoverFigure(params: {
 
   if (article.coverImageUrl) {
     const title = locale === 'zh' ? article.titleZh : article.titleEn;
-    const srcLabel = locale === 'zh' ? `原文插图 · ${article.sourceName}` : `SOURCE IMAGE · ${article.sourceName}`;
+    const srcLabel = locale === 'zh' ? `原文配图 · ${article.sourceName}` : `Source · ${article.sourceName}`;
     return `<figure class="editorial-cover article-hero-figure">
-  <img src="${escHtml(article.coverImageUrl)}" alt="${escHtml(title)}" loading="eager" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" />
+  <img data-safe-img="cover" src="${escHtml(article.coverImageUrl)}" alt="${escHtml(title)}" loading="eager" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" />
   <div class="editorial-cover-fallback" style="display:none;">${fallbackSvg}</div>
-  <figcaption class="editorial-cover-cap mono">
+  <figcaption class="editorial-cover-cap">
     <span>${escHtml(srcLabel)}</span>
     <a href="${escHtml(article.sourceUrl)}" target="_blank" rel="noopener noreferrer">${locale === 'zh' ? '查看原文 ↗' : 'Original Source ↗'}</a>
   </figcaption>
@@ -281,9 +287,9 @@ export function renderArticleCoverFigure(params: {
 
   return `<figure class="editorial-cover" aria-label="${escHtml(categoryLabel)}">
   ${fallbackSvg}
-  <figcaption class="editorial-cover-cap mono">
+  <figcaption class="editorial-cover-cap">
     <span>${escHtml(captionLeft)}</span>
-    <span>HEAT ${Math.round(article.heatScore || 80)}</span>
+    <span class="mono">HEAT ${Math.round(article.heatScore || 80)}</span>
   </figcaption>
 </figure>`;
 }
