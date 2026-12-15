@@ -492,24 +492,74 @@ export function renderPluginDetailPage(params: {
     <span class="sec-text">${escHtml(plugin.displayName)}</span>
   </nav>
 
-  <header class="detail-header">
+  <header class="detail-header detail-hero-card">
     <div class="detail-title-row">
       ${
         ownerAvatar
-          ? `<img class="detail-avatar" src="${escHtml(ownerAvatar)}" alt="${escHtml(plugin.owner ?? plugin.displayName)}" width="48" height="48" loading="eager" decoding="async" />`
+          ? `<img class="detail-avatar" src="${escHtml(ownerAvatar)}" alt="${escHtml(plugin.owner ?? plugin.displayName)}" width="54" height="54" loading="eager" decoding="async" />`
           : `<span class="detail-avatar detail-avatar-fallback" aria-hidden="true">${avatarInitial}</span>`
       }
-      <div>
+      <div style="min-width:0;flex:1;">
         <h1 class="detail-title">
           ${plugin.owner ? `<span class="detail-owner">${escHtml(plugin.owner)}/</span>` : ''}${escHtml(plugin.displayName)}
         </h1>
         <div class="detail-subline">
           <a class="detail-chip" href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${escHtml(categoryLabel)}${plugin.latestVersion ? ` · v${escHtml(plugin.latestVersion)}` : ''}</a>
+          ${plugin.license ? `<span class="detail-chip mono">${escHtml(plugin.license)}</span>` : ''}
           ${relUpdated && relUpdated !== '—' ? `<span class="detail-rel-time mono">${isZh ? `更新于 ${escHtml(relUpdated)}` : `Updated ${escHtml(relUpdated)}`}</span>` : ''}
         </div>
       </div>
     </div>
     ${cleanLead ? `<p class="detail-lead">${escHtml(cleanLead)}</p>` : ''}
+    <div class="detail-cta-row">
+      <a
+        class="btn-dsh-install"
+        href="http://127.0.0.1:3080/#dsh-plugin-install=${encodeURIComponent(deepLinkTarget)}"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-dsh-deeplink-btn
+        data-install-target="${escHtml(deepLinkTarget)}"
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+        <span>${isZh ? '在本地 DSH 中安装 ↗' : 'Install in Local DSH ↗'}</span>
+      </a>
+      ${
+        plugin.githubUrl
+          ? `<a class="btn-github" href="${escHtml(plugin.githubUrl)}" target="_blank" rel="noopener noreferrer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+        <span>${isZh ? 'GitHub 源码仓库' : 'View on GitHub'}</span>
+        ${plugin.stars > 0 ? `<span class="cta-pill mono">★ ${escHtml(formatCompactNumber(plugin.stars))}</span>` : ''}
+      </a>`
+          : ''
+      }
+      ${
+        plugin.npmUrl && plugin.npmPackageName
+          ? `<a class="btn-npm" href="${escHtml(plugin.npmUrl)}" target="_blank" rel="noopener noreferrer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h18v18H3V3zm4 4v10h4v-7h3v7h3V7H7z"/></svg>
+        <span>${isZh ? 'npm 包主页' : 'View on npm'}</span>
+        ${plugin.latestVersion ? `<span class="cta-pill mono">v${escHtml(plugin.latestVersion)}</span>` : ''}
+      </a>`
+          : ''
+      }
+    </div>
+    <div class="detail-stats-bar">
+      <div class="stat-tile">
+        <span class="stat-tile-label"><span class="stat-dot" style="background:#f59e0b;"></span>GitHub Stars</span>
+        <strong class="mono">${escHtml(formatCompactNumber(plugin.stars))}</strong>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-tile-label"><span class="stat-dot" style="background:#6366f1;"></span>Forks</span>
+        <strong class="mono">${escHtml(formatCompactNumber(plugin.forks))}</strong>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-tile-label"><span class="stat-dot" style="background:#10b981;"></span>${isZh ? 'npm 周下载' : 'Downloads/wk'}</span>
+        <strong class="mono">${plugin.weeklyDownloads > 0 ? escHtml(formatCompactNumber(plugin.weeklyDownloads)) : '—'}</strong>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-tile-label"><span class="stat-dot" style="background:#0ea5e9;"></span>${isZh ? '最近更新' : 'Updated'}</span>
+        <strong class="mono">${escHtml(relUpdated && relUpdated !== '—' ? relUpdated : formatDateShort(plugin.latestPublishedAt || plugin.updatedAt))}</strong>
+      </div>
+    </div>
     ${
       allTags.length > 0
         ? `<div class="detail-tags-strip" aria-label="${isZh ? '项目标签' : 'Project Tags'}">

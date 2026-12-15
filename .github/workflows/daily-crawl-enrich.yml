@@ -69,7 +69,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node scripts/sync-dsh-catalog.mjs --db data/catalog.sqlite
-          node scripts/discover-new.mjs --db data/catalog.sqlite --days 7 --verify-limit 50
+          node scripts/discover-new.mjs --db data/catalog.sqlite --days 7 --topic-pages 5 --verify-limit 150
           node scripts/probe-readmes.mjs --db data/catalog.sqlite --indexable-only --limit 250
 
       - name: Auto-translate up to 100 missing bilingual READMEs & generate AI overviews

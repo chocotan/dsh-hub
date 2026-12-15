@@ -254,12 +254,19 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     return catalogCache.get(url);
   };
 
+  const CAT_DOT_COLORS = {
+    model: '#2563eb', tool: '#059669', ui: '#4f46e5', theme: '#9333ea', memory: '#0891b2',
+    workflow: '#d97706', skill: '#0d9488', session: '#6366f1', devtools: '#334155', security: '#dc2626',
+    browser: '#0284c7', fun: '#e11d48', notify: '#ea580c', remote: '#7c3aed', vision: '#db2777',
+    voice: '#059669', git: '#f97316', docs: '#2563eb', billing: '#ca8a04', market: '#1d4ed8',
+  };
+
   const renderCardsHtml = (items, opts) => {
     const { pluginBase, searchBase, catBase, copyLabel, copiedLabel, starsLabel, locale } = opts;
     return items.map((p) => {
       const href = pluginBase + '/' + p.s.split('/').map(encodeURIComponent).join('/') + '/';
       const cmd = dshCmd(p);
-      const sourcePill = p.npm ? '<span class="status-pass">npm</span>' : '<span class="source-gh">github</span>';
+      const sourcePill = p.npm ? '<span class="status-pass">npm</span>' : '<span class="source-gh">GitHub</span>';
       const owner = ownerFromItem(p);
       const initial = esc((p.n || p.s || 'P').slice(0, 1).toUpperCase());
       const avatarHtml = owner
@@ -273,10 +280,14 @@ ${CLIENT_GFM_RENDERER_SOURCE}
       const metric2 = p.dl > 0 ? '<span class="pcard-metric">' + fmtNum(p.dl) + '/wk</span>' : (rel ? '<span class="pcard-metric">' + esc(rel) + '</span>' : '');
       const desc = p.d || (locale === 'zh' ? 'DeepSeek Harness 开源社区插件。' : 'Open-source plugin for DeepSeek Harness.');
       const catHref = (catBase || '/categories') + '/' + encodeURIComponent(p.c || 'other') + '/';
+      const dotColor = CAT_DOT_COLORS[p.c] || '#2563eb';
+      const ghBtn = p.gh
+        ? '<a class="pcard-gh-btn" href="https://github.com/' + esc(p.gh) + '" target="_blank" rel="noopener noreferrer" title="GitHub" aria-label="GitHub"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg></a>'
+        : '';
       return (
         '<article class="pcard">' +
           '<div class="pcard-top">' +
-            '<a class="pcard-cat" href="' + esc(catHref) + '">' + esc(p.c || 'other') + '</a>' +
+            '<a class="pcard-cat" href="' + esc(catHref) + '"><span class="cat-dot" style="background:' + dotColor + ';" aria-hidden="true"></span>' + esc(p.c || 'other') + '</a>' +
             '<div class="pcard-badges">' + sourcePill + (p.v ? '<span class="ver-tag mono">v' + esc(p.v) + '</span>' : '') + '</div>' +
           '</div>' +
           '<a class="pcard-head" href="' + esc(href) + '">' +
@@ -290,10 +301,12 @@ ${CLIENT_GFM_RENDERER_SOURCE}
           tagsHtml +
           '<div class="pcard-foot">' +
             '<div class="pcard-metrics mono">' +
-              '<span class="pcard-metric" title="' + esc(starsLabel) + '"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> ' + fmtNum(p.st) + '</span>' +
+              '<span class="pcard-metric pcard-metric-star" title="' + esc(starsLabel) + '"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> ' + fmtNum(p.st) + '</span>' +
               metric2 +
             '</div>' +
-            '<button type="button" class="copy-btn row-copy" title="' + esc(cmd) + '" data-copy-text="' + esc(cmd) + '" data-label-copy="' + esc(copyLabel) + '" data-label-copied="' + esc(copiedLabel) + '"><span class="copy-label">' + esc(copyLabel) + '</span></button>' +
+            '<div class="pcard-actions">' + ghBtn +
+              '<button type="button" class="copy-btn row-copy" title="' + esc(cmd) + '" data-copy-text="' + esc(cmd) + '" data-label-copy="' + esc(copyLabel) + '" data-label-copied="' + esc(copiedLabel) + '"><span class="copy-label">' + esc(copyLabel) + '</span></button>' +
+            '</div>' +
           '</div>' +
         '</article>'
       );
@@ -655,11 +668,10 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     runSearch(false);
   }
 
-  // 9b. Local DSH Web Deep-Link ("Install in Local DSH") + customizable port
-  const dlBtn = document.querySelector('[data-dsh-deeplink-btn]');
+  // 9b. Local DSH Web Deep-Link ("Install in Local DSH") + customizable port (supports multiple buttons per page)
+  const dlBtns = Array.from(document.querySelectorAll('[data-dsh-deeplink-btn]'));
   const portBtn = document.querySelector('[data-dsh-port-btn]');
-  if (dlBtn) {
-    const target = dlBtn.getAttribute('data-install-target') || '';
+  if (dlBtns.length > 0) {
     const getPort = () => {
       try {
         const p = localStorage.getItem('dsh-local-port');
@@ -668,7 +680,10 @@ ${CLIENT_GFM_RENDERER_SOURCE}
       return '3080';
     };
     const applyPort = (port) => {
-      dlBtn.setAttribute('href', 'http://127.0.0.1:' + port + '/#dsh-plugin-install=' + encodeURIComponent(target));
+      dlBtns.forEach((btn) => {
+        const target = btn.getAttribute('data-install-target') || '';
+        btn.setAttribute('href', 'http://127.0.0.1:' + port + '/#dsh-plugin-install=' + encodeURIComponent(target));
+      });
       const valEl = document.querySelector('[data-dsh-port-val]');
       if (valEl) valEl.textContent = port;
     };

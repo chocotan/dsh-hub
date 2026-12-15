@@ -53,6 +53,7 @@ function argNum(flag, fallback) {
 
 const DAYS = argNum('--days', 7);
 const VERIFY_LIMIT = argNum('--verify-limit', 40);
+const TOPIC_PAGES = argNum('--topic-pages', 3);
 const AUTO_ENRICH = process.argv.includes('--enrich');
 const TARGET_ARG = getArgValue('--target');
 const JSON_OUT = getArgValue('--json-out');
@@ -128,36 +129,46 @@ async function discoverNpmRecent(queries, cutoffMs) {
 }
 
 async function discoverGitHubRecent(pushedSince) {
-  const headers = GITHUB_TOKEN ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {};
+  const headers = GITHUB_TOKEN
+    ? { Accept: 'application/vnd.github+json', Authorization: `Bearer ${GITHUB_TOKEN}` }
+    : { Accept: 'application/vnd.github+json' };
   const found = new Map();
 
-  const repoQueries = [
-    `topic:dsh-plugin fork:false archived:false pushed:>=${pushedSince}`,
-    `topic:deepseek-harness fork:false archived:false pushed:>=${pushedSince}`,
-    `dsh-plugin in:name,description fork:false archived:false pushed:>=${pushedSince}`,
+  const addRepo = (r, via) => {
+    if (!r?.full_name || r.fork || r.archived) return;
+    const key = r.full_name.toLowerCase();
+    if (!found.has(key)) {
+      found.set(key, {
+        fullName: r.full_name,
+        owner: r.owner?.login ?? r.full_name.split('/')[0],
+        repo: r.name ?? r.full_name.split('/')[1],
+        subpath: '',
+        stars: Number(r.stargazers_count ?? 0),
+        forks: Number(r.forks_count ?? 0),
+        topics: Array.isArray(r.topics) ? r.topics.filter((t) => typeof t === 'string') : [],
+        description: r.description ?? null,
+        defaultBranch: r.default_branch ?? 'main',
+        url: r.html_url,
+        via,
+      });
+    }
+  };
+
+  // 1. Multi-page scan of https://github.com/topics/dsh-plugin (both newest updates AND top stars, no date cutoff)
+  const topicScans = [
+    { q: 'topic:dsh-plugin fork:false archived:false', sort: 'updated', pages: TOPIC_PAGES, via: 'topic-dsh-plugin-updated' },
+    { q: 'topic:dsh-plugin fork:false archived:false', sort: 'stars', pages: Math.min(3, TOPIC_PAGES), via: 'topic-dsh-plugin-stars' },
+    { q: `topic:deepseek-harness fork:false archived:false pushed:>=${pushedSince}`, sort: 'updated', pages: 1, via: 'topic-deepseek-harness' },
+    { q: `dsh-plugin in:name,description fork:false archived:false pushed:>=${pushedSince}`, sort: 'updated', pages: 1, via: 'github-search' },
   ];
 
-  for (const q of repoQueries) {
-    const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=100`;
-    const data = await fetchJson(url, headers);
-    for (const r of data?.items ?? []) {
-      if (!r.full_name || r.fork || r.archived) continue;
-      const key = r.full_name.toLowerCase();
-      if (!found.has(key)) {
-        found.set(key, {
-          fullName: r.full_name,
-          owner: r.owner?.login ?? r.full_name.split('/')[0],
-          repo: r.name ?? r.full_name.split('/')[1],
-          subpath: '',
-          stars: Number(r.stargazers_count ?? 0),
-          forks: Number(r.forks_count ?? 0),
-          topics: Array.isArray(r.topics) ? r.topics.filter((t) => typeof t === 'string') : [],
-          description: r.description ?? null,
-          defaultBranch: r.default_branch ?? 'main',
-          url: r.html_url,
-          via: 'github-search',
-        });
-      }
+  for (const scan of topicScans) {
+    for (let page = 1; page <= scan.pages; page++) {
+      const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(scan.q)}&sort=${scan.sort}&order=desc&per_page=100&page=${page}`;
+      const data = await fetchJson(url, headers);
+      const items = data?.items ?? [];
+      for (const r of items) addRepo(r, scan.via);
+      if (items.length < 100) break;
     }
   }
 

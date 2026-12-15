@@ -172,11 +172,18 @@ export function renderHomePage(params: {
       : '';
 
   const bodyHtml = `
-<section class="hero hero-compact">
-  <div>
-    <h1 class="hero-wordmark">DeepSeek Guide</h1>
-    <div class="hero-kicker mono">${homeSeo.kicker}</div>
+<section class="hero hero-compact hero-banner">
+  <div class="hero-left">
+    <div class="hero-kicker mono"><span class="live-dot" aria-hidden="true"></span>${homeSeo.kicker}</div>
+    <h1 class="hero-wordmark hero-gradient-title">DeepSeek Guide</h1>
     <p class="hero-desc hero-desc-compact">${homeSeo.heroDesc}</p>
+    <div class="hero-kpis">
+      <span class="hero-kpi"><strong class="mono">${catalog.totalActive.toLocaleString()}+</strong> ${locale === 'zh' ? '已收录插件' : 'Plugins'}</span>
+      <span class="hero-kpi"><strong class="mono">${catalog.categories.length}</strong> ${locale === 'zh' ? '生态分类' : 'Categories'}</span>
+      <a class="hero-kpi hero-kpi-link" href="${escHtml(urls.localizedPath(locale, '/guide/'))}">
+        <strong>${locale === 'zh' ? 'Harness 实战指南' : 'Harness Guide'}</strong> →
+      </a>
+    </div>
   </div>
   <div class="hero-install-col">
     <div class="micro-label">
@@ -188,9 +195,9 @@ export function renderHomePage(params: {
         </button>
       </span>
     </div>
-    <div class="cmd-box">
+    <div class="cmd-box cmd-box-dark">
       <code><span class="cmd-prefix">$</span>${escHtml(STORE_PREBUILT_TGZ_CMD)}</code>
-      <button type="button" class="copy-btn" title="${escHtml(dict.copy)}" data-copy-text="${escHtml(STORE_PREBUILT_TGZ_CMD)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+      <button type="button" class="copy-btn copy-btn-dark" title="${escHtml(dict.copy)}" data-copy-text="${escHtml(STORE_PREBUILT_TGZ_CMD)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         <span class="copy-label">${escHtml(dict.copy)}</span>
       </button>

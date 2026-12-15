@@ -11,6 +11,36 @@ import {
 import { getDictionary } from '../i18n.js';
 import type { SsgPluginRecord } from '../types.js';
 
+const CATEGORY_COLORS: Record<string, string> = {
+  model: '#2563eb',
+  tool: '#059669',
+  ui: '#4f46e5',
+  theme: '#9333ea',
+  memory: '#0891b2',
+  workflow: '#d97706',
+  skill: '#0d9488',
+  session: '#6366f1',
+  devtools: '#334155',
+  security: '#dc2626',
+  browser: '#0284c7',
+  fun: '#e11d48',
+  notify: '#ea580c',
+  remote: '#7c3aed',
+  vision: '#db2777',
+  voice: '#059669',
+  git: '#f97316',
+  docs: '#2563eb',
+  billing: '#ca8a04',
+  market: '#1d4ed8',
+  identity: '#475569',
+  agi: '#7e22ce',
+  windows: '#0369a1',
+};
+
+export function categoryAccentColor(category: string): string {
+  return CATEGORY_COLORS[category] ?? '#2563eb';
+}
+
 export function pickLocalizedTldr(p: SsgPluginRecord, locale: UiLocale): string {
   if (locale === 'zh') {
     return p.insights?.tldrZh || p.insights?.tldrEn || p.description || '';
@@ -83,11 +113,13 @@ export function renderPluginCards(params: {
               .join('')}</div>`
           : '';
 
+      const catColor = categoryAccentColor(p.category);
+      const ghUrl = p.githubUrl || (p.owner && p.repo ? `https://github.com/${p.owner}/${p.repo}` : null);
       return `<article class="pcard">
   <div class="pcard-top">
-    <a class="pcard-cat" href="${escHtml(catHref)}">${escHtml(catLabel)}</a>
+    <a class="pcard-cat" href="${escHtml(catHref)}"><span class="cat-dot" style="background:${catColor};" aria-hidden="true"></span>${escHtml(catLabel)}</a>
     <div class="pcard-badges">
-      ${p.npmPackageName ? '<span class="status-pass">npm</span>' : '<span class="source-gh">github</span>'}
+      ${p.npmPackageName ? '<span class="status-pass">npm</span>' : '<span class="source-gh">GitHub</span>'}
       ${p.latestVersion ? `<span class="ver-tag mono">v${escHtml(p.latestVersion)}</span>` : ''}
     </div>
   </div>
@@ -106,8 +138,8 @@ export function renderPluginCards(params: {
   ${tagsHtml}
   <div class="pcard-foot">
     <div class="pcard-metrics mono">
-      <span class="pcard-metric" title="${escHtml(dict.stars)}">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      <span class="pcard-metric pcard-metric-star" title="${escHtml(dict.stars)}">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
         ${formatCompactNumber(p.stars)}
       </span>
       ${
@@ -118,16 +150,25 @@ export function renderPluginCards(params: {
             : ''
       }
     </div>
-    <button
-      type="button"
-      class="copy-btn row-copy"
-      title="${escHtml(dshCmd)}"
-      data-copy-text="${escHtml(dshCmd)}"
-      data-label-copy="${escHtml(dict.copyCmdShort)}"
-      data-label-copied="${escHtml(dict.copied)}"
-    >
-      <span class="copy-label">${escHtml(dict.copyCmdShort)}</span>
-    </button>
+    <div class="pcard-actions">
+      ${
+        ghUrl
+          ? `<a class="pcard-gh-btn" href="${escHtml(ghUrl)}" target="_blank" rel="noopener noreferrer" title="GitHub" aria-label="GitHub">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+      </a>`
+          : ''
+      }
+      <button
+        type="button"
+        class="copy-btn row-copy"
+        title="${escHtml(dshCmd)}"
+        data-copy-text="${escHtml(dshCmd)}"
+        data-label-copy="${escHtml(dict.copyCmdShort)}"
+        data-label-copied="${escHtml(dict.copied)}"
+      >
+        <span class="copy-label">${escHtml(dict.copyCmdShort)}</span>
+      </button>
+    </div>
   </div>
 </article>`;
     })

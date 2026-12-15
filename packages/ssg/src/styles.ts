@@ -12,8 +12,9 @@ export const APP_STYLESHEET = `
 :root,
 [data-theme="light"] {
   --bg: #ffffff;
-  --surface: #f7faff;
-  --surface-2: #eef4ff;
+  --canvas: #f8fafc;
+  --surface: #f1f5f9;
+  --surface-2: #e8eef7;
   --surface-hover: #f3f7ff;
   --border: #e2e8f0;
   --border-subtle: #edf2f7;
@@ -42,6 +43,7 @@ export const APP_STYLESHEET = `
 
 [data-theme="dark"] {
   --bg: #0b1120;
+  --canvas: #070b14;
   --surface: #11192c;
   --surface-2: #18233c;
   --surface-hover: #151f36;
@@ -77,7 +79,7 @@ body {
   display: flex;
   flex-direction: column;
   font-family: var(--sans);
-  background: var(--bg);
+  background: var(--canvas, var(--bg));
   color: var(--text);
   font-size: 14px;
   line-height: 1.6;
@@ -2061,6 +2063,235 @@ footer.site-footer a:hover { color: var(--text); }
 }
 .guide-nav-link:hover { border-color: var(--accent-border); color: var(--accent); }
 .guide-nav-next { text-align: right; }
+
+/* Rich Flagship Hero Banner, Semantic Card Dots & Prominent GitHub/npm CTAs */
+.hero-banner {
+  position: relative;
+  padding: 28px 30px !important;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(640px 260px at 10% -10%, rgba(37, 99, 235, 0.13), transparent 70%),
+    radial-gradient(520px 260px at 92% 0%, rgba(99, 102, 241, 0.11), transparent 72%),
+    var(--bg);
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06);
+  margin-bottom: 18px !important;
+}
+[data-theme="dark"] .hero-banner {
+  background:
+    radial-gradient(640px 260px at 10% -10%, rgba(59, 130, 246, 0.18), transparent 70%),
+    radial-gradient(520px 260px at 92% 0%, rgba(129, 140, 248, 0.14), transparent 72%),
+    var(--surface);
+}
+.hero-gradient-title {
+  background: linear-gradient(125deg, var(--text) 15%, var(--accent) 68%, #4f46e5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+.live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  margin-right: 7px;
+  vertical-align: middle;
+}
+.hero-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.hero-kpi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--text-2);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.hero-kpi strong { color: var(--text); font-weight: 700; }
+.hero-kpi-link {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.hero-kpi-link strong { color: var(--accent); }
+.hero-kpi-link:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.hero-kpi-link:hover strong { color: #fff; }
+
+.cmd-box-dark {
+  background: #0f172a !important;
+  border-color: #1e293b !important;
+  color: #e2e8f0 !important;
+  box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.45);
+}
+.cmd-box-dark code { color: #e2e8f0 !important; }
+.cmd-box-dark .cmd-prefix { color: #38bdf8 !important; }
+.copy-btn-dark {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+}
+.copy-btn-dark:hover { background: #1d4ed8 !important; }
+
+.pcard {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.cat-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.pcard-cat {
+  display: inline-flex;
+  align-items: center;
+}
+.pcard-metric-star svg { color: #f59e0b; }
+.pcard-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pcard-gh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+.pcard-gh-btn:hover {
+  border-color: #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+}
+[data-theme="dark"] .pcard-gh-btn:hover {
+  border-color: #f8fafc;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+/* Detail Page Hero Card, Prominent GitHub / npm / DSH Buttons & 4-Tile Stats */
+.detail-hero-card {
+  padding: 24px 26px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(520px 180px at 95% 0%, rgba(37, 99, 235, 0.08), transparent 70%),
+    var(--bg);
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.05);
+  margin-bottom: 24px;
+}
+.detail-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.btn-dsh-install {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.45);
+}
+.btn-github {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  border-radius: 8px;
+  background: #111827;
+  border: 1px solid #111827;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.35);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.btn-github:hover { opacity: 0.92; color: #ffffff; transform: translateY(-1px); }
+[data-theme="dark"] .btn-github {
+  background: #f8fafc;
+  border-color: #f8fafc;
+  color: #0f172a;
+}
+[data-theme="dark"] .btn-github:hover { color: #0f172a; }
+.btn-npm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  border-radius: 8px;
+  background: #cb3837;
+  border: 1px solid #cb3837;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 3px 10px -4px rgba(203, 56, 55, 0.42);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.btn-npm:hover { opacity: 0.92; color: #ffffff; transform: translateY(-1px); }
+.cta-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+[data-theme="dark"] .btn-github .cta-pill { background: rgba(15, 23, 42, 0.12); }
+
+.detail-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--canvas, var(--surface));
+}
+.stat-tile-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.stat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.stat-tile strong {
+  font-size: 16px;
+  color: var(--text);
+}
+@media (max-width: 720px) {
+  .detail-stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero-banner { padding: 20px 18px !important; }
+}
 
 /* Responsive Breakpoints */
 @media (max-width: 1040px) {
