@@ -24,6 +24,31 @@ export function formatDateShort(unixSec: number | null | undefined): string {
   return Number.isNaN(d.getTime()) ? '—' : d.toISOString().slice(0, 10);
 }
 
+export function formatRelativeTime(
+  unixSec: number | null | undefined,
+  locale: 'zh' | 'en' | 'ja',
+  nowMs = Date.now(),
+): string {
+  if (!unixSec) return '—';
+  const diffSec = Math.max(0, Math.floor(nowMs / 1000) - unixSec);
+  if (diffSec < 3600) return locale === 'zh' ? '刚刚更新' : 'just now';
+  const hours = Math.floor(diffSec / 3600);
+  if (hours < 24) return locale === 'zh' ? `${hours} 小时前` : `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return locale === 'zh' ? `${days} 天前` : `${days}d ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return locale === 'zh' ? `${months} 个月前` : `${months}mo ago`;
+  const years = Math.floor(months / 12);
+  return locale === 'zh' ? `${years} 年前` : `${years}y ago`;
+}
+
+export function githubAvatarUrl(owner: string | null | undefined, size = 64): string | null {
+  if (!owner) return null;
+  const clean = owner.trim();
+  if (!clean || !/^[a-zA-Z0-9-]+$/.test(clean)) return null;
+  return `https://avatars.githubusercontent.com/${encodeURIComponent(clean)}?s=${size}`;
+}
+
 export function buildDshInstallCommand(params: {
   cliSnippet?: string | null;
   tgzUrl?: string | null;

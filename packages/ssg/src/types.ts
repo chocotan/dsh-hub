@@ -159,6 +159,8 @@ export interface CompactCatalogItem {
   c: Category;
   /** GitHub stars */
   st: number;
+  /** GitHub forks (optional if > 0) */
+  fk?: number;
   /** npm weekly downloads */
   dl: number;
   /** npm package name (optional) */

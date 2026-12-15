@@ -3,6 +3,7 @@ import type { SiteUrlHelper, SsgConfig } from '../config.js';
 import { escHtml } from '../html.js';
 import { getDictionary } from '../i18n.js';
 import { renderLayout } from './layout.js';
+import { renderViewToggle } from './table.js';
 
 export function renderSearchPage(params: {
   locale: UiLocale;
@@ -35,6 +36,8 @@ export function renderSearchPage(params: {
   data-search-page
   data-catalog-url="${escHtml(catalogJsonHref)}"
   data-plugin-base="${escHtml(pluginBase)}"
+  data-search-base="${escHtml(urls.localizedPath(locale, '/search/'))}"
+  data-cat-base="${escHtml(urls.localizedPath(locale, '/categories'))}"
   data-copy-label="${escHtml(dict.copyCmdShort)}"
   data-copied-label="${escHtml(dict.copied)}"
   data-stars-label="${escHtml(dict.stars)}"
@@ -60,7 +63,12 @@ export function renderSearchPage(params: {
     <button type="submit" class="btn-primary" style="height:40px;">${escHtml(dict.searchButton)}</button>
   </form>
 
-  <div id="search-status" class="mono muted" style="font-size:12.5px;margin-bottom:14px;"></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+    <div id="search-status" class="mono muted" style="font-size:12.5px;"></div>
+    ${renderViewToggle(locale)}
+  </div>
+
+  <div id="search-cards-panel" class="pcard-grid" style="display:none;"></div>
 
   <div id="search-table-panel" class="table-wrap" style="display:none;">
     <table class="data-table lb-table">

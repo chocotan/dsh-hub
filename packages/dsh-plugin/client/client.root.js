@@ -1421,6 +1421,42 @@ function StoreApp({
   import_react9.default.useEffect(() => {
     void loadSideData();
   }, [loadSideData]);
+  import_react9.default.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleTarget = async (rawTarget) => {
+      const target = rawTarget.trim();
+      if (!target) return;
+      setTab("discover");
+      setAiResult(null);
+      setQ(target);
+      try {
+        const res = await storeApi.getCatalog({ q: target, limit: 12 });
+        const lower = target.toLowerCase();
+        const exact = res.items.find(
+          (it) => it.npmName && it.npmName.toLowerCase() === lower || it.slug.toLowerCase() === lower || it.displayName.toLowerCase() === lower
+        ) ?? res.items[0];
+        if (exact) {
+          setInstallCandidate(exact);
+        }
+      } catch {
+      }
+    };
+    const win = window;
+    if (typeof win.__DSH_STORE_PENDING_INSTALL__ === "string" && win.__DSH_STORE_PENDING_INSTALL__) {
+      const pending = win.__DSH_STORE_PENDING_INSTALL__;
+      delete win.__DSH_STORE_PENDING_INSTALL__;
+      void handleTarget(pending);
+    }
+    const onDeepLink = (ev) => {
+      const detail2 = ev.detail;
+      if (detail2?.target) {
+        delete win.__DSH_STORE_PENDING_INSTALL__;
+        void handleTarget(detail2.target);
+      }
+    };
+    window.addEventListener("dsh-store:deep-link-install", onDeepLink);
+    return () => window.removeEventListener("dsh-store:deep-link-install", onDeepLink);
+  }, []);
   const handleAiSearch = async () => {
     const query = q.trim();
     if (!query) return;
@@ -2365,6 +2401,17 @@ function mountStoreStyles() {
 
 // src/client/index.ts
 var NS = "dsh-store";
+var DEEP_LINK_EVENT = "dsh-store:deep-link-install";
+function parseDeepLinkInstallHash(hash) {
+  const m = /dsh-plugin-install=([^&]+)/i.exec(hash || "");
+  if (!m || !m[1]) return null;
+  try {
+    const decoded = decodeURIComponent(m[1]).trim();
+    return decoded.length > 0 && decoded.length <= 200 ? decoded : null;
+  } catch {
+    return null;
+  }
+}
 function StoreIcon({ size = 16 }) {
   return import_react10.default.createElement(
     "svg",
@@ -2442,6 +2489,25 @@ function apply(ctx) {
   try {
     ctx.effect(() => mountStoreStyles(), "dsh-store: styles");
     ctx.effect(() => ctx.locale.register(NS, { zh, en, ja }), "dsh-store: locale");
+    ctx.effect(() => {
+      if (typeof window === "undefined") return () => {
+      };
+      const dispatchDeepLink = () => {
+        const target = parseDeepLinkInstallHash(window.location.hash);
+        if (!target) return;
+        try {
+          window.__DSH_STORE_PENDING_INSTALL__ = target;
+          const layout = ctx.get?.("layout");
+          layout?.selectPanel?.(NS);
+          window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { target } }));
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        } catch {
+        }
+      };
+      dispatchDeepLink();
+      window.addEventListener("hashchange", dispatchDeepLink);
+      return () => window.removeEventListener("hashchange", dispatchDeepLink);
+    }, "dsh-store: deep-link-install");
     const t = ctx.locale.bind(NS);
     ctx.slots.inject(
       "main",

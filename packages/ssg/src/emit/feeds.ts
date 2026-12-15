@@ -2,6 +2,7 @@ import { DSH_PRIMARY_CATEGORIES, type UiLocale } from '@dsh/core';
 import type { SiteUrlHelper } from '../config.js';
 import { escHtml } from '../html.js';
 import { getDictionary } from '../i18n.js';
+import { GUIDE_CHAPTERS, guidePath } from '../render/guide.js';
 import { articlePath, digestPath } from '../render/news.js';
 import { pickLocalizedTldr } from '../render/table.js';
 import type { SsgCatalogData } from '../types.js';
@@ -102,6 +103,19 @@ ${altXml}
   const homeAlts = urls.buildHreflangLinks('/', ['zh', 'en']);
   for (const loc of ['zh', 'en'] as const) {
     pushUrl(urls.absoluteLocalizedUrl(loc, '/'), homeAlts, today, 'daily', '1.0');
+  }
+
+  // DeepSeek Harness Practical Guide Hub & Evergreen Chapters (ZH, EN)
+  const guideHubAlts = urls.buildHreflangLinks('/guide/', ['zh', 'en']);
+  for (const loc of ['zh', 'en'] as const) {
+    pushUrl(urls.absoluteLocalizedUrl(loc, '/guide/'), guideHubAlts, today, 'weekly', '0.9');
+  }
+  for (const ch of GUIDE_CHAPTERS) {
+    const gp = guidePath(ch.slug);
+    const alts = urls.buildHreflangLinks(gp, ['zh', 'en']);
+    for (const loc of ['zh', 'en'] as const) {
+      pushUrl(urls.absoluteLocalizedUrl(loc, gp), alts, today, 'weekly', '0.88');
+    }
   }
 
   // Category pages (ZH, EN)
@@ -228,6 +242,7 @@ export function buildLlmsTxt(catalog: SsgCatalogData, urls: SiteUrlHelper): stri
     '## Key Endpoints',
     `- Chinese Storefront (中文, Default): ${urls.absoluteLocalizedUrl('zh', '/')}`,
     `- English Storefront (EN): ${urls.absoluteLocalizedUrl('en', '/')}`,
+    `- DeepSeek Harness Practical Guide (ZH / EN): ${urls.absoluteLocalizedUrl('zh', '/guide/')} , ${urls.absoluteLocalizedUrl('en', '/guide/')}`,
     `- AI News Hub (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/')} , ${urls.absoluteLocalizedUrl('zh', '/news/')}`,
     `- AI Daily Digest Archive (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/daily/')} , ${urls.absoluteLocalizedUrl('zh', '/news/daily/')}`,
     `- AI News RSS (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/feed.xml')} , ${urls.absoluteLocalizedUrl('zh', '/news/feed.xml')}`,

@@ -18,6 +18,7 @@ import {
 } from './emit/feeds.js';
 import { renderCategoryPage } from './render/category.js';
 import { preRenderPluginMarkdown, renderPluginDetailPage } from './render/detail.js';
+import { GUIDE_CHAPTERS, renderGuideChapterPage, renderGuideHubPage } from './render/guide.js';
 import { renderHomePage } from './render/home.js';
 import { renderLayout } from './render/layout.js';
 import {
@@ -213,6 +214,32 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
       }),
     );
 
+    emitFile(
+      `${prefix}guide/index.html`,
+      renderGuideHubPage({
+        locale,
+        urls,
+        config,
+        cssHref,
+        jsHref,
+      }),
+    );
+
+    for (const chapter of GUIDE_CHAPTERS) {
+      emitFile(
+        `${prefix}guide/${chapter.slug}/index.html`,
+        await renderGuideChapterPage({
+          locale,
+          chapter,
+          catalog,
+          urls,
+          config,
+          cssHref,
+          jsHref,
+        }),
+      );
+    }
+
     emitFile(`${prefix}feed.xml`, buildRssFeedXml(catalog, urls, locale));
 
     for (const stat of catalog.categories) {
@@ -338,7 +365,7 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     const abs = urls.absoluteUrl(targetPath);
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8" /><meta name="robots" content="noindex, follow" /><link rel="canonical" href="${abs}" /><meta http-equiv="refresh" content="0; url=${dest}" /><script>location.replace(${JSON.stringify(dest)}+location.search+location.hash);</script><title>Redirecting…</title></head><body><a href="${dest}">前往中文页面 →</a></body></html>`;
   };
-  for (const legacy of ['/', '/news/', '/news/daily/', '/search/', '/submit/']) {
+  for (const legacy of ['/', '/guide/', '/news/', '/news/daily/', '/search/', '/submit/']) {
     const outRel = legacy === '/' ? 'zh/index.html' : `zh${legacy}index.html`;
     emitFile(outRel, makeRedirectHtml(legacy));
   }

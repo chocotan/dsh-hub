@@ -138,7 +138,7 @@ async function discoverGitHubRecent(pushedSince) {
   ];
 
   for (const q of repoQueries) {
-    const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=30`;
+    const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=100`;
     const data = await fetchJson(url, headers);
     for (const r of data?.items ?? []) {
       if (!r.full_name || r.fork || r.archived) continue;
@@ -150,6 +150,8 @@ async function discoverGitHubRecent(pushedSince) {
           repo: r.name ?? r.full_name.split('/')[1],
           subpath: '',
           stars: Number(r.stargazers_count ?? 0),
+          forks: Number(r.forks_count ?? 0),
+          topics: Array.isArray(r.topics) ? r.topics.filter((t) => typeof t === 'string') : [],
           description: r.description ?? null,
           defaultBranch: r.default_branch ?? 'main',
           url: r.html_url,
@@ -227,6 +229,13 @@ async function verifyGithubDshBundle(cand) {
   const pkg = await fetchJson(pkgUrl);
   if (!pkg || !pkg.dsh?.bundle) return null; // Strict DSH bundle gatekeeper!
 
+  const mergedKeywords = Array.from(
+    new Set([
+      ...(Array.isArray(cand.topics) ? cand.topics : []),
+      ...(Array.isArray(pkg.keywords) ? pkg.keywords : []),
+    ].filter((k) => typeof k === 'string' && k.trim().length > 0).map((k) => k.trim().toLowerCase())),
+  ).slice(0, 10);
+
   return {
     displayName: pkg.name || (cand.subpath ? cand.subpath.split('/').pop() : cand.repo),
     version: typeof pkg.version === 'string' ? pkg.version : '0.0.0',
@@ -238,7 +247,8 @@ async function verifyGithubDshBundle(cand) {
     subpath: cand.subpath,
     repoUrl: cand.url,
     stars: cand.stars,
-    keywords: Array.isArray(pkg.keywords) ? pkg.keywords.filter((k) => typeof k === 'string').slice(0, 6) : [],
+    forks: Number(cand.forks ?? 0),
+    keywords: mergedKeywords,
     cliCmd: cand.subpath
       ? `dsh plugin --profile web add "github:${cand.owner}/${cand.repo}#path:/${cand.subpath}"`
       : `dsh plugin --profile web add github:${cand.owner}/${cand.repo}`,
@@ -333,7 +343,7 @@ async function main() {
       sync_locked_until, ai_status, status, created_at, updated_at
     ) VALUES (
       @id, @slug, @display_name, @search_key, @owner, @repo, @subpath, @repo_url,
-      @description, @license, 'main', @stars, 0, 0,
+      @description, @license, 'main', @stars, @forks, 0,
       @latest_version, @latest_published_at, 50, @next_check_at,
       0, 'pending', 'active', @now, @now
     )
@@ -398,6 +408,7 @@ async function main() {
         description: item.description ?? null,
         license: item.license ?? null,
         stars: item.stars ?? 0,
+        forks: item.forks ?? 0,
         latest_version: item.version ?? null,
         latest_published_at: item.publishedAt ?? now,
         next_check_at: now + 3600,

@@ -13,6 +13,7 @@ export function toCompactCatalogItem(p: SsgPluginRecord, locale: UiLocale): Comp
   };
   if (p.npmPackageName) item.npm = p.npmPackageName;
   if (p.owner && p.repo) item.gh = `${p.owner}/${p.repo}`;
+  if (p.forks > 0) item.fk = p.forks;
   if (p.subpath) item.sub = p.subpath;
   if (p.latestVersion) item.v = p.latestVersion;
   if (p.defaultBranch && p.defaultBranch !== 'main') item.br = p.defaultBranch;

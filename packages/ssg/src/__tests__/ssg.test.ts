@@ -274,11 +274,35 @@ describe('@dsh/ssg static site generator', () => {
     expect(tinyZh).toContain('https://github.com/alice/dsh-plugin-store/issues/new?');
     expect(tinyZh).toContain('translate-request');
 
-    // Sitemap quality gate: includes high-signal hero (root Chinese + /en/), excludes 2-star tiny-tool
+    // Sitemap quality gate: includes high-signal hero (root Chinese + /en/) and /guide/ chapters, excludes 2-star tiny-tool
     const sitemap = readFileSync(join(outDir, 'sitemap.xml'), 'utf8');
     expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/plugins/acme/dsh-hero/');
     expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/en/plugins/acme/dsh-hero/');
+    expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/guide/');
+    expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/guide/install-store/');
     expect(sitemap).not.toContain('bob/tiny-tool');
+
+    // Homepage defaults to 3-column store cards + view toggle + project tags + own prebuilt .tgz command
+    const homeZh = readFileSync(join(outDir, 'index.html'), 'utf8');
+    expect(homeZh).toContain('pcard-grid');
+    expect(homeZh).toContain('data-view-mode="cards"');
+    expect(homeZh).toContain('data-view-mode="table"');
+    expect(homeZh).toContain('dsh-store-plugin-latest.tgz');
+    expect(homeZh).toContain('pcard-tag');
+
+    // Detail page includes owner avatar, project tags strip, and local DSH deep-link button
+    expect(heroZh).toContain('avatars.githubusercontent.com/acme');
+    expect(heroZh).toContain('detail-tags-strip');
+    expect(heroZh).toContain('data-dsh-deeplink-btn');
+    expect(heroZh).toContain('#dsh-plugin-install=');
+
+    // Guide hub & chapters rendered in both ZH and EN
+    const guideZh = readFileSync(join(outDir, 'guide/index.html'), 'utf8');
+    const guideStoreZh = readFileSync(join(outDir, 'guide/install-store/index.html'), 'utf8');
+    const guideEn = readFileSync(join(outDir, 'en/guide/index.html'), 'utf8');
+    expect(guideZh).toContain('DeepSeek Harness 实战指南');
+    expect(guideStoreZh).toContain('dsh-store-plugin-latest.tgz');
+    expect(guideEn).toContain('DeepSeek Harness Practical Guide');
 
     // Compact catalog JSON contains both plugins for instant client search
     const catalogZh = JSON.parse(readFileSync(join(outDir, 'data/catalog.zh.json'), 'utf8')) as Array<{

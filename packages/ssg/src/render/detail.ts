@@ -6,6 +6,8 @@ import {
   escHtml,
   formatCompactNumber,
   formatDateShort,
+  formatRelativeTime,
+  githubAvatarUrl,
 } from '../html.js';
 import { getDictionary, localeToReadmeLang } from '../i18n.js';
 import { buildOgImageUrl, buildPluginDetailJsonLd, buildPluginSeoKeywords } from '../seo.js';
@@ -250,18 +252,31 @@ export function renderPluginDetailPage(params: {
   const jsonLd = buildPluginDetailJsonLd({ plugin, canonicalUrl, locale, urls });
 
   const copyIconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+  const deepLinkTarget = plugin.npmPackageName || plugin.slug;
+  const storeGuideHref = urls.localizedPath(locale, '/guide/install-store/');
+  const ownerAvatar = githubAvatarUrl(plugin.owner, 96);
+  const avatarInitial = escHtml((plugin.displayName || plugin.slug || 'P').slice(0, 1).toUpperCase());
+  const relUpdated = formatRelativeTime(plugin.latestPublishedAt || plugin.updatedAt, locale);
+  const allTags = (plugin.insights?.tags ?? []).filter((t) => Boolean(t && t.trim())).slice(0, 12);
 
   const installSectionHtml = `<section class="install-section" data-tab-group="install">
   <div class="sec-bar">
     <h2 class="sec-bar-title" style="margin:0;">${isZh ? `安装 ${escHtml(plugin.displayName)}` : `Install ${escHtml(plugin.displayName)}`}</h2>
-    ${
-      secondaryGithubCmd
-        ? `<div class="seg-switch">
-      <button type="button" class="seg-btn active" data-tab-target="install-npm">npm</button>
-      <button type="button" class="seg-btn" data-tab-target="install-gh">GitHub</button>
-    </div>`
-        : `<span class="mono muted" style="font-size:11.5px;">${npmInstallCmd ? 'npm' : 'GitHub'}</span>`
-    }
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      ${
+        plugin.npmPackageName
+          ? `<span class="status-pass">${isZh ? 'npm 已验证' : 'npm verified'}</span>`
+          : `<span class="source-gh">${isZh ? 'GitHub 默认分支' : 'GitHub source'}</span>`
+      }
+      ${
+        secondaryGithubCmd
+          ? `<div class="seg-switch">
+        <button type="button" class="seg-btn active" data-tab-target="install-npm">npm</button>
+        <button type="button" class="seg-btn" data-tab-target="install-gh">GitHub</button>
+      </div>`
+          : ''
+      }
+    </div>
   </div>
   <div class="tab-panel active" id="install-npm">
     <div class="cmd-box">
@@ -287,6 +302,28 @@ export function renderPluginDetailPage(params: {
   </div>`
       : ''
   }
+  <div class="dsh-deeplink-bar">
+    <a
+      class="btn-dsh-install"
+      href="http://127.0.0.1:3080/#dsh-plugin-install=${encodeURIComponent(deepLinkTarget)}"
+      target="_blank"
+      rel="noopener noreferrer"
+      data-dsh-deeplink-btn
+      data-install-target="${escHtml(deepLinkTarget)}"
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+      <span>${isZh ? '在本地 DSH 中安装 ↗' : 'Install in Local DSH ↗'}</span>
+    </a>
+    <button
+      type="button"
+      class="dsh-port-btn mono"
+      data-dsh-port-btn
+      title="${isZh ? '修改本地 DSH Web 端口（默认 3080）' : 'Configure local DSH Web port (default 3080)'}"
+    >127.0.0.1:<span data-dsh-port-val>3080</span> ⚙</button>
+    <span class="dsh-deeplink-note">
+      ${isZh ? `需在本地运行 <code>dsh web</code> 并已安装 <a class="link" href="${escHtml(storeGuideHref)}">DSH 插件商店</a>` : `Requires local <code>dsh web</code> with <a class="link" href="${escHtml(storeGuideHref)}">DSH Store plugin</a>`}
+    </span>
+  </div>
 </section>`;
 
   const docsSectionHtml =
@@ -456,13 +493,36 @@ export function renderPluginDetailPage(params: {
   </nav>
 
   <header class="detail-header">
-    <h1 class="detail-title">
-      ${plugin.owner ? `<span class="detail-owner">${escHtml(plugin.owner)}/</span>` : ''}${escHtml(plugin.displayName)}
-    </h1>
-    <div class="detail-subline">
-      <a class="detail-chip" href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${escHtml(categoryLabel)}${plugin.latestVersion ? ` · v${escHtml(plugin.latestVersion)}` : ''}</a>
+    <div class="detail-title-row">
+      ${
+        ownerAvatar
+          ? `<img class="detail-avatar" src="${escHtml(ownerAvatar)}" alt="${escHtml(plugin.owner ?? plugin.displayName)}" width="48" height="48" loading="eager" decoding="async" />`
+          : `<span class="detail-avatar detail-avatar-fallback" aria-hidden="true">${avatarInitial}</span>`
+      }
+      <div>
+        <h1 class="detail-title">
+          ${plugin.owner ? `<span class="detail-owner">${escHtml(plugin.owner)}/</span>` : ''}${escHtml(plugin.displayName)}
+        </h1>
+        <div class="detail-subline">
+          <a class="detail-chip" href="${escHtml(urls.localizedPath(locale, `/categories/${plugin.category}/`))}">${escHtml(categoryLabel)}${plugin.latestVersion ? ` · v${escHtml(plugin.latestVersion)}` : ''}</a>
+          ${relUpdated && relUpdated !== '—' ? `<span class="detail-rel-time mono">${isZh ? `更新于 ${escHtml(relUpdated)}` : `Updated ${escHtml(relUpdated)}`}</span>` : ''}
+        </div>
+      </div>
     </div>
     ${cleanLead ? `<p class="detail-lead">${escHtml(cleanLead)}</p>` : ''}
+    ${
+      allTags.length > 0
+        ? `<div class="detail-tags-strip" aria-label="${isZh ? '项目标签' : 'Project Tags'}">
+      <span class="detail-tags-label">${isZh ? '项目标签' : 'Topics'}</span>
+      ${allTags
+        .map(
+          (tag) =>
+            `<a class="tag-item" href="${escHtml(urls.localizedPath(locale, '/search/'))}?q=${encodeURIComponent(tag)}">#${escHtml(tag)}</a>`,
+        )
+        .join('')}
+    </div>`
+        : ''
+    }
   </header>
 
   <div class="detail-grid">
@@ -531,9 +591,18 @@ export function renderPluginDetailPage(params: {
           : ''
       }
 
+      ${
+        plugin.forks > 0
+          ? `<div>
+        <div class="rail-label">GitHub Forks</div>
+        <div class="rail-val">${escHtml(formatCompactNumber(plugin.forks).toUpperCase())}</div>
+      </div>`
+          : ''
+      }
+
       <div>
-        <div class="rail-label">${isZh ? '最近发布' : 'Published'}</div>
-        <div class="rail-val">${escHtml(formatDateShort(plugin.latestPublishedAt))}</div>
+        <div class="rail-label">${isZh ? '最近更新' : 'Last Updated'}</div>
+        <div class="rail-val">${escHtml(formatDateShort(plugin.latestPublishedAt || plugin.updatedAt))}${relUpdated && relUpdated !== '—' ? ` <span class="muted" style="font-size:12px;font-weight:400;">(${escHtml(relUpdated)})</span>` : ''}</div>
       </div>
 
       <div>

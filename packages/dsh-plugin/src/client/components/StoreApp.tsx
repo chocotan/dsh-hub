@@ -147,6 +147,51 @@ export function StoreApp({
     void loadSideData();
   }, [loadSideData]);
 
+  // Handle Web -> Local DSH deep-link install requests (`#dsh-plugin-install=<slug-or-pkg>`)
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleTarget = async (rawTarget: string) => {
+      const target = rawTarget.trim();
+      if (!target) return;
+      setTab('discover');
+      setAiResult(null);
+      setQ(target);
+      try {
+        const res = await storeApi.getCatalog({ q: target, limit: 12 });
+        const lower = target.toLowerCase();
+        const exact =
+          res.items.find(
+            (it) =>
+              (it.npmName && it.npmName.toLowerCase() === lower) ||
+              it.slug.toLowerCase() === lower ||
+              it.displayName.toLowerCase() === lower,
+          ) ?? res.items[0];
+        if (exact) {
+          setInstallCandidate(exact);
+        }
+      } catch {
+        // search bar already prefilled with target
+      }
+    };
+
+    const win = window as unknown as Record<string, unknown>;
+    if (typeof win.__DSH_STORE_PENDING_INSTALL__ === 'string' && win.__DSH_STORE_PENDING_INSTALL__) {
+      const pending = win.__DSH_STORE_PENDING_INSTALL__;
+      delete win.__DSH_STORE_PENDING_INSTALL__;
+      void handleTarget(pending);
+    }
+
+    const onDeepLink = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ target?: string }>).detail;
+      if (detail?.target) {
+        delete win.__DSH_STORE_PENDING_INSTALL__;
+        void handleTarget(detail.target);
+      }
+    };
+    window.addEventListener('dsh-store:deep-link-install', onDeepLink);
+    return () => window.removeEventListener('dsh-store:deep-link-install', onDeepLink);
+  }, []);
+
   const handleAiSearch = async () => {
     const query = q.trim();
     if (!query) return;

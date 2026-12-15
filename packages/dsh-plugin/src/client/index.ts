@@ -5,6 +5,22 @@ import { en, ja, normalizeLang, zh } from './locales.js';
 import { mountStoreStyles } from './styles.js';
 
 const NS = 'dsh-store';
+const DEEP_LINK_EVENT = 'dsh-store:deep-link-install';
+
+interface LayoutServiceLike {
+  selectPanel?(id: string): void;
+}
+
+function parseDeepLinkInstallHash(hash: string): string | null {
+  const m = /dsh-plugin-install=([^&]+)/i.exec(hash || '');
+  if (!m || !m[1]) return null;
+  try {
+    const decoded = decodeURIComponent(m[1]).trim();
+    return decoded.length > 0 && decoded.length <= 200 ? decoded : null;
+  } catch {
+    return null;
+  }
+}
 
 interface ThemeEntry {
   id: string;
@@ -141,6 +157,27 @@ export function apply(ctx: StoreClientContext): void {
     // P0-6: Every registration & style mount is owned by ctx.effect so HMR reloads cleanly
     ctx.effect(() => mountStoreStyles(), 'dsh-store: styles');
     ctx.effect(() => ctx.locale.register(NS, { zh, en, ja }), 'dsh-store: locale');
+
+    // Web -> Local DSH one-click install deep link (`#dsh-plugin-install=<slug-or-pkg>`)
+    ctx.effect(() => {
+      if (typeof window === 'undefined') return () => {};
+      const dispatchDeepLink = () => {
+        const target = parseDeepLinkInstallHash(window.location.hash);
+        if (!target) return;
+        try {
+          (window as unknown as Record<string, unknown>).__DSH_STORE_PENDING_INSTALL__ = target;
+          const layout = ctx.get?.('layout') as LayoutServiceLike | undefined;
+          layout?.selectPanel?.(NS);
+          window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { target } }));
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch {
+          // ignore
+        }
+      };
+      dispatchDeepLink();
+      window.addEventListener('hashchange', dispatchDeepLink);
+      return () => window.removeEventListener('hashchange', dispatchDeepLink);
+    }, 'dsh-store: deep-link-install');
 
     const t = ctx.locale.bind(NS);
 

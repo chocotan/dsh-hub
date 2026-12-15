@@ -6,7 +6,10 @@ import { buildHomeJsonLd, buildOgImageUrl, getHomeFaqs } from '../seo.js';
 import type { SsgCatalogData } from '../types.js';
 import { renderLayout } from './layout.js';
 import { articlePath, digestPath, getNewsCategoryLabel } from './news.js';
-import { renderPluginTable } from './table.js';
+import { renderPluginListing, renderViewToggle } from './table.js';
+
+const STORE_PREBUILT_TGZ_CMD =
+  'dsh plugin --profile web add https://github.com/chocotan/dsh-hub/releases/download/dsh-plugin-latest/dsh-store-plugin-latest.tgz';
 
 export function renderHomePage(params: {
   locale: UiLocale;
@@ -63,6 +66,31 @@ export function renderHomePage(params: {
         )}</a>`,
     )
     .join('\n');
+
+  // Compute top popular project tags dynamically across the catalog
+  const tagFreq = new Map<string, number>();
+  for (const p of catalog.plugins) {
+    for (const rawTag of p.insights?.tags ?? []) {
+      const t = rawTag.trim().toLowerCase();
+      if (!t || t.length < 2 || t.length > 22 || t === 'dsh' || t === 'dsh-plugin' || t === 'deepseek-harness') continue;
+      tagFreq.set(t, (tagFreq.get(t) ?? 0) + 1);
+    }
+  }
+  const hotTags = Array.from(tagFreq.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10);
+  const hotTagsHtml =
+    hotTags.length > 0
+      ? `<div class="hot-tags-row" aria-label="${locale === 'zh' ? '热门项目标签' : 'Popular Tags'}">
+    <span class="hot-tags-label">${locale === 'zh' ? '热门标签' : 'Tags'}</span>
+    ${hotTags
+      .map(
+        ([tag, cnt]) =>
+          `<a class="hot-tag-chip" href="${escHtml(searchAction)}?q=${encodeURIComponent(tag)}">#${escHtml(tag)} <span class="mono muted">${cnt}</span></a>`,
+      )
+      .join('')}
+  </div>`
+      : '';
 
   const allCatPopoverItems = catalog.categories
     .map(
@@ -152,14 +180,17 @@ export function renderHomePage(params: {
   </div>
   <div class="hero-install-col">
     <div class="micro-label">
-      <span>${escHtml(dict.tryItNow)}</span>
-      <button type="button" class="micro-link mono" data-copy-text="${escHtml(indexUrl)}" data-label-copy="index.json ↗" data-label-copied="${escHtml(dict.copied)}">
-        <span class="copy-label">index.json ↗</span>
-      </button>
+      <span>${locale === 'zh' ? '装进 DSH 客户端 · 原生插件商店 (123 KB)' : 'INSTALL DSH STORE PLUGIN (123 KB)'}</span>
+      <span style="display:inline-flex;gap:10px;align-items:center;">
+        <a class="micro-link" href="${escHtml(urls.localizedPath(locale, '/guide/install-store/'))}">${locale === 'zh' ? '安装教程 →' : 'Guide →'}</a>
+        <button type="button" class="micro-link mono" data-copy-text="${escHtml(indexUrl)}" data-label-copy="index.json ↗" data-label-copied="${escHtml(dict.copied)}">
+          <span class="copy-label">index.json ↗</span>
+        </button>
+      </span>
     </div>
     <div class="cmd-box">
-      <code><span class="cmd-prefix">$</span>dsh plugin --profile web add dshmarket</code>
-      <button type="button" class="copy-btn" title="${escHtml(dict.copy)}" data-copy-text="dsh plugin --profile web add dshmarket" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+      <code><span class="cmd-prefix">$</span>${escHtml(STORE_PREBUILT_TGZ_CMD)}</code>
+      <button type="button" class="copy-btn" title="${escHtml(dict.copy)}" data-copy-text="${escHtml(STORE_PREBUILT_TGZ_CMD)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         <span class="copy-label">${escHtml(dict.copy)}</span>
       </button>
@@ -180,12 +211,15 @@ ${newsTickerHtml}
     <kbd class="kbd-hint mono">/</kbd>
     <div id="hero-search-dropdown" class="search-dropdown" data-catalog-url="${escHtml(catalogJsonHref)}" data-plugin-base="${escHtml(pluginBase)}"></div>
   </form>
+  ${hotTagsHtml}
 </section>
 
 <div
   data-catalog-listing
   data-catalog-url="${escHtml(catalogJsonHref)}"
   data-plugin-base="${escHtml(pluginBase)}"
+  data-search-base="${escHtml(searchAction)}"
+  data-cat-base="${escHtml(urls.localizedPath(locale, '/categories'))}"
   data-copy-label="${escHtml(dict.copyCmdShort)}"
   data-copied-label="${escHtml(dict.copied)}"
   data-stars-label="${escHtml(dict.stars)}"
@@ -219,10 +253,11 @@ ${newsTickerHtml}
           ${allCatPopoverItems}
         </div>
       </details>
+      ${renderViewToggle(locale)}
     </div>
   </div>
 
-  ${renderPluginTable({ plugins: top50, locale, urls, startRank: 1 })}
+  ${renderPluginListing({ plugins: top50, locale, urls, startRank: 1 })}
 
   ${
     totalPages > 1

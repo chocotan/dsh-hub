@@ -21,6 +21,23 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const d = new Date(sec * 1000);
     return Number.isNaN(d.getTime()) ? '—' : d.toISOString().slice(0, 10);
   };
+  const fmtRel = (sec, locale) => {
+    if (!sec) return '';
+    const diff = Math.max(0, Math.floor(Date.now() / 1000) - sec);
+    if (diff < 3600) return locale === 'zh' ? '刚刚更新' : 'just now';
+    const h = Math.floor(diff / 3600);
+    if (h < 24) return locale === 'zh' ? h + ' 小时前' : h + 'h ago';
+    const d = Math.floor(h / 24);
+    if (d < 30) return locale === 'zh' ? d + ' 天前' : d + 'd ago';
+    const m = Math.floor(d / 30);
+    if (m < 12) return locale === 'zh' ? m + ' 个月前' : m + 'mo ago';
+    return locale === 'zh' ? Math.floor(m / 12) + ' 年前' : Math.floor(m / 12) + 'y ago';
+  };
+  const ownerFromItem = (item) => {
+    const src = item.gh || item.s || '';
+    const part = src.split('/')[0] || '';
+    return /^[a-zA-Z0-9-]+$/.test(part) ? part : '';
+  };
   const dshCmd = (item) => {
     if (item.npm) return 'dsh plugin --profile web add ' + item.npm;
     if (item.gh) {
@@ -237,6 +254,52 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     return catalogCache.get(url);
   };
 
+  const renderCardsHtml = (items, opts) => {
+    const { pluginBase, searchBase, catBase, copyLabel, copiedLabel, starsLabel, locale } = opts;
+    return items.map((p) => {
+      const href = pluginBase + '/' + p.s.split('/').map(encodeURIComponent).join('/') + '/';
+      const cmd = dshCmd(p);
+      const sourcePill = p.npm ? '<span class="status-pass">npm</span>' : '<span class="source-gh">github</span>';
+      const owner = ownerFromItem(p);
+      const initial = esc((p.n || p.s || 'P').slice(0, 1).toUpperCase());
+      const avatarHtml = owner
+        ? '<img class="pcard-avatar" src="https://avatars.githubusercontent.com/' + encodeURIComponent(owner) + '?s=64" alt="' + esc(owner) + '" width="38" height="38" loading="lazy" decoding="async" />'
+        : '<span class="pcard-avatar pcard-avatar-fallback" aria-hidden="true">' + initial + '</span>';
+      const tags = Array.isArray(p.t) ? p.t.filter((x) => x && String(x).length <= 24).slice(0, 3) : [];
+      const tagsHtml = tags.length
+        ? '<div class="pcard-tags">' + tags.map((tag) => '<a class="pcard-tag" href="' + esc(searchBase) + '?q=' + encodeURIComponent(tag) + '">#' + esc(tag) + '</a>').join('') + '</div>'
+        : '';
+      const rel = fmtRel(p.p, locale);
+      const metric2 = p.dl > 0 ? '<span class="pcard-metric">' + fmtNum(p.dl) + '/wk</span>' : (rel ? '<span class="pcard-metric">' + esc(rel) + '</span>' : '');
+      const desc = p.d || (locale === 'zh' ? 'DeepSeek Harness 开源社区插件。' : 'Open-source plugin for DeepSeek Harness.');
+      const catHref = (catBase || '/categories') + '/' + encodeURIComponent(p.c || 'other') + '/';
+      return (
+        '<article class="pcard">' +
+          '<div class="pcard-top">' +
+            '<a class="pcard-cat" href="' + esc(catHref) + '">' + esc(p.c || 'other') + '</a>' +
+            '<div class="pcard-badges">' + sourcePill + (p.v ? '<span class="ver-tag mono">v' + esc(p.v) + '</span>' : '') + '</div>' +
+          '</div>' +
+          '<a class="pcard-head" href="' + esc(href) + '">' +
+            avatarHtml +
+            '<div class="pcard-title-wrap">' +
+              '<h3 class="pcard-title">' + esc(p.n) + '</h3>' +
+              '<div class="pcard-slug mono">' + esc(p.s) + '</div>' +
+            '</div>' +
+          '</a>' +
+          '<p class="pcard-desc">' + esc(desc) + '</p>' +
+          tagsHtml +
+          '<div class="pcard-foot">' +
+            '<div class="pcard-metrics mono">' +
+              '<span class="pcard-metric" title="' + esc(starsLabel) + '"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> ' + fmtNum(p.st) + '</span>' +
+              metric2 +
+            '</div>' +
+            '<button type="button" class="copy-btn row-copy" title="' + esc(cmd) + '" data-copy-text="' + esc(cmd) + '" data-label-copy="' + esc(copyLabel) + '" data-label-copied="' + esc(copiedLabel) + '"><span class="copy-label">' + esc(copyLabel) + '</span></button>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+  };
+
   const renderRowsHtml = (items, opts) => {
     const { pluginBase, startRank, copyLabel, copiedLabel, starsLabel } = opts;
     return items.map((p, idx) => {
@@ -337,11 +400,25 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     });
   }
 
-  // 8. Interactive Listing Controller (Home & Category pages)
+  // 8. Interactive Listing Controller (Home & Category pages — Card + Table dual view)
+  const readSavedView = () => {
+    try {
+      const v = localStorage.getItem('dsh-view-mode');
+      return v === 'table' || v === 'cards' ? v : 'cards';
+    } catch {
+      return 'cards';
+    }
+  };
+  const saveView = (v) => {
+    try { localStorage.setItem('dsh-view-mode', v); } catch {}
+  };
+
   const listingRoot = document.querySelector('[data-catalog-listing]');
   if (listingRoot) {
     const catalogUrl = listingRoot.getAttribute('data-catalog-url') || '';
     const pluginBase = listingRoot.getAttribute('data-plugin-base') || '/plugins';
+    const searchBase = listingRoot.getAttribute('data-search-base') || '/search/';
+    const catBase = listingRoot.getAttribute('data-cat-base') || '/categories';
     const copyLabel = listingRoot.getAttribute('data-copy-label') || 'Copy dsh';
     const copiedLabel = listingRoot.getAttribute('data-copied-label') || 'Copied';
     const starsLabel = listingRoot.getAttribute('data-stars-label') || 'Stars';
@@ -349,9 +426,21 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const locale = listingRoot.getAttribute('data-locale') || 'en';
     const pageSize = 50;
 
-    const state = { sort: 'popular', npmOnly: false, recent7d: false, page: 1 };
+    const state = { sort: 'popular', npmOnly: false, recent7d: false, page: 1, view: readSavedView() };
+    const cardsBox = listingRoot.querySelector('[data-cards-container]');
+    const tableBox = listingRoot.querySelector('[data-table-container]');
+    const cardsGrid = cardsBox ? cardsBox.querySelector('.pcard-grid') : null;
     const tbody = listingRoot.querySelector('tbody');
     const pager = document.getElementById('catalog-pager');
+
+    const syncViewVisibility = () => {
+      if (cardsBox) cardsBox.style.display = state.view === 'cards' ? '' : 'none';
+      if (tableBox) tableBox.style.display = state.view === 'table' ? '' : 'none';
+      listingRoot.querySelectorAll('[data-view-mode]').forEach((b) =>
+        b.classList.toggle('active', b.getAttribute('data-view-mode') === state.view),
+      );
+    };
+    syncViewVisibility();
 
     const renderPage = async () => {
       const all = await loadCatalog(catalogUrl);
@@ -367,6 +456,11 @@ ${CLIENT_GFM_RENDERER_SOURCE}
       const start = (state.page - 1) * pageSize;
       const slice = sorted.slice(start, start + pageSize);
 
+      if (cardsGrid) {
+        cardsGrid.innerHTML = slice.length
+          ? renderCardsHtml(slice, { pluginBase, searchBase, catBase, copyLabel, copiedLabel, starsLabel, locale })
+          : '<div class="empty-state muted" style="grid-column:1/-1;">' + esc(noResults) + '</div>';
+      }
       if (tbody) {
         tbody.innerHTML = slice.length
           ? renderRowsHtml(slice, { pluginBase, startRank: start + 1, copyLabel, copiedLabel, starsLabel })
@@ -385,6 +479,16 @@ ${CLIENT_GFM_RENDERER_SOURCE}
           (state.page < totalPages ? '<button type="button" class="pill" data-page-delta="1">' + nextTxt + ' →</button>' : '');
       }
     };
+
+    listingRoot.querySelectorAll('[data-view-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-view-mode');
+        if (mode !== 'cards' && mode !== 'table') return;
+        state.view = mode;
+        saveView(mode);
+        syncViewVisibility();
+      });
+    });
 
     listingRoot.querySelectorAll('[data-sort]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -422,11 +526,13 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     }
   }
 
-  // 9. Client-side Instant Search Page
+  // 9. Client-side Instant Search Page (Card + Table dual view)
   const searchPage = document.querySelector('[data-search-page]');
   if (searchPage) {
     const catalogUrl = searchPage.getAttribute('data-catalog-url') || '';
     const pluginBase = searchPage.getAttribute('data-plugin-base') || '/plugins';
+    const searchBase = searchPage.getAttribute('data-search-base') || '/search/';
+    const catBase = searchPage.getAttribute('data-cat-base') || '/categories';
     const copyLabel = searchPage.getAttribute('data-copy-label') || 'Copy dsh';
     const copiedLabel = searchPage.getAttribute('data-copied-label') || 'Copied';
     const starsLabel = searchPage.getAttribute('data-stars-label') || 'Stars';
@@ -440,9 +546,19 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const statusEl = document.getElementById('search-status');
     const tbody = document.getElementById('search-tbody');
     const tablePanel = document.getElementById('search-table-panel');
+    const cardsPanel = document.getElementById('search-cards-panel');
     const pager = document.getElementById('search-pager');
     const pageSize = 50;
     let curPage = 1;
+    let searchView = readSavedView();
+
+    const syncSearchView = () => {
+      if (cardsPanel) cardsPanel.style.display = searchView === 'cards' ? '' : 'none';
+      if (tablePanel) tablePanel.style.display = searchView === 'table' ? '' : 'none';
+      searchPage.querySelectorAll('[data-view-mode]').forEach((b) =>
+        b.classList.toggle('active', b.getAttribute('data-view-mode') === searchView),
+      );
+    };
 
     const params = new URLSearchParams(window.location.search);
     if (qInput && params.get('q')) qInput.value = params.get('q');
@@ -486,12 +602,17 @@ ${CLIENT_GFM_RENDERER_SOURCE}
           ? '共找到 <strong style="color:var(--accent);">' + sorted.length.toLocaleString() + '</strong> 个插件' + (q ? '（关键词：<code>' + esc(q) + '</code>）' : '')
           : 'Found <strong style="color:var(--accent);">' + sorted.length.toLocaleString() + '</strong> plugins' + (q ? ' for <code>' + esc(q) + '</code>' : '');
       }
-      if (tablePanel) tablePanel.style.display = '';
+      if (cardsPanel) {
+        cardsPanel.innerHTML = slice.length
+          ? renderCardsHtml(slice, { pluginBase, searchBase, catBase, copyLabel, copiedLabel, starsLabel, locale })
+          : '<div class="empty-state muted" style="grid-column:1/-1;">' + esc(noResults) + '</div>';
+      }
       if (tbody) {
         tbody.innerHTML = slice.length
           ? renderRowsHtml(slice, { pluginBase, startRank: start + 1, copyLabel, copiedLabel, starsLabel })
           : '<tr><td colspan="5" style="text-align:center;padding:36px;" class="muted">' + esc(noResults) + '</td></tr>';
       }
+      syncSearchView();
       if (pager) {
         if (totalPages <= 1) {
           pager.innerHTML = '';
@@ -505,6 +626,16 @@ ${CLIENT_GFM_RENDERER_SOURCE}
         }
       }
     };
+
+    searchPage.querySelectorAll('[data-view-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-view-mode');
+        if (mode !== 'cards' && mode !== 'table') return;
+        searchView = mode;
+        saveView(mode);
+        syncSearchView();
+      });
+    });
 
     let debounce = null;
     if (form) form.addEventListener('submit', (e) => { e.preventDefault(); curPage = 1; runSearch(true); });
@@ -522,6 +653,40 @@ ${CLIENT_GFM_RENDERER_SOURCE}
       });
     }
     runSearch(false);
+  }
+
+  // 9b. Local DSH Web Deep-Link ("Install in Local DSH") + customizable port
+  const dlBtn = document.querySelector('[data-dsh-deeplink-btn]');
+  const portBtn = document.querySelector('[data-dsh-port-btn]');
+  if (dlBtn) {
+    const target = dlBtn.getAttribute('data-install-target') || '';
+    const getPort = () => {
+      try {
+        const p = localStorage.getItem('dsh-local-port');
+        if (p && /^\d{2,5}$/.test(p)) return p;
+      } catch {}
+      return '3080';
+    };
+    const applyPort = (port) => {
+      dlBtn.setAttribute('href', 'http://127.0.0.1:' + port + '/#dsh-plugin-install=' + encodeURIComponent(target));
+      const valEl = document.querySelector('[data-dsh-port-val]');
+      if (valEl) valEl.textContent = port;
+    };
+    applyPort(getPort());
+    if (portBtn) {
+      portBtn.addEventListener('click', () => {
+        const isZh = document.documentElement.lang && document.documentElement.lang.toLowerCase().startsWith('zh');
+        const next = window.prompt(
+          isZh ? '输入本地 dsh web 监听端口（默认 3080）：' : 'Enter local dsh web port (default 3080):',
+          getPort(),
+        );
+        if (next && /^\d{2,5}$/.test(next.trim())) {
+          const clean = next.trim();
+          try { localStorage.setItem('dsh-local-port', clean); } catch {}
+          applyPort(clean);
+        }
+      });
+    }
   }
 
   // 10. Static Submit Form -> Pre-filled GitHub Issue

@@ -1,6 +1,13 @@
 import type { UiLocale } from '@dsh/core';
 import type { SiteUrlHelper } from '../config.js';
-import { buildDshInstallCommand, escHtml, formatCompactNumber, formatDateShort } from '../html.js';
+import {
+  buildDshInstallCommand,
+  escHtml,
+  formatCompactNumber,
+  formatDateShort,
+  formatRelativeTime,
+  githubAvatarUrl,
+} from '../html.js';
 import { getDictionary } from '../i18n.js';
 import type { SsgPluginRecord } from '../types.js';
 
@@ -12,6 +19,123 @@ export function pickLocalizedTldr(p: SsgPluginRecord, locale: UiLocale): string 
     return p.insights?.tldrJa || p.insights?.tldrEn || p.description || '';
   }
   return p.insights?.tldrEn || p.description || '';
+}
+
+function buildItemCommand(p: SsgPluginRecord): string {
+  return buildDshInstallCommand({
+    cliSnippet: p.versions[0]?.installSnippets.cli ?? null,
+    tgzUrl: p.versions[0]?.installSnippets.tgz ?? null,
+    npmPackageName: p.npmPackageName,
+    owner: p.owner,
+    repo: p.repo,
+    subpath: p.subpath,
+    defaultBranch: p.defaultBranch,
+    slug: p.slug,
+    displayName: p.displayName,
+  });
+}
+
+function encodePluginHref(urls: SiteUrlHelper, locale: UiLocale, slug: string): string {
+  const encodedSlug = slug
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  return urls.localizedPath(locale, `/plugins/${encodedSlug}/`);
+}
+
+export function renderPluginCards(params: {
+  plugins: readonly SsgPluginRecord[];
+  locale: UiLocale;
+  urls: SiteUrlHelper;
+  gridId?: string;
+}): string {
+  const { plugins, locale, urls, gridId } = params;
+  const dict = getDictionary(locale);
+  const searchBase = urls.localizedPath(locale, '/search/');
+
+  if (plugins.length === 0) {
+    return `<div class="empty-state muted">${escHtml(dict.noResults)}</div>`;
+  }
+
+  const cards = plugins
+    .map((p) => {
+      const href = encodePluginHref(urls, locale, p.slug);
+      const tldr = pickLocalizedTldr(p, locale);
+      const dshCmd = buildItemCommand(p);
+      const avatar = githubAvatarUrl(p.owner, 64);
+      const initial = escHtml((p.displayName || p.slug || 'P').slice(0, 1).toUpperCase());
+      const catLabel = dict.categoryLabels[p.category] ?? p.category;
+      const catHref = urls.localizedPath(locale, `/categories/${p.category}/`);
+      const tags = (p.insights?.tags ?? []).filter((t) => t && t.length <= 24).slice(0, 3);
+      const relTime = p.latestPublishedAt
+        ? formatRelativeTime(p.latestPublishedAt, locale)
+        : p.updatedAt
+          ? formatRelativeTime(p.updatedAt, locale)
+          : '';
+
+      const tagsHtml =
+        tags.length > 0
+          ? `<div class="pcard-tags">${tags
+              .map(
+                (tag) =>
+                  `<a class="pcard-tag" href="${escHtml(searchBase)}?q=${encodeURIComponent(tag)}">#${escHtml(tag)}</a>`,
+              )
+              .join('')}</div>`
+          : '';
+
+      return `<article class="pcard">
+  <div class="pcard-top">
+    <a class="pcard-cat" href="${escHtml(catHref)}">${escHtml(catLabel)}</a>
+    <div class="pcard-badges">
+      ${p.npmPackageName ? '<span class="status-pass">npm</span>' : '<span class="source-gh">github</span>'}
+      ${p.latestVersion ? `<span class="ver-tag mono">v${escHtml(p.latestVersion)}</span>` : ''}
+    </div>
+  </div>
+  <a class="pcard-head" href="${escHtml(href)}">
+    ${
+      avatar
+        ? `<img class="pcard-avatar" src="${escHtml(avatar)}" alt="${escHtml(p.owner ?? p.displayName)}" width="38" height="38" loading="lazy" decoding="async" />`
+        : `<span class="pcard-avatar pcard-avatar-fallback" aria-hidden="true">${initial}</span>`
+    }
+    <div class="pcard-title-wrap">
+      <h3 class="pcard-title">${escHtml(p.displayName)}</h3>
+      <div class="pcard-slug mono">${escHtml(p.slug)}</div>
+    </div>
+  </a>
+  <p class="pcard-desc">${escHtml(tldr || (locale === 'zh' ? 'DeepSeek Harness 开源社区插件。' : 'Open-source plugin for DeepSeek Harness.'))}</p>
+  ${tagsHtml}
+  <div class="pcard-foot">
+    <div class="pcard-metrics mono">
+      <span class="pcard-metric" title="${escHtml(dict.stars)}">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        ${formatCompactNumber(p.stars)}
+      </span>
+      ${
+        p.weeklyDownloads > 0
+          ? `<span class="pcard-metric">${formatCompactNumber(p.weeklyDownloads)}/wk</span>`
+          : relTime
+            ? `<span class="pcard-metric">${escHtml(relTime)}</span>`
+            : ''
+      }
+    </div>
+    <button
+      type="button"
+      class="copy-btn row-copy"
+      title="${escHtml(dshCmd)}"
+      data-copy-text="${escHtml(dshCmd)}"
+      data-label-copy="${escHtml(dict.copyCmdShort)}"
+      data-label-copied="${escHtml(dict.copied)}"
+    >
+      <span class="copy-label">${escHtml(dict.copyCmdShort)}</span>
+    </button>
+  </div>
+</article>`;
+    })
+    .join('\n');
+
+  return `<div class="pcard-grid"${gridId ? ` id="${escHtml(gridId)}"` : ''}>
+${cards}
+</div>`;
 }
 
 export function renderPluginTable(params: {
@@ -30,23 +154,9 @@ export function renderPluginTable(params: {
 
   const rows = plugins
     .map((p, idx) => {
-      const encodedSlug = p.slug
-        .split('/')
-        .map((seg) => encodeURIComponent(seg))
-        .join('/');
-      const href = urls.localizedPath(locale, `/plugins/${encodedSlug}/`);
+      const href = encodePluginHref(urls, locale, p.slug);
       const tldr = pickLocalizedTldr(p, locale);
-      const dshCmd = buildDshInstallCommand({
-        cliSnippet: p.versions[0]?.installSnippets.cli ?? null,
-        tgzUrl: p.versions[0]?.installSnippets.tgz ?? null,
-        npmPackageName: p.npmPackageName,
-        owner: p.owner,
-        repo: p.repo,
-        subpath: p.subpath,
-        defaultBranch: p.defaultBranch,
-        slug: p.slug,
-        displayName: p.displayName,
-      });
+      const dshCmd = buildItemCommand(p);
 
       return `<tr>
   <td class="col-rank mono muted">${startRank + idx}</td>
@@ -107,5 +217,40 @@ export function renderPluginTable(params: {
 ${rows}
 </tbody>
 </table>
+</div>`;
+}
+
+/**
+ * Dual-view plugin catalog container: defaults to modern 3-column Store Cards (`data-view="cards"`),
+ * with instant zero-reload switching to the compact Leaderboard Table (`data-view="table"`).
+ */
+export function renderPluginListing(params: {
+  plugins: readonly SsgPluginRecord[];
+  locale: UiLocale;
+  urls: SiteUrlHelper;
+  startRank?: number;
+}): string {
+  return `<div class="listing-views" data-listing-views="cards">
+  <div class="view-panel view-cards" data-cards-container>
+    ${renderPluginCards({ plugins: params.plugins, locale: params.locale, urls: params.urls })}
+  </div>
+  <div class="view-panel view-table" data-table-container style="display:none;">
+    ${renderPluginTable({ plugins: params.plugins, locale: params.locale, urls: params.urls, startRank: params.startRank })}
+  </div>
+</div>`;
+}
+
+export function renderViewToggle(locale: UiLocale): string {
+  const cardsLabel = locale === 'zh' ? '卡片' : 'Cards';
+  const tableLabel = locale === 'zh' ? '列表' : 'Table';
+  return `<div class="view-toggle" role="group" aria-label="${locale === 'zh' ? '切换视图' : 'Switch view'}">
+  <button type="button" class="view-btn active" data-view-mode="cards" title="${escHtml(cardsLabel)}" aria-label="${escHtml(cardsLabel)}">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    <span>${escHtml(cardsLabel)}</span>
+  </button>
+  <button type="button" class="view-btn" data-view-mode="table" title="${escHtml(tableLabel)}" aria-label="${escHtml(tableLabel)}">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+    <span>${escHtml(tableLabel)}</span>
+  </button>
 </div>`;
 }

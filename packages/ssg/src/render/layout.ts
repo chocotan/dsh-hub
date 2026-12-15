@@ -47,10 +47,14 @@ export function renderLayout(props: LayoutProps): string {
   const canonical = urls.absoluteLocalizedUrl(locale, pathWithoutLocale);
   const hreflangs = urls.buildHreflangLinks(pathWithoutLocale, hreflangLocales);
   const homeHref = urls.localizedPath(locale, '/');
+  const guideHref = urls.localizedPath(locale, '/guide/');
+  const storeGuideHref = urls.localizedPath(locale, '/guide/install-store/');
   const newsHref = urls.localizedPath(locale, '/news/');
   const dailyHref = urls.localizedPath(locale, '/news/daily/');
   const searchHref = urls.localizedPath(locale, '/search/');
   const submitHref = urls.localizedPath(locale, '/submit/');
+  const guideLabel = locale === 'zh' ? '指南' : 'Guide';
+  const clientStoreLabel = locale === 'zh' ? '客户端商店' : 'DSH App';
   const resolvedTitle = fullTitle ?? `${title} — ${dict.siteName}`;
   const resolvedDescription = description.replace(/\s+/g, ' ').trim().slice(0, 165);
   const resolvedOgImage = ogImage ?? urls.absoluteUrl(locale === 'zh' ? '/og-zh.png' : '/og-en.png');
@@ -120,10 +124,12 @@ ${pvuvTag}
     <div class="header-nav-group">
       <nav class="nav-links" aria-label="Primary">
         <a href="${escHtml(homeHref)}"${pathWithoutLocale === '/' ? ' class="active"' : ''}>${escHtml(dict.explore)}</a>
+        <a href="${escHtml(guideHref)}"${pathWithoutLocale.startsWith('/guide') ? ' class="active"' : ''}>${escHtml(guideLabel)}</a>
         <a href="${escHtml(newsHref)}"${pathWithoutLocale === '/news/' || (pathWithoutLocale.startsWith('/news/') && !pathWithoutLocale.startsWith('/news/daily')) ? ' class="active"' : ''}>${escHtml(dict.aiNews)}</a>
         <a href="${escHtml(dailyHref)}"${pathWithoutLocale.startsWith('/news/daily') ? ' class="active"' : ''}>${escHtml(dict.aiDailyDigest)}</a>
         <a href="${escHtml(searchHref)}"${pathWithoutLocale.startsWith('/search') ? ' class="active"' : ''}>${escHtml(dict.searchButton)}</a>
         <a href="${escHtml(submitHref)}"${pathWithoutLocale.startsWith('/submit') ? ' class="active"' : ''}>${escHtml(dict.submitPlugin)}</a>
+        <a class="nav-pill-cta" href="${escHtml(storeGuideHref)}">${escHtml(clientStoreLabel)}</a>
       </nav>
       <span class="header-sep" aria-hidden="true"></span>
       <div class="header-right">
@@ -145,6 +151,7 @@ ${bodyHtml}
   <div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
     <span>${escHtml(dict.siteName)} · ${escHtml(dict.tagline)}</span>
     <span style="display:flex;gap:16px;flex-wrap:wrap;">
+      <a href="${escHtml(guideHref)}">${escHtml(guideLabel)}</a>
       <a href="${escHtml(newsHref)}">${escHtml(dict.aiNews)}</a>
       <a href="${escHtml(dailyHref)}">${escHtml(dict.aiDailyDigest)}</a>
       <a href="${escHtml(submitHref)}">${escHtml(dict.submitPlugin)}</a>

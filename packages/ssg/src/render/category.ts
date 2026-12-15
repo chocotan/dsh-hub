@@ -5,7 +5,7 @@ import { getDictionary } from '../i18n.js';
 import { buildCategoryJsonLd, buildOgImageUrl } from '../seo.js';
 import type { SsgPluginRecord } from '../types.js';
 import { renderLayout } from './layout.js';
-import { renderPluginTable } from './table.js';
+import { renderPluginListing, renderViewToggle } from './table.js';
 
 export function renderCategoryPage(params: {
   locale: UiLocale;
@@ -67,6 +67,8 @@ export function renderCategoryPage(params: {
   data-catalog-listing
   data-catalog-url="${escHtml(catCatalogJsonHref)}"
   data-plugin-base="${escHtml(pluginBase)}"
+  data-search-base="${escHtml(urls.localizedPath(locale, '/search/'))}"
+  data-cat-base="${escHtml(urls.localizedPath(locale, '/categories'))}"
   data-copy-label="${escHtml(dict.copyCmdShort)}"
   data-copied-label="${escHtml(dict.copied)}"
   data-stars-label="${escHtml(dict.stars)}"
@@ -78,14 +80,17 @@ export function renderCategoryPage(params: {
       <h1>${escHtml(label)}<span class="badge-count">(${plugins.length.toLocaleString()})</span></h1>
       ${guidance ? `<p>${escHtml(guidance)}</p>` : ''}
     </div>
-    <div class="cat-sort-tabs">
-      <button type="button" data-sort="popular" class="active">${escHtml(dict.stars)}</button>
-      <button type="button" data-sort="downloads">${escHtml(dict.downloadsWeek)}</button>
-      <button type="button" data-sort="recent">${escHtml(dict.published)}</button>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="cat-sort-tabs">
+        <button type="button" data-sort="popular" class="active">${escHtml(dict.stars)}</button>
+        <button type="button" data-sort="downloads">${escHtml(dict.downloadsWeek)}</button>
+        <button type="button" data-sort="recent">${escHtml(dict.published)}</button>
+      </div>
+      ${renderViewToggle(locale)}
     </div>
   </div>
 
-  ${renderPluginTable({ plugins: top50, locale, urls, startRank: 1 })}
+  ${renderPluginListing({ plugins: top50, locale, urls, startRank: 1 })}
 
   ${
     totalPages > 1
