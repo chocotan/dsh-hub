@@ -1,6 +1,16 @@
 export const STYLE_TAG_ID = 'dsh-store-plugin-styles';
 
 export const STORE_CSS = `
+.ds-main-scrollport {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+}
+
 .ds-root {
   --ds-bg: var(--dsw-alias-bg-base, #0b0c0e);
   --ds-surface: var(--dsw-alias-bg-layer-1, #131519);

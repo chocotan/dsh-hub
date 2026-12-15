@@ -55,6 +55,7 @@ export function StoreApp({
   const [npmOnly, setNpmOnly] = React.useState(false);
   const [favoritesOnly, setFavoritesOnly] = React.useState(false);
   const [sort, setSort] = React.useState<CatalogSort>('popular');
+  const [page, setPage] = React.useState(1);
 
   const [catalog, setCatalog] = React.useState<CatalogResponse | null>(null);
   const [themeCatalog, setThemeCatalog] = React.useState<CatalogItem[]>([]);
@@ -88,6 +89,7 @@ export function StoreApp({
           npmOnly,
           favoritesOnly,
           sort,
+          page,
           limit: 60,
           refresh,
         });
@@ -98,8 +100,12 @@ export function StoreApp({
         setLoadingCatalog(false);
       }
     },
-    [q, category, npmOnly, favoritesOnly, sort],
+    [q, category, npmOnly, favoritesOnly, sort, page],
   );
+
+  React.useEffect(() => {
+    setPage(1);
+  }, [q, category, npmOnly, favoritesOnly, sort]);
 
   const loadSideData = React.useCallback(async () => {
     try {
@@ -576,21 +582,71 @@ export function StoreApp({
           ) : catalog && catalog.items.length === 0 ? (
             <div className="ds-alert">{t('emptyDiscover')}</div>
           ) : (
-            <div className="ds-grid">
-              {(catalog?.items ?? []).map((item) => (
-                <PluginCard
-                  key={`${item.sourceId}:${item.slug}`}
-                  item={item}
-                  lang={lang}
-                  t={t}
-                  busy={busy}
-                  onOpenDetail={(slug) => void openDetail(slug)}
-                  onInstall={(it) => setInstallCandidate(it)}
-                  onUpgrade={(it) => it.npmName && void handleUpgrade(it.npmName)}
-                  onToggleFavorite={(it) => void handleToggleFavorite(it)}
-                />
-              ))}
-            </div>
+            <>
+              <div className="ds-grid">
+                {(catalog?.items ?? []).map((item) => (
+                  <PluginCard
+                    key={`${item.sourceId}:${item.slug}`}
+                    item={item}
+                    lang={lang}
+                    t={t}
+                    busy={busy}
+                    onOpenDetail={(slug) => void openDetail(slug)}
+                    onInstall={(it) => setInstallCandidate(it)}
+                    onUpgrade={(it) => it.npmName && void handleUpgrade(it.npmName)}
+                    onToggleFavorite={(it) => void handleToggleFavorite(it)}
+                  />
+                ))}
+              </div>
+              {catalog && catalog.total > catalog.limit && (() => {
+                const totalPages = Math.max(1, Math.ceil(catalog.total / catalog.limit));
+                const scrollTop = () => {
+                  const sp = document.querySelector('[data-dsh-store-scrollport]');
+                  if (sp) sp.scrollTo({ top: 0, behavior: 'smooth' });
+                };
+                return (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      gap: 12,
+                      marginTop: 20,
+                      paddingTop: 14,
+                      borderTop: '1px solid var(--ds-border)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-sm"
+                      disabled={page <= 1 || loadingCatalog}
+                      onClick={() => {
+                        setPage((p) => Math.max(1, p - 1));
+                        scrollTop();
+                      }}
+                    >
+                      ← {lang === 'zh' ? '上一页' : 'Prev'}
+                    </button>
+                    <span className="ds-mono" style={{ fontSize: 12.5, color: 'var(--ds-muted)' }}>
+                      {lang === 'zh'
+                        ? `第 ${page} / ${totalPages} 页 · 共 ${catalog.total.toLocaleString()} 个插件`
+                        : `Page ${page} / ${totalPages} · ${catalog.total.toLocaleString()} plugins`}
+                    </span>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-sm"
+                      disabled={page >= totalPages || loadingCatalog}
+                      onClick={() => {
+                        setPage((p) => Math.min(totalPages, p + 1));
+                        scrollTop();
+                      }}
+                    >
+                      {lang === 'zh' ? '下一页' : 'Next'} →
+                    </button>
+                  </div>
+                );
+              })()}
+            </>
           ))}
         </div>
       )}

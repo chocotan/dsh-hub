@@ -1345,6 +1345,7 @@ function StoreApp({
   const [npmOnly, setNpmOnly] = import_react9.default.useState(false);
   const [favoritesOnly, setFavoritesOnly] = import_react9.default.useState(false);
   const [sort, setSort] = import_react9.default.useState("popular");
+  const [page, setPage] = import_react9.default.useState(1);
   const [catalog, setCatalog] = import_react9.default.useState(null);
   const [themeCatalog, setThemeCatalog] = import_react9.default.useState([]);
   const [loadingThemes, setLoadingThemes] = import_react9.default.useState(false);
@@ -1373,6 +1374,7 @@ function StoreApp({
           npmOnly,
           favoritesOnly,
           sort,
+          page,
           limit: 60,
           refresh
         });
@@ -1383,8 +1385,11 @@ function StoreApp({
         setLoadingCatalog(false);
       }
     },
-    [q, category, npmOnly, favoritesOnly, sort]
+    [q, category, npmOnly, favoritesOnly, sort, page]
   );
+  import_react9.default.useEffect(() => {
+    setPage(1);
+  }, [q, category, npmOnly, favoritesOnly, sort]);
   const loadSideData = import_react9.default.useCallback(async () => {
     try {
       const [instRes, healthRes, cfgRes, taskRes] = await Promise.all([
@@ -1756,7 +1761,7 @@ function StoreApp({
     " (",
     c.count,
     ")"
-  ))), !aiResult && (loadingCatalog && !catalog ? /* @__PURE__ */ import_react9.default.createElement("div", { style: { padding: 24, color: "var(--ds-muted)" } }, t("loading")) : catalog && catalog.items.length === 0 ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert" }, t("emptyDiscover")) : /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-grid" }, (catalog?.items ?? []).map((item) => /* @__PURE__ */ import_react9.default.createElement(
+  ))), !aiResult && (loadingCatalog && !catalog ? /* @__PURE__ */ import_react9.default.createElement("div", { style: { padding: 24, color: "var(--ds-muted)" } }, t("loading")) : catalog && catalog.items.length === 0 ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert" }, t("emptyDiscover")) : /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-grid" }, (catalog?.items ?? []).map((item) => /* @__PURE__ */ import_react9.default.createElement(
     PluginCard,
     {
       key: `${item.sourceId}:${item.slug}`,
@@ -1769,7 +1774,56 @@ function StoreApp({
       onUpgrade: (it) => it.npmName && void handleUpgrade(it.npmName),
       onToggleFavorite: (it) => void handleToggleFavorite(it)
     }
-  ))))), tab === "themes" && /* @__PURE__ */ import_react9.default.createElement(
+  ))), catalog && catalog.total > catalog.limit && (() => {
+    const totalPages = Math.max(1, Math.ceil(catalog.total / catalog.limit));
+    const scrollTop = () => {
+      const sp = document.querySelector("[data-dsh-store-scrollport]");
+      if (sp) sp.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    return /* @__PURE__ */ import_react9.default.createElement(
+      "div",
+      {
+        style: {
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          gap: 12,
+          marginTop: 20,
+          paddingTop: 14,
+          borderTop: "1px solid var(--ds-border)"
+        }
+      },
+      /* @__PURE__ */ import_react9.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "ds-btn ds-btn-sm",
+          disabled: page <= 1 || loadingCatalog,
+          onClick: () => {
+            setPage((p) => Math.max(1, p - 1));
+            scrollTop();
+          }
+        },
+        "\u2190 ",
+        lang === "zh" ? "\u4E0A\u4E00\u9875" : "Prev"
+      ),
+      /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-mono", style: { fontSize: 12.5, color: "var(--ds-muted)" } }, lang === "zh" ? `\u7B2C ${page} / ${totalPages} \u9875 \xB7 \u5171 ${catalog.total.toLocaleString()} \u4E2A\u63D2\u4EF6` : `Page ${page} / ${totalPages} \xB7 ${catalog.total.toLocaleString()} plugins`),
+      /* @__PURE__ */ import_react9.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "ds-btn ds-btn-sm",
+          disabled: page >= totalPages || loadingCatalog,
+          onClick: () => {
+            setPage((p) => Math.min(totalPages, p + 1));
+            scrollTop();
+          }
+        },
+        lang === "zh" ? "\u4E0B\u4E00\u9875" : "Next",
+        " \u2192"
+      )
+    );
+  })()))), tab === "themes" && /* @__PURE__ */ import_react9.default.createElement(
     ThemesTab,
     {
       lang,
@@ -1851,6 +1905,16 @@ function StoreApp({
 // src/client/styles.ts
 var STYLE_TAG_ID = "dsh-store-plugin-styles";
 var STORE_CSS = `
+.ds-main-scrollport {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+}
+
 .ds-root {
   --ds-bg: var(--dsw-alias-bg-base, #0b0c0e);
   --ds-surface: var(--dsw-alias-bg-layer-1, #131519);
@@ -2387,7 +2451,11 @@ function apply(ctx) {
           key: NS,
           locale: NS
         },
-        () => import_react10.default.createElement(ReactiveStoreRoot, { ctx })
+        () => import_react10.default.createElement(
+          "div",
+          { className: "ds-main-scrollport", "data-dsh-store-scrollport": "1" },
+          import_react10.default.createElement(ReactiveStoreRoot, { ctx })
+        )
       )
     );
     ctx.slots.inject(

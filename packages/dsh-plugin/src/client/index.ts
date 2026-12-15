@@ -145,6 +145,7 @@ export function apply(ctx: StoreClientContext): void {
     const t = ctx.locale.bind(NS);
 
     // 1. Primary left-sidebar panel entry + main view (one-click direct access from anywhere in DSH)
+    // DSH's `main` slot viewport is `height: 100%; overflow: hidden;`, so we own a full-viewport scroller here.
     ctx.slots.inject('main', () =>
       ctx.slots.register(
         {
@@ -152,7 +153,12 @@ export function apply(ctx: StoreClientContext): void {
           key: NS,
           locale: NS,
         },
-        () => React.createElement(ReactiveStoreRoot, { ctx }),
+        () =>
+          React.createElement(
+            'div',
+            { className: 'ds-main-scrollport', 'data-dsh-store-scrollport': '1' },
+            React.createElement(ReactiveStoreRoot, { ctx }),
+          ),
       ),
     );
 
