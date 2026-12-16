@@ -1911,6 +1911,98 @@ footer.site-footer a:hover { color: var(--text); }
   padding-top: 12px;
   border-top: 1px dashed var(--border);
 }
+.dsh-local-card {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dsh-local-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dsh-local-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.dsh-store-callout {
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--accent-border);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.06) 0%, rgba(79, 70, 229, 0.04) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-theme="dark"] .dsh-store-callout {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.14) 0%, rgba(99, 102, 241, 0.1) 100%);
+}
+.dsh-store-callout-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+.dsh-callout-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dsh-store-callout-steps {
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.dsh-store-callout-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dsh-callout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+.dsh-callout-btn:hover { border-color: var(--accent); color: var(--accent); }
+.dsh-callout-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dsh-callout-btn-primary:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+.dsh-callout-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-left: 2px;
+}
+.dsh-callout-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .btn-dsh-install {
   display: inline-flex;
   align-items: center;

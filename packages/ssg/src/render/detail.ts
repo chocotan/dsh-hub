@@ -316,27 +316,60 @@ export function renderPluginDetailPage(params: {
   </div>`
       : ''
   }
-  <div class="dsh-deeplink-bar">
-    <a
-      class="btn-dsh-install"
-      href="http://127.0.0.1:3080/#dsh-plugin-install=${encodeURIComponent(deepLinkTarget)}"
-      target="_blank"
-      rel="noopener noreferrer"
-      data-dsh-deeplink-btn
-      data-install-target="${escHtml(deepLinkTarget)}"
-    >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
-      <span>${isZh ? '在本地 DSH 中安装 ↗' : 'Install in Local DSH ↗'}</span>
-    </a>
-    <button
-      type="button"
-      class="dsh-port-btn mono"
-      data-dsh-port-btn
-      title="${isZh ? '修改本地 DSH Web 端口（默认 3080）' : 'Configure local DSH Web port (default 3080)'}"
-    >127.0.0.1:<span data-dsh-port-val>3080</span> ⚙</button>
-    <span class="dsh-deeplink-note">
-      ${isZh ? `需在本地运行 <code>dsh web</code> 并已安装 <a class="link" href="${escHtml(storeGuideHref)}">DSH 插件商店</a>` : `Requires local <code>dsh web</code> with <a class="link" href="${escHtml(storeGuideHref)}">DSH Store plugin</a>`}
-    </span>
+  <div class="dsh-local-card">
+    <div class="dsh-local-top">
+      <a
+        class="btn-dsh-install"
+        href="http://127.0.0.1:3080/#dsh-plugin-install=${encodeURIComponent(deepLinkTarget)}"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-dsh-deeplink-btn
+        data-install-target="${escHtml(deepLinkTarget)}"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+        <span>${isZh ? `在本地 DSH 中一键安装` : `One-Click Install in Local DSH`}</span>
+      </a>
+      <button
+        type="button"
+        class="dsh-port-btn mono"
+        data-dsh-port-btn
+        title="${isZh ? '修改本地 DSH Web 端口（默认 3080）' : 'Configure local DSH Web port (default 3080)'}"
+      >127.0.0.1:<span data-dsh-port-val>3080</span> ⚙</button>
+      <span class="dsh-local-hint">
+        ${isZh ? '点击可查看「网页一键唤起 / 粘贴地址 / CLI」三种安装引导' : 'Click for 3 install paths: direct launch, UI paste, or CLI'}
+      </span>
+    </div>
+    <div class="dsh-store-callout">
+      <div class="dsh-store-callout-head">
+        <span class="dsh-callout-badge">${isZh ? '新手必装 · 10 秒上手' : 'FIRST TIME? 10s SETUP'}</span>
+        <strong>${isZh ? '还没装「DeepSeek Guide 插件商店」？装完即可全站一键安装 &amp; 免重启换主题' : 'Install the DeepSeek Guide DSH Plugin Store once to unlock one-click installs &amp; live themes'}</strong>
+      </div>
+      <div class="dsh-store-callout-steps">
+        <span>${isZh ? '打开本地 DSH → 左侧「插件」→「添加插件」粘贴地址即可（免敲命令）：' : 'Open DSH → Plugins → Add Plugin and paste (no terminal needed):'}</span>
+      </div>
+      <div class="dsh-store-callout-actions">
+        <button
+          type="button"
+          class="dsh-callout-btn dsh-callout-btn-primary"
+          data-copy-text="${escHtml(storeTgzUrl)}"
+          data-label-copy="${isZh ? '复制「添加插件」粘贴地址' : 'Copy UI Paste URL'}"
+          data-label-copied="${escHtml(dict.copied)} ✓"
+        >
+          ${copyIconSvg}
+          <span class="copy-label">${isZh ? '复制「添加插件」粘贴地址' : 'Copy UI Paste URL'}</span>
+        </button>
+        <button
+          type="button"
+          class="dsh-callout-btn"
+          data-copy-text="${escHtml(storeCliCmd)}"
+          data-label-copy="${isZh ? '复制终端 CLI 安装命令' : 'Copy CLI Command'}"
+          data-label-copied="${escHtml(dict.copied)} ✓"
+        >
+          <span class="copy-label">${isZh ? '复制终端 CLI 安装命令' : 'Copy CLI Command'}</span>
+        </button>
+        <a class="dsh-callout-link" href="${escHtml(storeGuideHref)}">${isZh ? '查看 3 步图文教程 →' : '3-Step Guide →'}</a>
+      </div>
+    </div>
   </div>
 </section>`;
 
@@ -755,7 +788,7 @@ export function renderPluginDetailPage(params: {
             <strong>${isZh ? '首次使用？10 秒装好「DeepSeek Guide 插件商店」(123 KB)' : 'First time? Install the DSH Plugin Store once (123 KB)'}</strong>
             <a class="link" style="font-size:12px;" href="${escHtml(storeGuideHref)}">${isZh ? '图文教程 →' : 'Full guide →'}</a>
           </div>
-          <p>${isZh ? '一次安装后，全站 15,700+ 插件均可网页一键唤起安装，还支持 AI 选插件与免重启换主题。' : 'Install once to unlock one-click web installs, AI plugin search, and zero-restart themes inside DSH.'}</p>
+          <p>${isZh ? '一次安装后，全站 16,000+ 插件均可网页一键唤起安装，还支持 AI 选插件与免重启换主题。' : 'Install once to unlock one-click web installs for 16,000+ plugins, AI plugin search, and zero-restart themes inside DSH.'}</p>
         </div>
       </div>
 
