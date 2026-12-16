@@ -29,7 +29,7 @@ import {
   OVERVIEW_PROMPT_VERSION,
   validateOverviewQuality,
 } from '../packages/core/src/overview-template.ts';
-import { translateMarkdownReadme } from '../packages/core/src/translator.ts';
+import { detectReadmeLang, translateMarkdownReadme } from '../packages/core/src/translator.ts';
 import { resolveSqlitePath } from './lib/db-path.mjs';
 
 function loadDotEnv() {
@@ -110,22 +110,6 @@ function encodeNpmName(pkg) {
   return lower.startsWith('@')
     ? `@${encodeURIComponent(lower.slice(1))}`
     : encodeURIComponent(lower);
-}
-
-function detectReadmeLang(md) {
-  const stripped = String(md ?? '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 3500);
-  const cjk = (stripped.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  const kana = (stripped.match(/[\u3040-\u30ff]/g) ?? []).length;
-  if (kana >= 15) return 'ja';
-  if (cjk >= 30 && cjk / Math.max(1, stripped.length) > 0.08) return 'zh-CN';
-  return 'en';
 }
 
 function sha256Hex(str) {

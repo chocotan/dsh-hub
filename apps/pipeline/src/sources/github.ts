@@ -1,10 +1,12 @@
 import {
+  detectReadmeLanguage,
   parseVersion,
   sniffPluginManifest,
-  type OrigLang,
   type SourcePluginSnapshot,
   type SourceVersionSnapshot,
 } from '@dsh/core';
+
+export { detectReadmeLanguage };
 import {
   checkGitHubRateLimit,
   fetchWithTimeout,
@@ -145,17 +147,6 @@ function toUnixSec(iso?: string | null): number {
   if (!iso) return Math.floor(Date.now() / 1000);
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? Math.floor(Date.now() / 1000) : Math.floor(ms / 1000);
-}
-
-export function detectReadmeLanguage(text: string): OrigLang {
-  const sample = text.slice(0, 3000);
-  const hiraganaKatakana = (sample.match(/[\u3040-\u30ff]/g) ?? []).length;
-  if (hiraganaKatakana >= 12) return 'ja';
-  const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  if (cjk >= 20) return 'zh-CN';
-  const latin = (sample.match(/[A-Za-z]/g) ?? []).length;
-  if (latin >= 30) return 'en';
-  return 'other';
 }
 
 function splitOwnerRepoSubpath(externalId: string, ctxSubpath?: string): {

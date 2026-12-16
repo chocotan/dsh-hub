@@ -1,4 +1,5 @@
 import {
+  detectReadmeLang,
   PRIORITY,
   sha256Hex,
   validateOverviewQuality,
@@ -12,15 +13,6 @@ const MAX_README_CHARS = 180_000;
 const NATIVE_PROBE_TTL_MS = 3_600_000; // 1 hour in-memory negative cache (0 KV writes)
 const MAX_PROBE_ENTRIES = 1000;
 const probedReadmesMem = new Map<string, number>();
-
-function detectReadmeLang(md: string): ReadmeLang {
-  const sample = md.slice(0, 2500);
-  const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  const kana = (sample.match(/[\u3040-\u30ff]/g) ?? []).length;
-  if (kana >= 15) return 'ja';
-  if (cjk >= 40 && cjk / Math.max(1, sample.length) > 0.12) return 'zh-CN';
-  return 'en';
-}
 
 async function fetchTextSafe(url: string, fetchFn: typeof fetch): Promise<string | null> {
   try {

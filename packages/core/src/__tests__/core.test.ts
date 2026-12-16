@@ -7,6 +7,8 @@ import {
   classifyDshCategory,
   coerceToPrimaryCategory,
   compareVersionsDesc,
+  detectReadmeLang,
+  detectReadmeLanguage,
   DSH_PRIMARY_CATEGORIES,
   encodeSemverNum,
   escapeLikePattern,
@@ -528,5 +530,25 @@ describe('Editorial 5-section overview template & quality gate', () => {
     expect(chunks.length).toBe(2);
     expect(chunks[0]).toContain('## Not a real H2 inside fence');
     expect(chunks[1]).toContain('## Real Second Section');
+  });
+
+  it('distinguishes Chinese READMEs containing Japanese quotes/titles from genuine Japanese READMEs', () => {
+    const zhWithAnimeKana = [
+      '# dsh-kimino-theme · Kimi no Na wa Theme',
+      '中文 | [English](README.en.md)',
+      '《你的名字。》(君の名は。) 主题插件，灵感来自新海诚动画电影中的黄昏时刻（カタワレ時 / カタワレどき / スパークル / なんでもないや）。',
+      '本主题为 DeepSeek Harness 带来动态电影壁纸、彗星蓝玻璃拟态、输入卡重绘与统一滚动条，支持一条命令快速安装与切换。'.repeat(6),
+    ].join('\n\n');
+    expect(detectReadmeLang(zhWithAnimeKana)).toBe('zh-CN');
+    expect(detectReadmeLanguage(zhWithAnimeKana)).toBe('zh-CN');
+
+    const realJapanese = [
+      '# DSH プラグインガイド',
+      'このプラグインは DeepSeek Harness のワークスペースで自動的にコンテキストを整理し、会話の履歴をわかりやすく表示します。インストールはコマンド一つで完了します。',
+    ].join('\n\n');
+    expect(detectReadmeLang(realJapanese)).toBe('ja');
+
+    const english = '# My Plugin\n\nAdds fast workspace search and keyboard shortcuts for DeepSeek Harness.';
+    expect(detectReadmeLang(english)).toBe('en');
   });
 });

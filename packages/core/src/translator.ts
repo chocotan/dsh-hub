@@ -18,6 +18,54 @@ const TARGET_LANG_LABELS: Record<ReadmeLang, string> = {
 };
 
 /**
+ * Strips fenced code blocks, HTML tags, image embeds, and URLs before sampling
+ * prose so badge walls or code snippets do not skew language detection.
+ */
+function extractReadmeProseSample(markdown: string, maxChars = 3500): string {
+  return String(markdown ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxChars);
+}
+
+/**
+ * Detects the primary prose language of a Markdown README.
+ *
+ * Disambiguates Japanese from Chinese by requiring Japanese kana (hiragana/katakana)
+ * to account for a meaningful share (>= 15%) of CJK+kana characters — real Japanese
+ * prose routinely sits at 35-65% kana due to particles and verb inflections, whereas
+ * Chinese READMEs quoting Japanese anime/song/brand names stay well below 5%.
+ */
+export function detectReadmeLanguage(markdown: string): OrigLang {
+  const sample = extractReadmeProseSample(markdown, 3500);
+  const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const kana = (sample.match(/[\u3040-\u30ff]/g) ?? []).length;
+  const totalEastAsian = cjk + kana;
+
+  if (kana >= 15 && kana / Math.max(1, totalEastAsian) >= 0.15) {
+    return 'ja';
+  }
+  if (cjk >= 20 && cjk / Math.max(1, sample.length) > 0.08) {
+    return 'zh-CN';
+  }
+  const latin = (sample.match(/[A-Za-z]/g) ?? []).length;
+  if (latin >= 30) return 'en';
+  return 'other';
+}
+
+/**
+ * Same as `detectReadmeLanguage`, normalized to a `ReadmeLang` (`'en' | 'zh-CN' | 'ja'`).
+ */
+export function detectReadmeLang(markdown: string): ReadmeLang {
+  const detected = detectReadmeLanguage(markdown);
+  return detected === 'zh-CN' || detected === 'ja' ? detected : 'en';
+}
+
+/**
  * Splits long Markdown documents along H2 (`## `) headings to stay safely within
  * single-turn LLM output limits without breaking fenced code blocks.
  */

@@ -12,6 +12,7 @@
  */
 import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
+import { detectReadmeLang } from '../packages/core/src/translator.ts';
 import { getArgValue, resolveSqlitePath } from './lib/db-path.mjs';
 
 function argNum(flag, fallback) {
@@ -37,23 +38,6 @@ function encodeNpmName(pkg) {
   return lower.startsWith('@')
     ? `@${encodeURIComponent(lower.slice(1))}`
     : encodeURIComponent(lower);
-}
-
-function detectReadmeLang(md) {
-  // Strip HTML tags, URLs, and code blocks so shields.io badge walls don't fool CJK ratio detection
-  const stripped = String(md ?? '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 3500);
-  const cjk = (stripped.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  const kana = (stripped.match(/[\u3040-\u30ff]/g) ?? []).length;
-  if (kana >= 15) return 'ja';
-  if (cjk >= 30 && cjk / Math.max(1, stripped.length) > 0.08) return 'zh-CN';
-  return 'en';
 }
 
 async function fetchTextSafe(url, timeoutMs = 8000) {
