@@ -1,6 +1,6 @@
 {
   "name": "dsh-store-plugin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DeepSeek Guide 插件商店 — 在 DSH 内一站式浏览 15,700+ 插件、AI 语义选插件、免重启换主题与装前权限扫描。",
   "icon": "./icon.svg",
   "type": "module",

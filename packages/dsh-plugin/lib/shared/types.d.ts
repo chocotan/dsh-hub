@@ -174,6 +174,18 @@ export interface StoreConfig {
 export interface UserState {
     favorites: string[];
 }
+export interface SelfUpdateStatus {
+    currentVersion: string;
+    latestVersion: string | null;
+    updateAvailable: boolean;
+    source: 'registry' | 'npm' | 'github' | 'none';
+    installSpec: string;
+    releaseUrl: string;
+    notesZh: string | null;
+    notesEn: string | null;
+    checkedAt: number;
+    error?: string | null;
+}
 export interface StoreHealth {
     pluginName: string;
     pluginVersion: string;

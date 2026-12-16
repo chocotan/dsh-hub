@@ -6,6 +6,7 @@ import type {
   CatalogSort,
   InstalledPlugin,
   PluginDetail,
+  SelfUpdateStatus,
   StoreConfig,
   StoreHealth,
   TaskState,
@@ -194,6 +195,19 @@ export const storeApi = {
 
   restartHost(): Promise<{ ok: boolean; restarting: boolean }> {
     return requestJson('/dsh-store/restart', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  checkSelfUpdate(refresh = false): Promise<SelfUpdateStatus> {
+    return requestJson<SelfUpdateStatus>(
+      refresh ? '/dsh-store/self-update?refresh=1' : '/dsh-store/self-update',
+    );
+  },
+
+  applySelfUpdate(): Promise<{ ok: boolean; status: SelfUpdateStatus; task: TaskState }> {
+    return requestJson('/dsh-store/self-update', {
       method: 'POST',
       body: JSON.stringify({}),
     });

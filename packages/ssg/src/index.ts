@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { APP_CLIENT_SCRIPT } from './client-scripts.js';
@@ -370,6 +370,35 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     emitFile(outRel, makeRedirectHtml(legacy));
   }
   emitFile('/data/news-latest.json', buildLatestNewsJson(catalog, urls));
+
+  // Emit self-update manifest for `dsh-store-plugin` clients (zero GitHub API rate limit)
+  let storePluginVersion = '0.2.0';
+  try {
+    const pkgPath = resolve('packages/dsh-plugin/package.json');
+    if (existsSync(pkgPath)) {
+      const parsed = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: string };
+      if (parsed.version) storePluginVersion = parsed.version;
+    }
+  } catch {
+    // keep default
+  }
+  emitFile(
+    '/data/plugin-latest.json',
+    JSON.stringify(
+      {
+        name: 'dsh-store-plugin',
+        version: storePluginVersion,
+        releasedAt: catalog.generatedAtIso,
+        tgzUrl:
+          'https://github.com/chocotan/dsh-hub/releases/download/dsh-plugin-latest/dsh-store-plugin-latest.tgz',
+        npmName: 'dsh-store-plugin',
+        notesZh: '支持全量 npm/GitHub 插件一键安装、商店自检更新与一键升级、原生中文标题与图标。',
+        notesEn: 'One-click install for npm & GitHub plugins, built-in store self-update, and native localized DSH title/icon.',
+      },
+      null,
+      2,
+    ) + '\n',
+  );
 
   // 6. Emit ecosystem & SEO files (index.json, sitemap.xml, news-sitemap.xml, robots.txt, llms.txt, 404.html, .nojekyll, CNAME)
   emitFile('/index.json', buildDshIndexJson(catalog, urls));

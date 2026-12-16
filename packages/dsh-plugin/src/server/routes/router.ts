@@ -13,6 +13,7 @@ import { syncBackupGist, syncBackupWebDav, validateBackupManifest } from '../pro
 import { readInstalledPlugins, type PluginManagerInventoryLike } from '../profile/inventory.js';
 import type { ResolvedProfile } from '../profile/profile-resolver.js';
 import { inspectRestartCapability, scheduleHostRestart } from '../profile/restart-helper.js';
+import { checkSelfUpdate } from '../profile/self-update.js';
 import { MAX_EXTRA_CATALOGS, type StoreStateManager } from '../profile/state-store.js';
 import type { RegistryService } from '../registry/service.js';
 import type { AuthGate } from '../security/auth-gate.js';
@@ -805,6 +806,41 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
           return;
         }
         sendJson(res, 200, { ok: true, gistId: result.gistId, backup: result.backup ?? backup });
+      }),
+    },
+    {
+      kind: 'exact',
+      path: '/dsh-store/self-update',
+      handler: guardGetOrPost({
+        get: async (req, res) => {
+          const url = new URL(req.url ?? '/dsh-store/self-update', 'http://localhost');
+          const force = url.searchParams.get('refresh') === '1';
+          const cfg = deps.stateStore.getConfig();
+          const status = await checkSelfUpdate({
+            currentVersion: deps.pluginVersion,
+            registryUrl: cfg.registryUrl,
+            force,
+          });
+          sendJson(res, 200, status);
+        },
+        post: async (_req, res) => {
+          const cfg = deps.stateStore.getConfig();
+          const status = await checkSelfUpdate({
+            currentVersion: deps.pluginVersion,
+            registryUrl: cfg.registryUrl,
+            force: true,
+          });
+          // Strictly install ONLY from our verified official spec (never arbitrary user input)
+          const task = deps.coordinator.startInstall(status.installSpec, cfg.region);
+          if (!task) {
+            sendJson(res, 409, {
+              error: 'Another plugin task is currently running',
+              task: deps.coordinator.getSnapshot(),
+            });
+            return;
+          }
+          sendJson(res, 202, { ok: true, status, task });
+        },
       }),
     },
     {

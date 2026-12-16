@@ -10,6 +10,7 @@ import type { InstallerStrategy } from '../server/installer/strategy.js';
 import { validateBackupManifest } from '../server/profile/backup-sync.js';
 import { readInstalledPlugins } from '../server/profile/inventory.js';
 import { inspectRestartCapability } from '../server/profile/restart-helper.js';
+import { checkSelfUpdate, resetSelfUpdateCache } from '../server/profile/self-update.js';
 import { StoreStateManager } from '../server/profile/state-store.js';
 import { scanPluginPermissions } from '../server/registry/detail-loader.js';
 import { RegistryService } from '../server/registry/service.js';
@@ -739,5 +740,59 @@ describe('Permission scanner, AI advisor, Backup validator, and Restart guard', 
   it('guards restart capability against disabled flag', () => {
     expect(inspectRestartCapability(false).available).toBe(false);
     expect(inspectRestartCapability(true).available).toBe(true);
+  });
+
+  it('detects store self-update from static registry manifest and falls back to npm/GitHub', async () => {
+    resetSelfUpdateCache();
+    const resNew = await checkSelfUpdate({
+      currentVersion: '0.1.0',
+      registryUrl: 'https://deepseek.guide',
+      force: true,
+      fetchFn: async (input) => {
+        if (String(input).endsWith('/data/plugin-latest.json')) {
+          return new Response(
+            JSON.stringify({
+              version: '0.2.0',
+              tgzUrl:
+                'https://github.com/chocotan/dsh-hub/releases/download/dsh-plugin-latest/dsh-store-plugin-latest.tgz',
+              notesZh: '新增自检更新',
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response('', { status: 404 });
+      },
+    });
+    expect(resNew.updateAvailable).toBe(true);
+    expect(resNew.latestVersion).toBe('0.2.0');
+    expect(resNew.source).toBe('registry');
+    expect(resNew.notesZh).toBe('新增自检更新');
+
+    // Already on latest
+    resetSelfUpdateCache();
+    const resSame = await checkSelfUpdate({
+      currentVersion: '0.2.0',
+      registryUrl: 'https://deepseek.guide',
+      force: true,
+      fetchFn: async () => new Response(JSON.stringify({ version: '0.2.0' }), { status: 200 }),
+    });
+    expect(resSame.updateAvailable).toBe(false);
+
+    // Fallback to raw GitHub package.json when registry & npm return 404
+    resetSelfUpdateCache();
+    const resGh = await checkSelfUpdate({
+      currentVersion: '0.2.0',
+      registryUrl: 'https://deepseek.guide',
+      force: true,
+      fetchFn: async (input) => {
+        if (String(input).includes('raw.githubusercontent.com')) {
+          return new Response(JSON.stringify({ version: '0.3.0' }), { status: 200 });
+        }
+        return new Response('', { status: 404 });
+      },
+    });
+    expect(resGh.updateAvailable).toBe(true);
+    expect(resGh.source).toBe('github');
+    expect(resGh.latestVersion).toBe('0.3.0');
   });
 });

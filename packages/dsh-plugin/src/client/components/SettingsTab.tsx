@@ -1,18 +1,37 @@
 import React from 'react';
-import type { DownloadRegion, ExtraCatalogConfig, StoreConfig, StoreHealth } from '../../shared/types.js';
+import type {
+  DownloadRegion,
+  ExtraCatalogConfig,
+  SelfUpdateStatus,
+  StoreConfig,
+  StoreHealth,
+  UiLang,
+} from '../../shared/types.js';
 import { storeApi } from '../api.js';
 
 export interface SettingsTabProps {
   config: StoreConfig | null;
   health: StoreHealth | null;
+  selfUpdate: SelfUpdateStatus | null;
+  checkingUpdate: boolean;
+  busy: boolean;
+  lang: UiLang;
   t: (key: string) => string;
+  onCheckSelfUpdate: () => void;
+  onApplySelfUpdate: () => void;
   onConfigSaved: (next: StoreConfig) => void;
 }
 
 export function SettingsTab({
   config,
   health,
+  selfUpdate,
+  checkingUpdate,
+  busy,
+  lang,
   t,
+  onCheckSelfUpdate,
+  onApplySelfUpdate,
   onConfigSaved,
 }: SettingsTabProps): React.ReactElement {
   const [registryUrl, setRegistryUrl] = React.useState(config?.registryUrl ?? '');
@@ -199,7 +218,35 @@ export function SettingsTab({
               </tr>
               <tr>
                 <td>Plugin Version</td>
-                <td className="ds-mono">{health.pluginName}@{health.pluginVersion}</td>
+                <td style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className="ds-mono">{health.pluginName}@{health.pluginVersion}</span>
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-sm"
+                    disabled={checkingUpdate}
+                    onClick={onCheckSelfUpdate}
+                  >
+                    {checkingUpdate
+                      ? lang === 'zh' ? '检查中...' : 'Checking...'
+                      : lang === 'zh' ? '检查更新' : 'Check Updates'}
+                  </button>
+                  {selfUpdate?.updateAvailable && selfUpdate.latestVersion ? (
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-primary ds-btn-sm"
+                      disabled={busy}
+                      onClick={onApplySelfUpdate}
+                    >
+                      {lang === 'zh'
+                        ? `更新到 v${selfUpdate.latestVersion}`
+                        : `Update to v${selfUpdate.latestVersion}`}
+                    </button>
+                  ) : selfUpdate && !selfUpdate.error && selfUpdate.latestVersion ? (
+                    <span className="ds-badge ds-badge-ok">
+                      ✓ {lang === 'zh' ? '已是最新' : 'Up to date'}
+                    </span>
+                  ) : null}
+                </td>
               </tr>
               <tr>
                 <td>Registry</td>

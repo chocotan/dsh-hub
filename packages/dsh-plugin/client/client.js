@@ -240,6 +240,17 @@ var storeApi = {
       method: "POST",
       body: JSON.stringify({})
     });
+  },
+  checkSelfUpdate(refresh = false) {
+    return requestJson(
+      refresh ? "/dsh-store/self-update?refresh=1" : "/dsh-store/self-update"
+    );
+  },
+  applySelfUpdate() {
+    return requestJson("/dsh-store/self-update", {
+      method: "POST",
+      body: JSON.stringify({})
+    });
   }
 };
 
@@ -1156,7 +1167,13 @@ var import_react7 = __toESM(require("react"), 1);
 function SettingsTab({
   config,
   health,
+  selfUpdate,
+  checkingUpdate,
+  busy,
+  lang,
   t,
+  onCheckSelfUpdate,
+  onApplySelfUpdate,
   onConfigSaved
 }) {
   const [registryUrl, setRegistryUrl] = import_react7.default.useState(config?.registryUrl ?? "");
@@ -1278,7 +1295,25 @@ function SettingsTab({
       }
     },
     t("exportDiagBtn")
-  )), /* @__PURE__ */ import_react7.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react7.default.createElement("tbody", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, t("profileLabel")), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.profileName, " (", health.profileDir, ")")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, t("installerModeLabel")), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.installerMode)), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "AI Model"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.aiModelLabel ?? "local-fallback")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Restart Helper"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.restartAvailable ? "available" : health.restartBlockedReason ?? "disabled")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Plugin Version"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.pluginName, "@", health.pluginVersion)), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Registry"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.registryUrl))))));
+  )), /* @__PURE__ */ import_react7.default.createElement("table", { className: "ds-table" }, /* @__PURE__ */ import_react7.default.createElement("tbody", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, t("profileLabel")), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.profileName, " (", health.profileDir, ")")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, t("installerModeLabel")), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.installerMode)), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "AI Model"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.aiModelLabel ?? "local-fallback")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Restart Helper"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.restartAvailable ? "available" : health.restartBlockedReason ?? "disabled")), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Plugin Version"), /* @__PURE__ */ import_react7.default.createElement("td", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "ds-mono" }, health.pluginName, "@", health.pluginVersion), /* @__PURE__ */ import_react7.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-sm",
+      disabled: checkingUpdate,
+      onClick: onCheckSelfUpdate
+    },
+    checkingUpdate ? lang === "zh" ? "\u68C0\u67E5\u4E2D..." : "Checking..." : lang === "zh" ? "\u68C0\u67E5\u66F4\u65B0" : "Check Updates"
+  ), selfUpdate?.updateAvailable && selfUpdate.latestVersion ? /* @__PURE__ */ import_react7.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary ds-btn-sm",
+      disabled: busy,
+      onClick: onApplySelfUpdate
+    },
+    lang === "zh" ? `\u66F4\u65B0\u5230 v${selfUpdate.latestVersion}` : `Update to v${selfUpdate.latestVersion}`
+  ) : selfUpdate && !selfUpdate.error && selfUpdate.latestVersion ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", lang === "zh" ? "\u5DF2\u662F\u6700\u65B0" : "Up to date") : null)), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Registry"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.registryUrl))))));
 }
 
 // src/client/components/ThemesTab.tsx
@@ -1379,6 +1414,9 @@ function StoreApp({
   const [task, setTask] = import_react9.default.useState(null);
   const [showLogs, setShowLogs] = import_react9.default.useState(false);
   const [confirmRestart, setConfirmRestart] = import_react9.default.useState(false);
+  const [selfUpdate, setSelfUpdate] = import_react9.default.useState(null);
+  const [checkingUpdate, setCheckingUpdate] = import_react9.default.useState(false);
+  const [updateDismissed, setUpdateDismissed] = import_react9.default.useState(false);
   const [detailSlug, setDetailSlug] = import_react9.default.useState(null);
   const [detail, setDetail] = import_react9.default.useState(null);
   const [detailLoading, setDetailLoading] = import_react9.default.useState(false);
@@ -1439,9 +1477,31 @@ function StoreApp({
     setLoadingThemes(true);
     void storeApi.getCatalog({ category: "theme", limit: 60, sort: "popular" }).then((res) => setThemeCatalog(res.items)).catch(() => setThemeCatalog([])).finally(() => setLoadingThemes(false));
   }, [tab]);
+  const handleCheckSelfUpdate = import_react9.default.useCallback(async (force = false) => {
+    setCheckingUpdate(true);
+    try {
+      const status = await storeApi.checkSelfUpdate(force);
+      setSelfUpdate(status);
+      if (force && status.updateAvailable) setUpdateDismissed(false);
+    } catch {
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+  const handleApplySelfUpdate = async () => {
+    try {
+      const res = await storeApi.applySelfUpdate();
+      setTask(res.task);
+      setShowLogs(true);
+      setUpdateDismissed(true);
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : "Self-update failed");
+    }
+  };
   import_react9.default.useEffect(() => {
     void loadSideData();
-  }, [loadSideData]);
+    void handleCheckSelfUpdate(false);
+  }, [loadSideData, handleCheckSelfUpdate]);
   import_react9.default.useEffect(() => {
     if (typeof window === "undefined") return;
     const handleTarget = async (rawTarget) => {
@@ -1595,7 +1655,34 @@ function StoreApp({
       }
     },
     t("refresh")
-  ))), task && task.status !== "idle" && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-banner" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-row" }, /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react9.default.createElement("strong", { className: "ds-mono" }, task.kind, ": ", task.target), /* @__PURE__ */ import_react9.default.createElement(
+  ))), selfUpdate?.updateAvailable && !updateDismissed && /* @__PURE__ */ import_react9.default.createElement(
+    "div",
+    {
+      className: "ds-task-banner",
+      style: {
+        borderColor: "rgba(59, 130, 246, 0.45)",
+        background: "var(--ds-accent-soft)"
+      }
+    },
+    /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-row" }, /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono" }, "v", selfUpdate.currentVersion, " \u2192 v", selfUpdate.latestVersion), /* @__PURE__ */ import_react9.default.createElement("strong", null, lang === "zh" ? "\u53D1\u73B0\u300CDeepSeek Guide \u63D2\u4EF6\u5546\u5E97\u300D\u65B0\u7248\u672C" : "New version of DeepSeek Guide Plugin Store available"), (lang === "zh" ? selfUpdate.notesZh : selfUpdate.notesEn) && /* @__PURE__ */ import_react9.default.createElement("span", { style: { fontSize: 12.5, color: "var(--ds-fg-2)" } }, lang === "zh" ? selfUpdate.notesZh : selfUpdate.notesEn)), /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center" } }, /* @__PURE__ */ import_react9.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "ds-btn ds-btn-primary ds-btn-sm",
+        disabled: busy,
+        onClick: () => void handleApplySelfUpdate()
+      },
+      lang === "zh" ? "\u4E00\u952E\u66F4\u65B0\u5546\u5E97" : "Update Store"
+    ), /* @__PURE__ */ import_react9.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "ds-btn ds-btn-sm",
+        onClick: () => setUpdateDismissed(true)
+      },
+      t("close")
+    )))
+  ), task && task.status !== "idle" && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-banner" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-row" }, /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react9.default.createElement("strong", { className: "ds-mono" }, task.kind, ": ", task.target), /* @__PURE__ */ import_react9.default.createElement(
     "span",
     {
       className: `ds-badge ${task.status === "succeeded" ? "ds-badge-ok" : task.status === "running" ? "ds-badge-accent" : ""}`
@@ -1920,7 +2007,13 @@ function StoreApp({
     {
       config,
       health,
+      selfUpdate,
+      checkingUpdate,
+      busy,
+      lang,
       t,
+      onCheckSelfUpdate: () => void handleCheckSelfUpdate(true),
+      onApplySelfUpdate: () => void handleApplySelfUpdate(),
       onConfigSaved: (next) => {
         setConfig(next);
         void loadCatalog(true);

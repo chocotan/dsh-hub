@@ -7,6 +7,7 @@ import type {
   CatalogSort,
   InstalledPlugin,
   PluginDetail,
+  SelfUpdateStatus,
   StoreConfig,
   StoreHealth,
   TaskState,
@@ -71,6 +72,9 @@ export function StoreApp({
   const [task, setTask] = React.useState<TaskState | null>(null);
   const [showLogs, setShowLogs] = React.useState(false);
   const [confirmRestart, setConfirmRestart] = React.useState(false);
+  const [selfUpdate, setSelfUpdate] = React.useState<SelfUpdateStatus | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = React.useState(false);
+  const [updateDismissed, setUpdateDismissed] = React.useState(false);
 
   const [detailSlug, setDetailSlug] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<PluginDetail | null>(null);
@@ -143,9 +147,34 @@ export function StoreApp({
       .finally(() => setLoadingThemes(false));
   }, [tab]);
 
+  const handleCheckSelfUpdate = React.useCallback(async (force = false) => {
+    setCheckingUpdate(true);
+    try {
+      const status = await storeApi.checkSelfUpdate(force);
+      setSelfUpdate(status);
+      if (force && status.updateAvailable) setUpdateDismissed(false);
+    } catch {
+      // silent background check
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  const handleApplySelfUpdate = async () => {
+    try {
+      const res = await storeApi.applySelfUpdate();
+      setTask(res.task);
+      setShowLogs(true);
+      setUpdateDismissed(true);
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : 'Self-update failed');
+    }
+  };
+
   React.useEffect(() => {
     void loadSideData();
-  }, [loadSideData]);
+    void handleCheckSelfUpdate(false);
+  }, [loadSideData, handleCheckSelfUpdate]);
 
   // Handle Web -> Local DSH deep-link install requests (`#dsh-plugin-install=<slug-or-pkg>`)
   React.useEffect(() => {
@@ -336,6 +365,52 @@ export function StoreApp({
           </button>
         </div>
       </header>
+
+      {/* Self-Update Available Banner */}
+      {selfUpdate?.updateAvailable && !updateDismissed && (
+        <div
+          className="ds-task-banner"
+          style={{
+            borderColor: 'rgba(59, 130, 246, 0.45)',
+            background: 'var(--ds-accent-soft)',
+          }}
+        >
+          <div className="ds-task-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className="ds-badge ds-badge-accent ds-mono">
+                v{selfUpdate.currentVersion} → v{selfUpdate.latestVersion}
+              </span>
+              <strong>
+                {lang === 'zh'
+                  ? '发现「DeepSeek Guide 插件商店」新版本'
+                  : 'New version of DeepSeek Guide Plugin Store available'}
+              </strong>
+              {(lang === 'zh' ? selfUpdate.notesZh : selfUpdate.notesEn) && (
+                <span style={{ fontSize: 12.5, color: 'var(--ds-fg-2)' }}>
+                  {lang === 'zh' ? selfUpdate.notesZh : selfUpdate.notesEn}
+                </span>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <button
+                type="button"
+                className="ds-btn ds-btn-primary ds-btn-sm"
+                disabled={busy}
+                onClick={() => void handleApplySelfUpdate()}
+              >
+                {lang === 'zh' ? '一键更新商店' : 'Update Store'}
+              </button>
+              <button
+                type="button"
+                className="ds-btn ds-btn-sm"
+                onClick={() => setUpdateDismissed(true)}
+              >
+                {t('close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Live Task Banner */}
       {task && task.status !== 'idle' && (
@@ -740,7 +815,13 @@ export function StoreApp({
         <SettingsTab
           config={config}
           health={health}
+          selfUpdate={selfUpdate}
+          checkingUpdate={checkingUpdate}
+          busy={busy}
+          lang={lang}
           t={t}
+          onCheckSelfUpdate={() => void handleCheckSelfUpdate(true)}
+          onApplySelfUpdate={() => void handleApplySelfUpdate()}
           onConfigSaved={(next) => {
             setConfig(next);
             void loadCatalog(true);
