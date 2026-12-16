@@ -47,12 +47,14 @@ export function renderLayout(props: LayoutProps): string {
   const canonical = urls.absoluteLocalizedUrl(locale, pathWithoutLocale);
   const hreflangs = urls.buildHreflangLinks(pathWithoutLocale, hreflangLocales);
   const homeHref = urls.localizedPath(locale, '/');
+  const themesHref = urls.localizedPath(locale, '/themes/');
   const guideHref = urls.localizedPath(locale, '/guide/');
   const storeGuideHref = urls.localizedPath(locale, '/guide/install-store/');
   const newsHref = urls.localizedPath(locale, '/news/');
   const dailyHref = urls.localizedPath(locale, '/news/daily/');
   const searchHref = urls.localizedPath(locale, '/search/');
   const submitHref = urls.localizedPath(locale, '/submit/');
+  const themesLabel = locale === 'zh' ? '主题' : 'Themes';
   const guideLabel = locale === 'zh' ? '指南' : 'Guide';
   const clientStoreLabel = locale === 'zh' ? '客户端商店' : 'DSH App';
   const resolvedTitle = fullTitle ?? `${title} — ${dict.siteName}`;
@@ -124,6 +126,7 @@ ${pvuvTag}
     <div class="header-nav-group">
       <nav class="nav-links" aria-label="Primary">
         <a href="${escHtml(homeHref)}"${pathWithoutLocale === '/' ? ' class="active"' : ''}>${escHtml(dict.explore)}</a>
+        <a href="${escHtml(themesHref)}"${pathWithoutLocale.startsWith('/themes') ? ' class="active"' : ''}>${escHtml(themesLabel)}</a>
         <a href="${escHtml(guideHref)}"${pathWithoutLocale.startsWith('/guide') ? ' class="active"' : ''}>${escHtml(guideLabel)}</a>
         <a href="${escHtml(newsHref)}"${pathWithoutLocale === '/news/' || (pathWithoutLocale.startsWith('/news/') && !pathWithoutLocale.startsWith('/news/daily')) ? ' class="active"' : ''}>${escHtml(dict.aiNews)}</a>
         <a href="${escHtml(dailyHref)}"${pathWithoutLocale.startsWith('/news/daily') ? ' class="active"' : ''}>${escHtml(dict.aiDailyDigest)}</a>
@@ -151,6 +154,7 @@ ${bodyHtml}
   <div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
     <span>${escHtml(dict.siteName)} · ${escHtml(dict.tagline)}</span>
     <span style="display:flex;gap:16px;flex-wrap:wrap;">
+      <a href="${escHtml(themesHref)}">${escHtml(themesLabel)}</a>
       <a href="${escHtml(guideHref)}">${escHtml(guideLabel)}</a>
       <a href="${escHtml(newsHref)}">${escHtml(dict.aiNews)}</a>
       <a href="${escHtml(dailyHref)}">${escHtml(dict.aiDailyDigest)}</a>

@@ -307,6 +307,17 @@ describe('@dsh/ssg static site generator', () => {
     expect(guideStoreZh).toContain('dsh-store-plugin-latest.tgz');
     expect(guideEn).toContain('DeepSeek Harness Practical Guide');
 
+    // Dedicated Themes Store page emitted in ZH & EN + sitemap + /data/themes.*.json
+    const themesZh = readFileSync(join(outDir, 'themes/index.html'), 'utf8');
+    const themesEn = readFileSync(join(outDir, 'en/themes/index.html'), 'utf8');
+    expect(themesZh).toContain('DeepSeek Harness 主题与皮肤商店');
+    expect(themesZh).toContain('data-theme-filter="dark"');
+    expect(themesEn).toContain('DeepSeek Harness Themes &amp; Skins');
+    expect(existsSync(join(outDir, 'data/themes.zh.json'))).toBe(true);
+    expect(existsSync(join(outDir, 'data/themes.en.json'))).toBe(true);
+    expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/themes/');
+    expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/en/themes/');
+
     // Compact catalog JSON contains both plugins for instant client search
     const catalogZh = JSON.parse(readFileSync(join(outDir, 'data/catalog.zh.json'), 'utf8')) as Array<{
       s: string;

@@ -439,7 +439,10 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const locale = listingRoot.getAttribute('data-locale') || 'en';
     const pageSize = 50;
 
-    const state = { sort: 'popular', npmOnly: false, recent7d: false, page: 1, view: readSavedView() };
+    const state = { sort: 'popular', npmOnly: false, recent7d: false, themeFilter: 'all', q: '', page: 1, view: readSavedView() };
+    const THEME_DARK_RE = /\\b(dark|night|obsidian|black|amoled|dracula|nord|tokyo|midnight|monokai|cyberpunk|neon|shadow|slate|charcoal|catppuccin)\\b|深色|暗黑|夜间|黑夜|赛博|极夜|纯黑/i;
+    const THEME_LIGHT_RE = /\\b(light|white|paper|day|latte|solarized|eye|warm|cream|pastel|minimal|clean|claude|apple|macos|notion|github)\\b|浅色|亮色|护眼|暖白|纸感|米白|日间|极简/i;
+    const THEME_WALL_RE = /\\b(wallpaper|background|glass|glassmorphism|blur|acrylic|frosted|transparent|anime|live|animated|particle|gradient|aurora|dynamic)\\b|壁纸|背景|毛玻璃|磨砂|半透明|透明|动效|动态|二次元|渐变|极光/i;
     const cardsBox = listingRoot.querySelector('[data-cards-container]');
     const tableBox = listingRoot.querySelector('[data-table-container]');
     const cardsGrid = cardsBox ? cardsBox.querySelector('.pcard-grid') : null;
@@ -458,9 +461,18 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const renderPage = async () => {
       const all = await loadCatalog(catalogUrl);
       const cutoffSec = Math.floor(Date.now() / 1000) - 7 * 86400;
+      const qLower = state.q.trim().toLowerCase();
       const filtered = all.filter((item) => {
         if (state.npmOnly && !item.npm) return false;
         if (state.recent7d && (item.p || 0) < cutoffSec) return false;
+        if (state.themeFilter === 'npm' && !item.npm) return false;
+        if (state.themeFilter === 'dark' || state.themeFilter === 'light' || state.themeFilter === 'wallpaper') {
+          const hay = [item.n, item.s, item.d || '', ...(Array.isArray(item.t) ? item.t : [])].join(' ');
+          if (state.themeFilter === 'dark' && !THEME_DARK_RE.test(hay)) return false;
+          if (state.themeFilter === 'light' && !THEME_LIGHT_RE.test(hay)) return false;
+          if (state.themeFilter === 'wallpaper' && !THEME_WALL_RE.test(hay)) return false;
+        }
+        if (qLower && !matchQuery(item, qLower)) return false;
         return true;
       });
       const sorted = sortItems(filtered, state.sort);
@@ -525,6 +537,28 @@ ${CLIENT_GFM_RENDERER_SOURCE}
         renderPage();
       });
     });
+
+    listingRoot.querySelectorAll('[data-theme-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.themeFilter = btn.getAttribute('data-theme-filter') || 'all';
+        state.page = 1;
+        listingRoot.querySelectorAll('[data-theme-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderPage();
+      });
+    });
+
+    const listingSearch = listingRoot.querySelector('[data-listing-search]');
+    if (listingSearch) {
+      let lsTimer = null;
+      listingSearch.addEventListener('input', () => {
+        clearTimeout(lsTimer);
+        lsTimer = setTimeout(() => {
+          state.q = listingSearch.value || '';
+          state.page = 1;
+          renderPage();
+        }, 110);
+      });
+    }
 
     if (pager) {
       pager.addEventListener('click', (ev) => {

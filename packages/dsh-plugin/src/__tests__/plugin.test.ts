@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PluginAiAdvisor, preRankCandidates } from '../server/ai/recommender.js';
 import { TaskCoordinator } from '../server/installer/coordinator.js';
+import { NativePluginManagerStrategy } from '../server/installer/plugin-manager.js';
 import type { InstallerStrategy } from '../server/installer/strategy.js';
 import { validateBackupManifest } from '../server/profile/backup-sync.js';
-import { readInstalledPlugins } from '../server/profile/inventory.js';
+import { extractGithubSpecKey, readInstalledPlugins } from '../server/profile/inventory.js';
 import { inspectRestartCapability } from '../server/profile/restart-helper.js';
 import { checkSelfUpdate, resetSelfUpdateCache } from '../server/profile/self-update.js';
 import { StoreStateManager } from '../server/profile/state-store.js';
@@ -794,5 +795,102 @@ describe('Permission scanner, AI advisor, Backup validator, and Restart guard', 
     expect(resGh.updateAvailable).toBe(true);
     expect(resGh.source).toBe('github');
     expect(resGh.latestVersion).toBe('0.3.0');
+  });
+
+  it('evaluates DSH NativePluginManagerStrategy failure, cancellation, pendingBuilds, and success accurately', async () => {
+    const logs: string[] = [];
+    const cb = { onPhase: () => {}, onLog: (l: string) => logs.push(l) };
+
+    const stratNotBundle = new NativePluginManagerStrategy(() => ({
+      installBundle: async () => ({
+        application: 'failed',
+        error: { code: 'not-bundle' },
+      }),
+    }));
+    const res1 = await stratNotBundle.install('github:someone/not-a-dsh-bundle', { requestId: 'r1', region: 'global' }, cb);
+    expect(res1.ok).toBe(false);
+    expect(res1.error).toContain('dsh.bundle');
+
+    const stratPendingBuilds = new NativePluginManagerStrategy(() => ({
+      installBundle: async () => ({
+        application: 'failed',
+        pendingBuilds: [{ name: 'esbuild' }, 'better-sqlite3'],
+        packageResult: { exitCode: 1, output: 'ERR_PNPM_IGNORED_BUILDS' },
+      }),
+    }));
+    const res2 = await stratPendingBuilds.install('github:someone/ts-plugin', { requestId: 'r2', region: 'global' }, cb);
+    expect(res2.ok).toBe(false);
+    expect(res2.error).toContain('esbuild, better-sqlite3');
+    expect(res2.error).toContain('allowBuilds');
+
+    const stratCancel = new NativePluginManagerStrategy(() => ({
+      installBundle: async () => ({ application: 'cancelled' }),
+    }));
+    const res3 = await stratCancel.install('github:someone/plugin', { requestId: 'r3', region: 'global' }, cb);
+    expect(res3.ok).toBe(false);
+    expect(res3.cancelled).toBe(true);
+
+    const stratOk = new NativePluginManagerStrategy(() => ({
+      installBundle: async () => ({
+        application: 'restart-required',
+        restartReason: 'bundle-added',
+      }),
+    }));
+    const res4 = await stratOk.install('github:someone/good-plugin', { requestId: 'r4', region: 'global' }, cb);
+    expect(res4).toEqual({
+      ok: true,
+      exitCode: 0,
+      application: 'restart-required',
+      restartReason: 'bundle-added',
+    });
+  });
+
+  it('extracts GitHub spec keys and matches GitHub-installed plugins back to catalog items', async () => {
+    expect(extractGithubSpecKey('github:Alice/My-Plugin#deadbeef')).toEqual({
+      repoKey: 'alice/my-plugin',
+      fullKey: 'alice/my-plugin',
+    });
+    expect(extractGithubSpecKey('https://github.com/Alice/Mono.git#abc123&path:/packages/sub')).toEqual({
+      repoKey: 'alice/mono',
+      fullKey: 'alice/mono/packages/sub',
+    });
+
+    const dshHome = makeTempDir('dsh-gh-inv-');
+    const profileDir = join(dshHome, 'profiles', 'web');
+    mkdirSync(join(profileDir, 'node_modules', 'my-gh-theme'), { recursive: true });
+    writeFileSync(
+      join(profileDir, 'package.json'),
+      JSON.stringify({
+        dependencies: {
+          'my-gh-theme': 'github:alice/dsh-theme-gh#0123456789abcdef',
+        },
+      }),
+    );
+    writeFileSync(
+      join(profileDir, 'node_modules', 'my-gh-theme', 'package.json'),
+      JSON.stringify({ name: 'my-gh-theme', version: '1.2.0' }),
+    );
+
+    const catalog: CatalogItem[] = [
+      {
+        ...sampleThemeItem,
+        slug: 'alice/dsh-theme-gh',
+        displayName: 'dsh-theme-gh',
+        owner: 'alice',
+        repo: 'dsh-theme-gh',
+        npmName: null,
+        tldrZh: 'GitHub 专属深色主题',
+      },
+    ];
+
+    const inv = await readInstalledPlugins({ profileDir, catalog });
+    expect(inv).toHaveLength(1);
+    expect(inv[0]).toMatchObject({
+      name: 'my-gh-theme',
+      sourceKind: 'github',
+      installedVersion: '1.2.0',
+      catalogSlug: 'alice/dsh-theme-gh',
+      tldrZh: 'GitHub 专属深色主题',
+    });
   });
 });

@@ -1,13 +1,38 @@
 import type { DownloadRegion } from '../../shared/types.js';
 import type { InstallerCallbacks, InstallerOutcome, InstallerStrategy } from './strategy.js';
+export interface NativeManagementError {
+    code?: string;
+    diagnostic?: string;
+    message?: string;
+    incompatible?: Array<{
+        name?: string;
+        version?: string;
+        required?: string;
+    }>;
+}
 export interface NativeInstallResult {
-    application?: 'applied' | 'restart-required';
+    application?: 'applied' | 'restart-required' | 'failed' | 'cancelled' | string;
     restartReason?: string | null;
+    changed?: boolean;
+    bundle?: string;
+    version?: string;
+    failedAt?: string;
+    error?: NativeManagementError;
+    packageResult?: {
+        exitCode?: number | null;
+        timedOut?: boolean;
+        output?: string;
+        kind?: string;
+    };
+    pendingBuilds?: Array<string | {
+        name?: string;
+    }>;
 }
 export interface NativePluginManagerLike {
     installBundle?: (spec: string, options?: {
         requestId?: string;
         registry?: string;
+        approvedBuilds?: string[];
     }) => Promise<NativeInstallResult | void>;
     updateBundle?: (name: string, version?: string, options?: {
         requestId?: string;

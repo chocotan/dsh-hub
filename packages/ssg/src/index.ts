@@ -30,6 +30,7 @@ import {
 } from './render/news.js';
 import { renderSearchPage } from './render/search.js';
 import { renderSubmitPage } from './render/submit.js';
+import { collectThemePlugins, renderThemesPage } from './render/themes.js';
 import { APP_STYLESHEET } from './styles.js';
 import type { BuildSummary } from './types.js';
 
@@ -173,6 +174,16 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     }
   }
 
+  // Dedicated Themes catalog JSON (all `theme` category + theme/skin-tagged plugins)
+  const themePlugins = collectThemePlugins(catalog);
+  const themesJsonHrefMap = new Map<'en' | 'zh', string>();
+  for (const loc of ['en', 'zh'] as const) {
+    const json = serializeCompactCatalog(themePlugins, loc);
+    const rel = `/data/themes.${loc}.json`;
+    emitFile(rel, json);
+    themesJsonHrefMap.set(loc, `${urls.withBase(rel)}?v=${shortHash(json)}`);
+  }
+
   // 4. Emit Home, Search, Submit, Category pages (ZH default at root /, EN at /en/)
   for (const locale of ['zh', 'en'] as const) {
     const prefix = locale === 'zh' ? '' : `${locale}/`;
@@ -188,6 +199,19 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
         cssHref,
         jsHref,
         catalogJsonHref: catHref,
+      }),
+    );
+
+    emitFile(
+      `${prefix}themes/index.html`,
+      renderThemesPage({
+        locale,
+        themes: themePlugins,
+        urls,
+        config,
+        cssHref,
+        jsHref,
+        themesJsonHref: themesJsonHrefMap.get(locale) ?? catHref,
       }),
     );
 
@@ -365,14 +389,14 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
     const abs = urls.absoluteUrl(targetPath);
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8" /><meta name="robots" content="noindex, follow" /><link rel="canonical" href="${abs}" /><meta http-equiv="refresh" content="0; url=${dest}" /><script>location.replace(${JSON.stringify(dest)}+location.search+location.hash);</script><title>Redirecting…</title></head><body><a href="${dest}">前往中文页面 →</a></body></html>`;
   };
-  for (const legacy of ['/', '/guide/', '/news/', '/news/daily/', '/search/', '/submit/']) {
+  for (const legacy of ['/', '/themes/', '/guide/', '/news/', '/news/daily/', '/search/', '/submit/']) {
     const outRel = legacy === '/' ? 'zh/index.html' : `zh${legacy}index.html`;
     emitFile(outRel, makeRedirectHtml(legacy));
   }
   emitFile('/data/news-latest.json', buildLatestNewsJson(catalog, urls));
 
   // Emit self-update manifest for `dsh-store-plugin` clients (zero GitHub API rate limit)
-  let storePluginVersion = '0.2.0';
+  let storePluginVersion = '0.2.1';
   try {
     const pkgPath = resolve('packages/dsh-plugin/package.json');
     if (existsSync(pkgPath)) {
@@ -392,8 +416,8 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
         tgzUrl:
           'https://github.com/chocotan/dsh-hub/releases/download/dsh-plugin-latest/dsh-store-plugin-latest.tgz',
         npmName: 'dsh-store-plugin',
-        notesZh: '支持全量 npm/GitHub 插件一键安装、商店自检更新与一键升级、原生中文标题与图标。',
-        notesEn: 'One-click install for npm & GitHub plugins, built-in store self-update, and native localized DSH title/icon.',
+        notesZh: '完善 GitHub 插件一键安装与已安装状态识别、精准展示安装报错/构建脚本提示、内置商店自检更新。',
+        notesEn: 'Hardened GitHub one-click install & installed-state detection, accurate error/allowBuilds reporting, and store self-update.',
       },
       null,
       2,

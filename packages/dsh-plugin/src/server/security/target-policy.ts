@@ -68,8 +68,8 @@ export type TargetValidation =
 
 /**
  * Validates an install request strictly against the server's loaded catalog.
- * Only catalog-verified npm packages are eligible for one-click install;
- * GitHub-only plugins require manual CLI execution due to pnpm allowBuilds trust.
+ * Supports both prebuilt npm packages (`pkg@version`) and catalog-verified
+ * GitHub repositories (`github:owner/repo` and monorepo `#path:/subpath`).
  */
 export function resolveInstallTarget(
   requestedId: string,
@@ -115,12 +115,18 @@ export function resolveInstallTarget(
     !entry.repo.startsWith('-')
   ) {
     const slugParts = entry.slug.split('/').filter(Boolean);
-    const subpathParts =
+    let subpathParts =
       slugParts.length > 2 &&
       slugParts[0]?.toLowerCase() === entry.owner.toLowerCase() &&
       slugParts[1]?.toLowerCase() === entry.repo.toLowerCase()
         ? slugParts.slice(2)
         : [];
+    if (subpathParts.length === 0 && entry.cliCommand) {
+      const m = /#path:\/?([^"'\s]+)/i.exec(entry.cliCommand);
+      if (m?.[1]) {
+        subpathParts = m[1].replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+      }
+    }
     if (subpathParts.some((seg) => seg === '.' || seg === '..' || !SLUG_SEGMENT_RE.test(seg))) {
       return { ok: false, status: 400, error: 'Invalid GitHub subpath in plugin catalog entry' };
     }

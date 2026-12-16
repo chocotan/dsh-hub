@@ -26,6 +26,30 @@ function classifySourceKind(spec: string): InstalledPlugin['sourceKind'] {
   return 'npm';
 }
 
+/**
+ * Normalizes a GitHub dependency spec (e.g. `github:owner/repo#sha`, `https://github.com/owner/repo.git#path:/sub`)
+ * into a lowercase match key (`owner/repo` or `owner/repo/subpath`) so GitHub-only plugins
+ * match their catalog entries accurately after installation.
+ */
+export function extractGithubSpecKey(spec: string): { repoKey: string; fullKey: string } | null {
+  const raw = spec.trim();
+  const m =
+    /^(?:github:|(?:git\+)?https?:\/\/github\.com\/|git@github\.com:)([^/\s#?]+)\/([^/\s#?]+?)(?:\.git)?(?:#(.*))?$/i.exec(
+      raw,
+    );
+  if (!m) return null;
+  const owner = m[1]!.toLowerCase();
+  const repo = m[2]!.toLowerCase();
+  const repoKey = `${owner}/${repo}`;
+  const frag = m[3] ?? '';
+  const pathMatch = /(?:^|&)path:\/?([^&]+)/i.exec(frag);
+  const sub = pathMatch?.[1]?.replace(/^\/+|\/+$/g, '').toLowerCase();
+  return {
+    repoKey,
+    fullKey: sub ? `${repoKey}/${sub}` : repoKey,
+  };
+}
+
 function readInstalledNodeModulesMeta(
   profileDir: string,
   pkgName: string,
@@ -107,8 +131,15 @@ export async function readInstalledPlugins(params: {
   }
 
   const catalogByNpm = new Map<string, CatalogItem>();
+  const catalogBySlug = new Map<string, CatalogItem>();
+  const catalogByRepo = new Map<string, CatalogItem>();
   for (const item of params.catalog) {
     if (item.npmName) catalogByNpm.set(item.npmName.toLowerCase(), item);
+    catalogBySlug.set(item.slug.toLowerCase(), item);
+    if (item.owner && item.repo) {
+      const repoKey = `${item.owner}/${item.repo}`.toLowerCase();
+      if (!catalogByRepo.has(repoKey)) catalogByRepo.set(repoKey, item);
+    }
   }
 
   const result: InstalledPlugin[] = [];
@@ -122,7 +153,10 @@ export async function readInstalledPlugins(params: {
     const installedVersion =
       (typeof native?.version === 'string' && native.version) || localMeta.version;
 
-    const cat = catalogByNpm.get(name.toLowerCase());
+    const ghKey = extractGithubSpecKey(spec);
+    const cat =
+      catalogByNpm.get(name.toLowerCase()) ??
+      (ghKey ? catalogBySlug.get(ghKey.fullKey) ?? catalogByRepo.get(ghKey.repoKey) : undefined);
     const sourceKind = classifySourceKind(spec);
     const latestVersion = cat?.latestVersion ?? null;
     const updateAvailable =

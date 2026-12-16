@@ -12,6 +12,27 @@ function classifySourceKind(spec) {
         return 'other';
     return 'npm';
 }
+/**
+ * Normalizes a GitHub dependency spec (e.g. `github:owner/repo#sha`, `https://github.com/owner/repo.git#path:/sub`)
+ * into a lowercase match key (`owner/repo` or `owner/repo/subpath`) so GitHub-only plugins
+ * match their catalog entries accurately after installation.
+ */
+export function extractGithubSpecKey(spec) {
+    const raw = spec.trim();
+    const m = /^(?:github:|(?:git\+)?https?:\/\/github\.com\/|git@github\.com:)([^/\s#?]+)\/([^/\s#?]+?)(?:\.git)?(?:#(.*))?$/i.exec(raw);
+    if (!m)
+        return null;
+    const owner = m[1].toLowerCase();
+    const repo = m[2].toLowerCase();
+    const repoKey = `${owner}/${repo}`;
+    const frag = m[3] ?? '';
+    const pathMatch = /(?:^|&)path:\/?([^&]+)/i.exec(frag);
+    const sub = pathMatch?.[1]?.replace(/^\/+|\/+$/g, '').toLowerCase();
+    return {
+        repoKey,
+        fullKey: sub ? `${repoKey}/${sub}` : repoKey,
+    };
+}
 function readInstalledNodeModulesMeta(profileDir, pkgName) {
     const pkgRoot = join(profileDir, 'node_modules', ...pkgName.split('/'));
     let version = null;
@@ -93,9 +114,17 @@ export async function readInstalledPlugins(params) {
         }
     }
     const catalogByNpm = new Map();
+    const catalogBySlug = new Map();
+    const catalogByRepo = new Map();
     for (const item of params.catalog) {
         if (item.npmName)
             catalogByNpm.set(item.npmName.toLowerCase(), item);
+        catalogBySlug.set(item.slug.toLowerCase(), item);
+        if (item.owner && item.repo) {
+            const repoKey = `${item.owner}/${item.repo}`.toLowerCase();
+            if (!catalogByRepo.has(repoKey))
+                catalogByRepo.set(repoKey, item);
+        }
     }
     const result = [];
     for (const [name, spec] of Object.entries(deps)) {
@@ -106,7 +135,9 @@ export async function readInstalledPlugins(params) {
             continue;
         const localMeta = readInstalledNodeModulesMeta(params.profileDir, name);
         const installedVersion = (typeof native?.version === 'string' && native.version) || localMeta.version;
-        const cat = catalogByNpm.get(name.toLowerCase());
+        const ghKey = extractGithubSpecKey(spec);
+        const cat = catalogByNpm.get(name.toLowerCase()) ??
+            (ghKey ? catalogBySlug.get(ghKey.fullKey) ?? catalogByRepo.get(ghKey.repoKey) : undefined);
         const sourceKind = classifySourceKind(spec);
         const latestVersion = cat?.latestVersion ?? null;
         const updateAvailable = sourceKind === 'npm' && isNewerVersion(installedVersion, latestVersion);

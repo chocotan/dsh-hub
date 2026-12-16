@@ -105,6 +105,12 @@ ${altXml}
     pushUrl(urls.absoluteLocalizedUrl(loc, '/'), homeAlts, today, 'daily', '1.0');
   }
 
+  // Dedicated DSH Theme Store (/themes/, /en/themes/)
+  const themesAlts = urls.buildHreflangLinks('/themes/', ['zh', 'en']);
+  for (const loc of ['zh', 'en'] as const) {
+    pushUrl(urls.absoluteLocalizedUrl(loc, '/themes/'), themesAlts, today, 'daily', '0.92');
+  }
+
   // DeepSeek Harness Practical Guide Hub & Evergreen Chapters (ZH, EN)
   const guideHubAlts = urls.buildHreflangLinks('/guide/', ['zh', 'en']);
   for (const loc of ['zh', 'en'] as const) {
@@ -242,6 +248,7 @@ export function buildLlmsTxt(catalog: SsgCatalogData, urls: SiteUrlHelper): stri
     '## Key Endpoints',
     `- Chinese Storefront (中文, Default): ${urls.absoluteLocalizedUrl('zh', '/')}`,
     `- English Storefront (EN): ${urls.absoluteLocalizedUrl('en', '/')}`,
+    `- DSH Themes & Skins Store (ZH / EN): ${urls.absoluteLocalizedUrl('zh', '/themes/')} , ${urls.absoluteLocalizedUrl('en', '/themes/')}`,
     `- DeepSeek Harness Practical Guide (ZH / EN): ${urls.absoluteLocalizedUrl('zh', '/guide/')} , ${urls.absoluteLocalizedUrl('en', '/guide/')}`,
     `- AI News Hub (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/')} , ${urls.absoluteLocalizedUrl('zh', '/news/')}`,
     `- AI Daily Digest Archive (EN / ZH): ${urls.absoluteLocalizedUrl('en', '/news/daily/')} , ${urls.absoluteLocalizedUrl('zh', '/news/daily/')}`,

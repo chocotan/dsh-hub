@@ -269,6 +269,7 @@ export function StoreApp({
       void storeApi.getTask().then((next) => {
         setTask(next);
         if (next.status !== 'running') {
+          if (next.status === 'failed') setShowLogs(true);
           void loadCatalog(false);
           void loadSideData();
         }

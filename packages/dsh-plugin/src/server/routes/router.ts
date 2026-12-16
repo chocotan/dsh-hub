@@ -10,7 +10,11 @@ import type {
 import type { PluginAiAdvisor } from '../ai/recommender.js';
 import type { TaskCoordinator } from '../installer/coordinator.js';
 import { syncBackupGist, syncBackupWebDav, validateBackupManifest } from '../profile/backup-sync.js';
-import { readInstalledPlugins, type PluginManagerInventoryLike } from '../profile/inventory.js';
+import {
+  extractGithubSpecKey,
+  readInstalledPlugins,
+  type PluginManagerInventoryLike,
+} from '../profile/inventory.js';
 import type { ResolvedProfile } from '../profile/profile-resolver.js';
 import { inspectRestartCapability, scheduleHostRestart } from '../profile/restart-helper.js';
 import { checkSelfUpdate } from '../profile/self-update.js';
@@ -202,13 +206,24 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
           pluginManager: deps.getPluginManager(),
         });
         const installedByName = new Map(installed.map((p) => [p.name.toLowerCase(), p]));
+        const installedBySlug = new Map<string, (typeof installed)[number]>();
+        for (const p of installed) {
+          if (p.catalogSlug) installedBySlug.set(p.catalogSlug.toLowerCase(), p);
+          const ghKey = extractGithubSpecKey(p.spec);
+          if (ghKey) {
+            installedBySlug.set(ghKey.fullKey, p);
+            if (!installedBySlug.has(ghKey.repoKey)) installedBySlug.set(ghKey.repoKey, p);
+          }
+        }
 
         const hydrated = result.items.map((item) => {
-          const inst = item.npmName ? installedByName.get(item.npmName.toLowerCase()) : undefined;
+          const inst =
+            (item.npmName ? installedByName.get(item.npmName.toLowerCase()) : undefined) ??
+            installedBySlug.get(item.slug.toLowerCase());
           const favKey = (item.npmName ?? item.slug).toLowerCase();
           return {
             ...item,
-            installedVersion: inst?.installedVersion ?? null,
+            installedVersion: inst?.installedVersion ?? (inst ? 'git' : null),
             installedSpec: inst?.spec ?? null,
             updateAvailable: inst?.updateAvailable ?? false,
             favorited: favoriteSet.has(favKey) || favoriteSet.has(item.slug.toLowerCase()),
@@ -259,15 +274,22 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
           catalog: loaded.items,
           pluginManager: deps.getPluginManager(),
         });
-        const inst = fetched.detail.npmName
-          ? installed.find((p) => p.name.toLowerCase() === fetched.detail.npmName!.toLowerCase())
-          : undefined;
+        const detailSlugLower = fetched.detail.slug.toLowerCase();
+        const inst =
+          (fetched.detail.npmName
+            ? installed.find((p) => p.name.toLowerCase() === fetched.detail.npmName!.toLowerCase())
+            : undefined) ??
+          installed.find((p) => {
+            if (p.catalogSlug?.toLowerCase() === detailSlugLower) return true;
+            const ghKey = extractGithubSpecKey(p.spec);
+            return Boolean(ghKey && (ghKey.fullKey === detailSlugLower || ghKey.repoKey === detailSlugLower));
+          });
         const favs = new Set(deps.stateStore.getUserState().favorites.map((f) => f.toLowerCase()));
         const favKey = (fetched.detail.npmName ?? fetched.detail.slug).toLowerCase();
 
         sendJson(res, 200, {
           ...fetched.detail,
-          installedVersion: inst?.installedVersion ?? null,
+          installedVersion: inst?.installedVersion ?? (inst ? 'git' : null),
           updateAvailable: inst?.updateAvailable ?? false,
           favorited: favs.has(favKey) || favs.has(fetched.detail.slug.toLowerCase()),
         });
@@ -608,19 +630,30 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
           pluginManager: deps.getPluginManager(),
         });
         const installedByName = new Map(installed.map((p) => [p.name.toLowerCase(), p]));
+        const installedBySlug = new Map<string, (typeof installed)[number]>();
+        for (const p of installed) {
+          if (p.catalogSlug) installedBySlug.set(p.catalogSlug.toLowerCase(), p);
+          const ghKey = extractGithubSpecKey(p.spec);
+          if (ghKey) {
+            installedBySlug.set(ghKey.fullKey, p);
+            if (!installedBySlug.has(ghKey.repoKey)) installedBySlug.set(ghKey.repoKey, p);
+          }
+        }
         const favs = new Set(deps.stateStore.getUserState().favorites.map((f) => f.toLowerCase()));
 
         const result = await deps.advisor.aiSearch({ query, catalog: loaded.items, lang, limit });
         sendJson(res, 200, {
           ...result,
           items: result.items.map(({ item, reason }) => {
-            const inst = item.npmName ? installedByName.get(item.npmName.toLowerCase()) : undefined;
+            const inst =
+              (item.npmName ? installedByName.get(item.npmName.toLowerCase()) : undefined) ??
+              installedBySlug.get(item.slug.toLowerCase());
             const favKey = (item.npmName ?? item.slug).toLowerCase();
             return {
               reason,
               item: {
                 ...item,
-                installedVersion: inst?.installedVersion ?? null,
+                installedVersion: inst?.installedVersion ?? (inst ? 'git' : null),
                 updateAvailable: inst?.updateAvailable ?? false,
                 favorited: favs.has(favKey) || favs.has(item.slug.toLowerCase()),
               },

@@ -2480,12 +2480,162 @@ footer.site-footer a:hover { color: var(--text); }
 }
 .dsh-lang-stay:hover { background: var(--surface-2); color: var(--text); }
 
+/* Dedicated DSH Themes Store Page (/themes/) */
+.themes-hero {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 24px;
+  align-items: center;
+  padding: 24px 26px;
+  margin-bottom: 24px;
+  border-radius: 14px;
+  border: 1px solid rgba(147, 51, 234, 0.22);
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.06) 0%, rgba(37, 99, 235, 0.05) 55%, var(--bg) 100%);
+  box-shadow: var(--shadow-sm);
+}
+[data-theme="dark"] .themes-hero {
+  border-color: rgba(168, 85, 247, 0.3);
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.14) 0%, rgba(37, 99, 235, 0.1) 55%, var(--surface) 100%);
+}
+.themes-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7e22ce;
+  margin-bottom: 8px;
+}
+[data-theme="dark"] .themes-kicker { color: #c084fc; }
+.themes-hero h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.8vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+}
+.themes-hero p {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+.themes-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.themes-sub-cta {
+  padding: 7px 14px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--bg);
+}
+.themes-sub-cta:hover { border-color: var(--accent); color: var(--accent); }
+.themes-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.themes-stat {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.themes-stat strong {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.2;
+}
+.themes-stat span {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.themes-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.theme-subfilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.theme-chip {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.theme-chip:hover { border-color: var(--accent-border); color: var(--accent); }
+.theme-chip.active {
+  border-color: rgba(147, 51, 234, 0.45);
+  background: rgba(147, 51, 234, 0.1);
+  color: #7e22ce;
+  font-weight: 600;
+}
+[data-theme="dark"] .theme-chip.active {
+  border-color: rgba(192, 132, 252, 0.5);
+  background: rgba(147, 51, 234, 0.22);
+  color: #e9d5ff;
+}
+.themes-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+}
+.themes-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 280px;
+  max-width: 440px;
+}
+.themes-search-box svg {
+  position: absolute;
+  left: 11px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.themes-search-box input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+.themes-search-box input:focus { border-color: var(--accent); }
+
 /* Responsive Breakpoints */
 @media (max-width: 1040px) {
   .pcard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
-  .hero, .news-top-split, .detail-grid, .article-grid, .submit-grid {
+  .hero, .themes-hero, .news-top-split, .detail-grid, .article-grid, .submit-grid {
     grid-template-columns: 1fr;
     gap: 28px;
   }

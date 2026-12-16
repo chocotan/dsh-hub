@@ -27,8 +27,8 @@ export type TargetValidation = {
 };
 /**
  * Validates an install request strictly against the server's loaded catalog.
- * Only catalog-verified npm packages are eligible for one-click install;
- * GitHub-only plugins require manual CLI execution due to pnpm allowBuilds trust.
+ * Supports both prebuilt npm packages (`pkg@version`) and catalog-verified
+ * GitHub repositories (`github:owner/repo` and monorepo `#path:/subpath`).
  */
 export declare function resolveInstallTarget(requestedId: string, catalog: readonly CatalogItem[]): TargetValidation;
 /**
