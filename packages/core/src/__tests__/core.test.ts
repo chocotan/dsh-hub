@@ -532,7 +532,7 @@ describe('Editorial 5-section overview template & quality gate', () => {
     expect(chunks[1]).toContain('## Real Second Section');
   });
 
-  it('distinguishes Chinese READMEs containing Japanese quotes/titles from genuine Japanese READMEs', () => {
+  it('detects only zh-CN and en READMEs, defaulting to zh-CN without any ja branch', () => {
     const zhWithAnimeKana = [
       '# dsh-kimino-theme · Kimi no Na wa Theme',
       '中文 | [English](README.en.md)',
@@ -542,13 +542,12 @@ describe('Editorial 5-section overview template & quality gate', () => {
     expect(detectReadmeLang(zhWithAnimeKana)).toBe('zh-CN');
     expect(detectReadmeLanguage(zhWithAnimeKana)).toBe('zh-CN');
 
-    const realJapanese = [
-      '# DSH プラグインガイド',
-      'このプラグインは DeepSeek Harness のワークスペースで自動的にコンテキストを整理し、会話の履歴をわかりやすく表示します。インストールはコマンド一つで完了します。',
-    ].join('\n\n');
-    expect(detectReadmeLang(realJapanese)).toBe('ja');
-
     const english = '# My Plugin\n\nAdds fast workspace search and keyboard shortcuts for DeepSeek Harness.';
     expect(detectReadmeLang(english)).toBe('en');
+    expect(detectReadmeLanguage(english)).toBe('en');
+
+    // Ambiguous / short READMEs default to zh-CN
+    expect(detectReadmeLang('# Demo')).toBe('zh-CN');
+    expect(detectReadmeLanguage('')).toBe('zh-CN');
   });
 });

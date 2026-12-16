@@ -33,36 +33,26 @@ function extractReadmeProseSample(markdown: string, maxChars = 3500): string {
 }
 
 /**
- * Detects the primary prose language of a Markdown README.
- *
- * Disambiguates Japanese from Chinese by requiring Japanese kana (hiragana/katakana)
- * to account for a meaningful share (>= 15%) of CJK+kana characters — real Japanese
- * prose routinely sits at 35-65% kana due to particles and verb inflections, whereas
- * Chinese READMEs quoting Japanese anime/song/brand names stay well below 5%.
+ * Detects whether a Markdown README is Chinese (`zh-CN`) or English (`en`).
+ * Only Chinese and English are supported, defaulting to `zh-CN` when ambiguous.
  */
 export function detectReadmeLanguage(markdown: string): OrigLang {
   const sample = extractReadmeProseSample(markdown, 3500);
   const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  const kana = (sample.match(/[\u3040-\u30ff]/g) ?? []).length;
-  const totalEastAsian = cjk + kana;
 
-  if (kana >= 15 && kana / Math.max(1, totalEastAsian) >= 0.15) {
-    return 'ja';
-  }
   if (cjk >= 20 && cjk / Math.max(1, sample.length) > 0.08) {
     return 'zh-CN';
   }
   const latin = (sample.match(/[A-Za-z]/g) ?? []).length;
   if (latin >= 30) return 'en';
-  return 'other';
+  return 'zh-CN';
 }
 
 /**
- * Same as `detectReadmeLanguage`, normalized to a `ReadmeLang` (`'en' | 'zh-CN' | 'ja'`).
+ * Same as `detectReadmeLanguage`, returning `'zh-CN' | 'en'` (defaults to `'zh-CN'`).
  */
 export function detectReadmeLang(markdown: string): ReadmeLang {
-  const detected = detectReadmeLanguage(markdown);
-  return detected === 'zh-CN' || detected === 'ja' ? detected : 'en';
+  return detectReadmeLanguage(markdown) === 'en' ? 'en' : 'zh-CN';
 }
 
 /**

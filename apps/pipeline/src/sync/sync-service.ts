@@ -218,8 +218,7 @@ export class SyncService {
       // Persist original README directly if available
       if (primaryReadmeMd) {
         const sha = await sha256Hex(primaryReadmeMd);
-        const lang =
-          merged.origLang === 'zh-CN' || merged.origLang === 'ja' ? merged.origLang : 'en';
+        const lang = merged.origLang === 'en' ? 'en' : 'zh-CN';
         await savePluginReadme(this.#d1, {
           pluginId,
           lang,
