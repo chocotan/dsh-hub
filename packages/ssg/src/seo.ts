@@ -1,5 +1,6 @@
 import type { Category, UiLocale } from '@dsh/core';
 import type { SiteUrlHelper } from './config.js';
+import { escHtml } from './html.js';
 import { getDictionary } from './i18n.js';
 import type { SsgPluginRecord } from './types.js';
 
@@ -8,68 +9,110 @@ export interface FaqEntry {
   answer: string;
 }
 
-export function getHomeFaqs(locale: UiLocale, urls: SiteUrlHelper): FaqEntry[] {
+/**
+ * Safely formats plain-text FAQ answers containing backtick-wrapped inline code
+ * into clean HTML `<code>...</code>` without double-escaping angle brackets.
+ */
+export function formatFaqAnswerHtml(raw: string): string {
+  const parts = raw.split(/`([^`]+)`/g);
+  return parts
+    .map((part, idx) => (idx % 2 === 1 ? `<code>${escHtml(part)}</code>` : escHtml(part)))
+    .join('');
+}
+
+export function getHomeFaqs(locale: UiLocale, urls: SiteUrlHelper, totalActive = 16000): FaqEntry[] {
   const indexUrl = urls.absoluteUrl('/index.json');
+  const countStr = totalActive.toLocaleString();
   if (locale === 'zh') {
     return [
       {
-        question: 'DeepSeek Harness（DSH）插件怎么安装？',
+        question: 'DeepSeek 插件（DSH 插件）怎么安装？支持一键安装吗？',
         answer:
-          '在终端运行 `dsh plugin --profile web add <npm包名>` 即可一键安装预构建插件（例如 `dsh plugin --profile web add dshmarket`）。若插件仅发布在 GitHub，可使用 `dsh plugin --profile web add github:owner/repo` 安装，装完后重启 dsh web 即可生效。',
+          '在终端运行 `dsh plugin --profile web add <npm包名>` 即可一键安装预构建 npm 插件；若插件托管在 GitHub，可运行 `dsh plugin --profile web add github:owner/repo`。更推荐先安装「DeepSeek Guide 客户端商店」插件，装好后即可在 DSH 左侧栏直接浏览、搜索并一键安装全量 npm 与 GitHub 插件，大多数插件与主题免重启即时生效。',
       },
       {
-        question: '如何在 DSH 0.2.1+ 中添加本插件商店作为官方索引源？',
-        answer: `打开 DeepSeek Harness 设置页 → Plugins → Discover → Index sources，添加本注册表的 Format-1 索引地址 ${indexUrl}，即可在客户端界面内直接搜索并一键安装。`,
-      },
-      {
-        question: '从 npm 安装和从 GitHub 安装有什么区别？遇到 allowBuilds 怎么办？',
+        question: 'DeepSeek 主题推荐有哪些？DSH 主题怎么免重启换肤？',
         answer:
-          'npm 安装的是已构建产物，速度最快且免本地编译，优先推荐。从 GitHub 源码安装时若触发 pnpm 构建安全拦截（ERR_PNPM_IGNORED_BUILDS），按终端提示把包名加入对应 profile 的 pnpm-workspace.yaml 的 allowBuilds 列表后重新执行安装即可。',
+          '本站独立开设了「DSH 主题商店」（/themes/），收录 560+ 款深色暗黑、浅色护眼、毛玻璃与动态壁纸主题（如 dsh-wallpaper-engine、dsh-claude-style、dsh-themes 等）。安装本商店客户端插件后，打开「主题」标签页即可通过 DSH 原生 ctx.theme 接口免重启实时切换已装主题。',
       },
       {
-        question: '这里收录的 15,000+ DSH 插件多久更新一次？如何提交新插件或请求翻译？',
+        question: '如何在 DSH 0.2.1+ 中添加本插件市场作为官方索引源？',
+        answer: `打开 DeepSeek Harness 设置页 → Plugins → Discover → Index sources，添加本注册表的 Format-1 索引地址 ${indexUrl}，即可在客户端原生发现页中直接检索并安装。`,
+      },
+      {
+        question: '从 npm 安装和从 GitHub 安装有什么区别？遇到 allowBuilds 或 command not found 怎么办？',
         answer:
-          '自动化工作流每日定时扫描 npm 官方库与 GitHub 上的新 dsh.bundle 插件并同步 Stars 与周下载量，同时批量生成 5 段式 AI 项目精评与双语 README；你也可以在提交页或插件详情页一键发起 GitHub Issue 自动收录与翻译。',
+          'npm 预构建包速度最快、无需本地编译，优先推荐；从 GitHub 源码安装时若触发 pnpm 构建脚本保护（ERR_PNPM_IGNORED_BUILDS），按提示把包名加入对应 profile 的 pnpm-workspace.yaml 的 allowBuilds 列表后重试即可。若终端提示 `dsh: command not found`，先确认已全局安装 `@deepseek-ai/dsh` 并将 npm/pnpm 全局 bin 目录加入 PATH。',
       },
-    ];
-  }
-  if (locale === 'ja') {
-    return [
       {
-        question: 'DeepSeek Harness (DSH) プラグインのインストール方法は？',
+        question: `这里收录的 ${countStr}+ 款 DeepSeek 插件多久更新一次？如何提交新插件？`,
         answer:
-          'ターミナルで `dsh plugin --profile web add <npmパッケージ名>` を実行します（例：`dsh plugin --profile web add dshmarket`）。GitHub リポジトリから導入する場合は `dsh plugin --profile web add github:owner/repo` を使用し、完了後に dsh web を再起動してください。',
-      },
-      {
-        question: 'DSH 0.2.1+ にこのレジストリをインデックスソースとして追加するには？',
-        answer: `DSH 設定 → Plugins → Discover → Index sources に ${indexUrl} を登録すると、UI から直接プラグインを検索・インストールできます。`,
-      },
-      {
-        question: 'npm インストールと GitHub ソースインストールの違いは？',
-        answer:
-          'npm パッケージはビルド済みで高速かつ安定しているため推奨されます。GitHub から導入する際に pnpm の allowBuilds 警告が出た場合は、表示されたパッケージ名をプロファイルの pnpm-workspace.yaml に追記して再実行してください。',
+          '自动化工作流每日定时扫描 npm 官方库与 GitHub（含 topic:dsh-plugin 专题）上的新 dsh.bundle 插件，自动同步 Stars、周下载量并生成中英 AI 介绍；客户端插件商店每 5 分钟自动拉取最新索引，也可在提交页一键发起 GitHub Issue 自动校验收录。',
       },
     ];
   }
   return [
     {
-      question: 'How do I install a DeepSeek Harness (DSH) plugin?',
+      question: 'How do I install a DeepSeek plugin (DSH plugin)?',
       answer:
-        'Run `dsh plugin --profile web add <npm-package>` in your terminal for prebuilt npm bundles (for example, `dsh plugin --profile web add dshmarket`). For GitHub-only plugins, run `dsh plugin --profile web add github:owner/repo` and restart dsh web.',
+        'Run `dsh plugin --profile web add <npm-package>` for prebuilt npm bundles, or `dsh plugin --profile web add github:owner/repo` for GitHub repositories. You can also install the DeepSeek Guide Plugin Store directly into DSH for one-click browsing and installation of both npm and GitHub plugins—most bundles activate live without restarting.',
     },
     {
-      question: 'How do I add this DSH Plugin Store as an Index Source in DSH 0.2.1+?',
-      answer: `Open DeepSeek Harness Settings → Plugins → Discover → Index sources and add ${indexUrl} (Format-1 catalog JSON) to browse and install verified plugins directly inside the UI.`,
+      question: 'Where can I find DeepSeek Harness themes and how do I switch skins without restarting?',
+      answer:
+        'Visit our dedicated DSH Themes Store (/themes/) featuring 560+ dark, light, glassmorphism, and wallpaper themes (such as dsh-wallpaper-engine, dsh-claude-style, and dsh-themes). With the DeepSeek Guide store plugin installed, switch any loaded theme live via ctx.theme with zero restart.',
     },
     {
-      question: 'What is the difference between npm install and GitHub install (allowBuilds)?',
-      answer:
-        'npm packages ship prebuilt bundles and install immediately without local compilation. Installing straight from GitHub source may trigger pnpm build-script protection (ERR_PNPM_IGNORED_BUILDS) — add the printed package name to allowBuilds in your profile pnpm-workspace.yaml and re-run.',
+      question: 'How do I add this DeepSeek Plugin Store as an Index Source in DSH 0.2.1+?',
+      answer: `Open DeepSeek Harness Settings → Plugins → Discover → Index sources and add ${indexUrl} (Format-1 catalog JSON) to browse and install verified plugins inside the native DSH UI.`,
     },
     {
-      question: 'How often are new GitHub and npm DSH plugins indexed?',
+      question: 'What is the difference between npm and GitHub install (allowBuilds)?',
       answer:
-        'Automated GitHub Actions workflows scan npm and GitHub daily for new dsh.bundle plugins, refresh Stars and weekly downloads, and generate bilingual AI editorial guides. You can also submit any plugin or request README translation directly via GitHub Issues.',
+        'npm packages ship prebuilt bundles and install fastest. Installing straight from GitHub source may trigger pnpm build-script protection (ERR_PNPM_IGNORED_BUILDS) — add the reported package name to allowBuilds in your profile pnpm-workspace.yaml and retry.',
+    },
+    {
+      question: `How often are the ${countStr}+ indexed DeepSeek plugins updated?`,
+      answer:
+        'Automated daily workflows scan npm and GitHub (including topic:dsh-plugin) for new dsh.bundle packages, refresh Stars and weekly downloads, and publish updated bilingual indexes. The in-DSH store plugin refreshes its catalog automatically every 5 minutes.',
+    },
+  ];
+}
+
+export function getThemesFaqs(locale: UiLocale, themeCount: number): FaqEntry[] {
+  const countStr = themeCount.toLocaleString();
+  if (locale === 'zh') {
+    return [
+      {
+        question: 'DeepSeek Harness（DSH）热门主题怎么选？',
+        answer: `本站共收录 ${countStr}+ 款实测 DSH 主题插件：追求动态视频背景推荐 dsh-wallpaper-engine；偏好极简浅色/仿 Claude 排版推荐 dsh-claude-style；想要上百套昼夜双模与二次元皮肤可关注 dsh-themes 或 dsh-deep-whale。上方可直接按「深色暗黑」「浅色护眼」「壁纸毛玻璃」实时筛选。`,
+      },
+      {
+        question: 'DSH 主题插件怎么安装？需要重启吗？',
+        answer:
+          '复制任意主题卡片的 `dsh plugin --profile web add ...` 命令在终端运行，或在本地「DeepSeek Guide 客户端商店」内点击一键安装。安装后在客户端商店的「主题」标签页点击即可通过 ctx.theme 免重启实时切换并持久化保存。',
+      },
+      {
+        question: 'npm 主题包和 GitHub 主题仓库有什么区别？',
+        answer:
+          '带绿色 npm 标签的主题为预构建包，安装最快最稳；GitHub 源码主题同样支持在客户端商店 v0.2.1+ 中一键安装，若包含构建脚本按日志提示在 pnpm-workspace.yaml 放行 allowBuilds 即可。',
+      },
+    ];
+  }
+  return [
+    {
+      question: 'Which DeepSeek Harness (DSH) themes are most popular?',
+      answer: `We index ${countStr}+ verified DSH themes: try dsh-wallpaper-engine for animated glassmorphism backgrounds, dsh-claude-style for a clean minimal look, or multi-skin packs like dsh-themes and dsh-deep-whale. Use the style chips above to filter Dark, Light, or Glass & Wallpaper themes instantly.`,
+    },
+    {
+      question: 'How do I install and switch DSH themes without restarting?',
+      answer:
+        'Copy the `dsh plugin --profile web add ...` command on any theme card or click one-click install inside the DeepSeek Guide DSH plugin. Once installed, switch active themes live in the Themes tab via ctx.theme with zero restart.',
+    },
+    {
+      question: 'Do GitHub-only DSH themes support one-click install?',
+      answer:
+        'Yes. DeepSeek Guide Plugin Store v0.2.1+ supports one-click installation for both prebuilt npm themes and catalog-verified GitHub repositories (including monorepo subpaths).',
     },
   ];
 }
@@ -82,22 +125,43 @@ export function buildHomeJsonLd(params: {
   locale: UiLocale;
   urls: SiteUrlHelper;
   topPlugins: readonly SsgPluginRecord[];
+  totalActive?: number;
 }): Record<string, unknown> {
-  const { locale, urls, topPlugins } = params;
+  const { locale, urls, topPlugins, totalActive = topPlugins.length } = params;
   const dict = getDictionary(locale);
   const homeUrl = urls.absoluteLocalizedUrl(locale, '/');
   const searchUrl = `${urls.absoluteLocalizedUrl(locale, '/search/')}?q={search_term_string}`;
-  const faqs = getHomeFaqs(locale, urls);
+  const faqs = getHomeFaqs(locale, urls, totalActive);
 
   return {
     '@context': 'https://schema.org',
     '@graph': [
       {
+        '@type': 'Organization',
+        '@id': `${urls.siteUrl}/#organization`,
+        name: dict.siteName,
+        url: urls.absoluteLocalizedUrl('zh', '/'),
+        logo: {
+          '@type': 'ImageObject',
+          url: urls.absoluteUrl('/apple-touch-icon.png'),
+          width: 180,
+          height: 180,
+        },
+        sameAs: ['https://github.com/chocotan/dsh-hub'],
+      },
+      {
         '@type': 'WebSite',
         '@id': `${urls.siteUrl}/#website`,
         url: homeUrl,
         name: dict.siteName,
-        alternateName: ['DeepSeek Harness Plugin Store', 'DSH Plugin Registry', 'DSH 插件商店'],
+        publisher: { '@id': `${urls.siteUrl}/#organization` },
+        alternateName: [
+          'DeepSeek 插件市场',
+          'DeepSeek Plugin Store',
+          'DSH 插件商店',
+          'DSH 主题商店',
+          'DeepSeek Harness Plugin Registry',
+        ],
         description: dict.heroSubtitle,
         inLanguage: locale === 'zh' ? 'zh-CN' : locale,
         potentialAction: {

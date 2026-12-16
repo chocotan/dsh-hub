@@ -263,24 +263,33 @@ ${CLIENT_GFM_RENDERER_SOURCE}
 
   const renderCardsHtml = (items, opts) => {
     const { pluginBase, searchBase, catBase, copyLabel, copiedLabel, starsLabel, locale } = opts;
+    const themesHref = locale === 'zh' ? '/themes/' : '/' + locale + '/themes/';
     return items.map((p) => {
       const href = pluginBase + '/' + p.s.split('/').map(encodeURIComponent).join('/') + '/';
       const cmd = dshCmd(p);
       const sourcePill = p.npm ? '<span class="status-pass">npm</span>' : '<span class="source-gh">GitHub</span>';
       const owner = ownerFromItem(p);
       const initial = esc((p.n || p.s || 'P').slice(0, 1).toUpperCase());
+      const avatarAlt = locale === 'zh' ? p.n + ' 作者头像' : p.n + ' author avatar';
       const avatarHtml = owner
-        ? '<img class="pcard-avatar" src="https://avatars.githubusercontent.com/' + encodeURIComponent(owner) + '?s=64" alt="' + esc(owner) + '" width="38" height="38" loading="lazy" decoding="async" />'
+        ? '<img class="pcard-avatar" src="https://avatars.githubusercontent.com/' + encodeURIComponent(owner) + '?s=64" alt="' + esc(avatarAlt) + '" width="38" height="38" loading="lazy" decoding="async" />'
         : '<span class="pcard-avatar pcard-avatar-fallback" aria-hidden="true">' + initial + '</span>';
       const tags = Array.isArray(p.t) ? p.t.filter((x) => x && String(x).length <= 24).slice(0, 3) : [];
       const tagsHtml = tags.length
-        ? '<div class="pcard-tags">' + tags.map((tag) => '<a class="pcard-tag" href="' + esc(searchBase) + '?q=' + encodeURIComponent(tag) + '">#' + esc(tag) + '</a>').join('') + '</div>'
+        ? '<div class="pcard-tags">' + tags.map((tag) => {
+            const tl = String(tag).toLowerCase();
+            if (tl === 'theme' || tl === 'themes' || tl === 'skin') {
+              return '<a class="pcard-tag" href="' + esc(themesHref) + '">#' + esc(tag) + '</a>';
+            }
+            return '<a class="pcard-tag" href="' + esc(searchBase) + '?q=' + encodeURIComponent(tag) + '" rel="nofollow">#' + esc(tag) + '</a>';
+          }).join('') + '</div>'
         : '';
       const rel = fmtRel(p.p, locale);
       const metric2 = p.dl > 0 ? '<span class="pcard-metric">' + fmtNum(p.dl) + '/wk</span>' : (rel ? '<span class="pcard-metric">' + esc(rel) + '</span>' : '');
       const desc = p.d || (locale === 'zh' ? 'DeepSeek Harness 开源社区插件。' : 'Open-source plugin for DeepSeek Harness.');
-      const catHref = (catBase || '/categories') + '/' + encodeURIComponent(p.c || 'other') + '/';
+      const catHref = p.c === 'theme' ? themesHref : (catBase || '/categories') + '/' + encodeURIComponent(p.c || 'other') + '/';
       const dotColor = CAT_DOT_COLORS[p.c] || '#2563eb';
+      const verBadge = p.v && String(p.v).replace(/^v/i, '') !== '0.0.0' ? '<span class="ver-tag mono">v' + esc(p.v) + '</span>' : '';
       const ghBtn = p.gh
         ? '<a class="pcard-gh-btn" href="https://github.com/' + esc(p.gh) + '" target="_blank" rel="noopener noreferrer" title="GitHub" aria-label="GitHub"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg></a>'
         : '';
@@ -288,7 +297,7 @@ ${CLIENT_GFM_RENDERER_SOURCE}
         '<article class="pcard">' +
           '<div class="pcard-top">' +
             '<a class="pcard-cat" href="' + esc(catHref) + '"><span class="cat-dot" style="background:' + dotColor + ';" aria-hidden="true"></span>' + esc(p.c || 'other') + '</a>' +
-            '<div class="pcard-badges">' + sourcePill + (p.v ? '<span class="ver-tag mono">v' + esc(p.v) + '</span>' : '') + '</div>' +
+            '<div class="pcard-badges">' + sourcePill + verBadge + '</div>' +
           '</div>' +
           '<a class="pcard-head" href="' + esc(href) + '">' +
             avatarHtml +
@@ -375,10 +384,11 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     return false;
   };
 
-  // 7. Hero instant search dropdown
+  // 7. Hero instant search dropdown (uses lightweight Top-1000 index first for sub-200ms responsiveness)
   const heroInput = document.getElementById('hero-search-input');
   const heroDd = document.getElementById('hero-search-dropdown');
   if (heroInput && heroDd) {
+    const fastUrl = heroDd.getAttribute('data-fast-catalog-url') || '';
     const catalogUrl = heroDd.getAttribute('data-catalog-url') || '';
     const pluginBase = heroDd.getAttribute('data-plugin-base') || '/plugins';
     let timer = null;
@@ -391,10 +401,17 @@ ${CLIENT_GFM_RENDERER_SOURCE}
         return;
       }
       timer = setTimeout(async () => {
-        const all = await loadCatalog(catalogUrl);
-        const hits = [];
+        let all = await loadCatalog(fastUrl || catalogUrl);
+        let hits = [];
         for (let i = 0; i < all.length && hits.length < 7; i++) {
           if (matchQuery(all[i], q)) hits.push(all[i]);
+        }
+        if (hits.length < 3 && fastUrl && catalogUrl && fastUrl !== catalogUrl) {
+          all = await loadCatalog(catalogUrl);
+          hits = [];
+          for (let i = 0; i < all.length && hits.length < 7; i++) {
+            if (matchQuery(all[i], q)) hits.push(all[i]);
+          }
         }
         if (hits.length === 0) {
           heroDd.classList.remove('open');
@@ -403,7 +420,8 @@ ${CLIENT_GFM_RENDERER_SOURCE}
         }
         heroDd.innerHTML = hits.map((item) => {
           const href = pluginBase + '/' + item.s.split('/').map(encodeURIComponent).join('/') + '/';
-          return '<a href="' + esc(href) + '"><span><strong>' + esc(item.n) + '</strong> <small class="mono muted">' + esc(item.s) + '</small></span><span class="pill">' + (item.v ? 'v' + esc(item.v) : '★ ' + fmtNum(item.st)) + '</span></a>';
+          const verTag = item.v && String(item.v).replace(/^v/i, '') !== '0.0.0' ? 'v' + esc(item.v) : '★ ' + fmtNum(item.st);
+          return '<a href="' + esc(href) + '"><span><strong>' + esc(item.n) + '</strong> <small class="mono muted">' + esc(item.s) + '</small></span><span class="pill">' + verTag + '</span></a>';
         }).join('');
         heroDd.classList.add('open');
       }, 120);
@@ -439,7 +457,7 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const locale = listingRoot.getAttribute('data-locale') || 'en';
     const pageSize = 50;
 
-    const state = { sort: 'popular', npmOnly: false, recent7d: false, themeFilter: 'all', q: '', page: 1, view: readSavedView() };
+    const state = { sort: 'popular', recent7d: false, themeFilter: 'all', q: '', page: 1, view: readSavedView() };
     const THEME_DARK_RE = /\\b(dark|night|obsidian|black|amoled|dracula|nord|tokyo|midnight|monokai|cyberpunk|neon|shadow|slate|charcoal|catppuccin)\\b|深色|暗黑|夜间|黑夜|赛博|极夜|纯黑/i;
     const THEME_LIGHT_RE = /\\b(light|white|paper|day|latte|solarized|eye|warm|cream|pastel|minimal|clean|claude|apple|macos|notion|github)\\b|浅色|亮色|护眼|暖白|纸感|米白|日间|极简/i;
     const THEME_WALL_RE = /\\b(wallpaper|background|glass|glassmorphism|blur|acrylic|frosted|transparent|anime|live|animated|particle|gradient|aurora|dynamic)\\b|壁纸|背景|毛玻璃|磨砂|半透明|透明|动效|动态|二次元|渐变|极光/i;
@@ -455,17 +473,16 @@ ${CLIENT_GFM_RENDERER_SOURCE}
       listingRoot.querySelectorAll('[data-view-mode]').forEach((b) =>
         b.classList.toggle('active', b.getAttribute('data-view-mode') === state.view),
       );
+      if (state.view === 'table' && tbody && tbody.children.length === 0) {
+        renderPage();
+      }
     };
-    syncViewVisibility();
-
     const renderPage = async () => {
       const all = await loadCatalog(catalogUrl);
       const cutoffSec = Math.floor(Date.now() / 1000) - 7 * 86400;
       const qLower = state.q.trim().toLowerCase();
       const filtered = all.filter((item) => {
-        if (state.npmOnly && !item.npm) return false;
         if (state.recent7d && (item.p || 0) < cutoffSec) return false;
-        if (state.themeFilter === 'npm' && !item.npm) return false;
         if (state.themeFilter === 'dark' || state.themeFilter === 'light' || state.themeFilter === 'wallpaper') {
           const hay = [item.n, item.s, item.d || '', ...(Array.isArray(item.t) ? item.t : [])].join(' ');
           if (state.themeFilter === 'dark' && !THEME_DARK_RE.test(hay)) return false;
@@ -514,6 +531,7 @@ ${CLIENT_GFM_RENDERER_SOURCE}
         syncViewVisibility();
       });
     });
+    syncViewVisibility();
 
     listingRoot.querySelectorAll('[data-sort]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -527,10 +545,9 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     listingRoot.querySelectorAll('[data-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-filter');
-        if (key === 'npm') state.npmOnly = !state.npmOnly;
         if (key === 'recent7d') state.recent7d = !state.recent7d;
         state.page = 1;
-        const on = key === 'npm' ? state.npmOnly : state.recent7d;
+        const on = state.recent7d;
         btn.classList.toggle('on', on);
         const box = btn.querySelector('.toggle-box');
         if (box) box.textContent = on ? '✓' : '';
@@ -589,7 +606,6 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const qInput = document.getElementById('hero-search-input');
     const catSel = document.getElementById('search-category');
     const sortSel = document.getElementById('search-sort');
-    const npmSel = document.getElementById('search-npm-only');
     const statusEl = document.getElementById('search-status');
     const tbody = document.getElementById('search-tbody');
     const tablePanel = document.getElementById('search-table-panel');
@@ -611,21 +627,18 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     if (qInput && params.get('q')) qInput.value = params.get('q');
     if (catSel && params.get('category')) catSel.value = params.get('category');
     if (sortSel && params.get('sort')) sortSel.value = params.get('sort');
-    if (npmSel && params.get('npm') === '1') npmSel.checked = true;
     if (params.get('page')) curPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
 
     const runSearch = async (syncUrl) => {
       const q = (qInput ? qInput.value : '').trim();
       const cat = catSel ? catSel.value : '';
       const sort = sortSel ? sortSel.value : 'popular';
-      const npmOnly = Boolean(npmSel && npmSel.checked);
 
       if (syncUrl) {
         const next = new URLSearchParams();
         if (q) next.set('q', q);
         if (cat) next.set('category', cat);
         if (sort && sort !== 'popular') next.set('sort', sort);
-        if (npmOnly) next.set('npm', '1');
         if (curPage > 1) next.set('page', String(curPage));
         const qs = next.toString();
         window.history.replaceState(null, '', qs ? '?' + qs : window.location.pathname);
@@ -635,7 +648,6 @@ ${CLIENT_GFM_RENDERER_SOURCE}
       const qLower = q.toLowerCase();
       const filtered = all.filter((item) => {
         if (cat && item.c !== cat) return false;
-        if (npmOnly && !item.npm) return false;
         return matchQuery(item, qLower);
       });
       const sorted = sortItems(filtered, sort);
@@ -689,7 +701,6 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     if (qInput) qInput.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(() => { curPage = 1; runSearch(true); }, 120); });
     if (catSel) catSel.addEventListener('change', () => { curPage = 1; runSearch(true); });
     if (sortSel) sortSel.addEventListener('change', () => { curPage = 1; runSearch(true); });
-    if (npmSel) npmSel.addEventListener('change', () => { curPage = 1; runSearch(true); });
     if (pager) {
       pager.addEventListener('click', (ev) => {
         const btn = ev.target && ev.target.closest ? ev.target.closest('[data-sp-delta]') : null;

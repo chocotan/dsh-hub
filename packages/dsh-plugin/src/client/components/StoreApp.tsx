@@ -10,6 +10,7 @@ import type {
   SelfUpdateStatus,
   StoreConfig,
   StoreHealth,
+  TaskKind,
   TaskState,
   UiLang,
 } from '../../shared/types.js';
@@ -20,7 +21,42 @@ import { InstalledTab } from './InstalledTab.tsx';
 import { PluginCard } from './PluginCard.tsx';
 import { PluginDetailModal } from './PluginDetailModal.tsx';
 import { SettingsTab } from './SettingsTab.tsx';
+import { TaskProgressModal } from './TaskProgressModal.tsx';
 import { ThemesTab, type RegisteredThemeInfo } from './ThemesTab.tsx';
+
+function makePendingTask(kind: TaskKind, target: string): TaskState {
+  return {
+    id: null,
+    kind,
+    target,
+    status: 'running',
+    phase: 'starting',
+    startedAt: Date.now(),
+    finishedAt: null,
+    exitCode: null,
+    application: null,
+    restartReason: null,
+    error: null,
+    logs: [],
+  };
+}
+
+function makeFailedTask(kind: TaskKind, target: string, error: string): TaskState {
+  return {
+    id: null,
+    kind,
+    target,
+    status: 'failed',
+    phase: 'failed',
+    startedAt: Date.now(),
+    finishedAt: Date.now(),
+    exitCode: 1,
+    application: null,
+    restartReason: null,
+    error,
+    logs: [error],
+  };
+}
 
 export interface StoreAppProps {
   lang: UiLang;
@@ -53,7 +89,6 @@ export function StoreApp({
   const [aiResult, setAiResult] = React.useState<AiSearchResponse | null>(null);
   const [aiBannerLabel, setAiBannerLabel] = React.useState<string>('');
   const [category, setCategory] = React.useState('');
-  const [npmOnly, setNpmOnly] = React.useState(false);
   const [favoritesOnly, setFavoritesOnly] = React.useState(false);
   const [sort, setSort] = React.useState<CatalogSort>('popular');
   const [page, setPage] = React.useState(1);
@@ -90,7 +125,6 @@ export function StoreApp({
         const res = await storeApi.getCatalog({
           q: q.trim() || undefined,
           category: category || undefined,
-          npmOnly,
           favoritesOnly,
           sort,
           page,
@@ -104,12 +138,12 @@ export function StoreApp({
         setLoadingCatalog(false);
       }
     },
-    [q, category, npmOnly, favoritesOnly, sort, page],
+    [q, category, favoritesOnly, sort, page],
   );
 
   React.useEffect(() => {
     setPage(1);
-  }, [q, category, npmOnly, favoritesOnly, sort]);
+  }, [q, category, favoritesOnly, sort]);
 
   const loadSideData = React.useCallback(async () => {
     try {
@@ -606,13 +640,6 @@ export function StoreApp({
               <option value="new">{t('sortNew')}</option>
               <option value="name">{t('sortName')}</option>
             </select>
-            <button
-              type="button"
-              className={`ds-toggle ${npmOnly ? 'on' : ''}`}
-              onClick={() => setNpmOnly((v) => !v)}
-            >
-              {t('npmOnly')}
-            </button>
             <button
               type="button"
               className={`ds-toggle ${favoritesOnly ? 'on' : ''}`}

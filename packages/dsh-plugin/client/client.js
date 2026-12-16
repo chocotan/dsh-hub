@@ -132,7 +132,6 @@ var storeApi = {
     const qs = new URLSearchParams();
     if (params.q) qs.set("q", params.q);
     if (params.category) qs.set("category", params.category);
-    if (params.npmOnly) qs.set("npm", "1");
     if (params.favoritesOnly) qs.set("favorites", "1");
     if (params.sort) qs.set("sort", params.sort);
     if (params.page) qs.set("page", String(params.page));
@@ -264,7 +263,6 @@ var en = {
   tabSettings: "Settings",
   searchPlaceholder: "Search plugins by title, owner/repo, or npm package...",
   allCategories: "All",
-  npmOnly: "npm one-click",
   favoritesOnly: "Favorites",
   sortPopular: "Stars",
   sortDownloads: "Downloads",
@@ -341,7 +339,6 @@ var zh = {
   tabSettings: "\u6570\u636E\u6E90\u4E0E\u8BBE\u7F6E",
   searchPlaceholder: "\u641C\u7D22\u63D2\u4EF6\u540D\u79F0\u3001owner/repo \u6216 npm \u5305\u540D...",
   allCategories: "\u5168\u90E8",
-  npmOnly: "\u4EC5 npm \u4E00\u952E\u88C5",
   favoritesOnly: "\u6211\u7684\u6536\u85CF",
   sortPopular: "Star \u6392\u884C",
   sortDownloads: "\u5468\u4E0B\u8F7D\u91CF",
@@ -419,7 +416,6 @@ var ja = {
   tabSettings: "\u8A2D\u5B9A",
   searchPlaceholder: "\u30D7\u30E9\u30B0\u30A4\u30F3\u540D\u30FBowner/repo\u30FBnpm \u30D1\u30C3\u30B1\u30FC\u30B8\u3067\u691C\u7D22...",
   allCategories: "\u3059\u3079\u3066",
-  npmOnly: "npm \u5BFE\u5FDC\u306E\u307F",
   favoritesOnly: "\u304A\u6C17\u306B\u5165\u308A",
   refresh: "\u66F4\u65B0",
   install: "\u30A4\u30F3\u30B9\u30C8\u30FC\u30EB",
@@ -1398,7 +1394,6 @@ function StoreApp({
   const [aiResult, setAiResult] = import_react9.default.useState(null);
   const [aiBannerLabel, setAiBannerLabel] = import_react9.default.useState("");
   const [category, setCategory] = import_react9.default.useState("");
-  const [npmOnly, setNpmOnly] = import_react9.default.useState(false);
   const [favoritesOnly, setFavoritesOnly] = import_react9.default.useState(false);
   const [sort, setSort] = import_react9.default.useState("popular");
   const [page, setPage] = import_react9.default.useState(1);
@@ -1430,7 +1425,6 @@ function StoreApp({
         const res = await storeApi.getCatalog({
           q: q.trim() || void 0,
           category: category || void 0,
-          npmOnly,
           favoritesOnly,
           sort,
           page,
@@ -1444,11 +1438,11 @@ function StoreApp({
         setLoadingCatalog(false);
       }
     },
-    [q, category, npmOnly, favoritesOnly, sort, page]
+    [q, category, favoritesOnly, sort, page]
   );
   import_react9.default.useEffect(() => {
     setPage(1);
-  }, [q, category, npmOnly, favoritesOnly, sort]);
+  }, [q, category, favoritesOnly, sort]);
   const loadSideData = import_react9.default.useCallback(async () => {
     try {
       const [instRes, healthRes, cfgRes, taskRes] = await Promise.all([
@@ -1831,14 +1825,6 @@ function StoreApp({
     /* @__PURE__ */ import_react9.default.createElement("option", { value: "downloads" }, t("sortDownloads")),
     /* @__PURE__ */ import_react9.default.createElement("option", { value: "new" }, t("sortNew")),
     /* @__PURE__ */ import_react9.default.createElement("option", { value: "name" }, t("sortName"))
-  ), /* @__PURE__ */ import_react9.default.createElement(
-    "button",
-    {
-      type: "button",
-      className: `ds-toggle ${npmOnly ? "on" : ""}`,
-      onClick: () => setNpmOnly((v) => !v)
-    },
-    t("npmOnly")
   ), /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {

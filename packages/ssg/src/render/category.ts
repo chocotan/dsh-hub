@@ -109,6 +109,9 @@ export function renderCategoryPage(params: {
     description: seoDescription,
     keywords: `${label},DeepSeek Harness,DSH plugin,dsh.bundle,${category}`,
     pathWithoutLocale: `/categories/${category}/`,
+    ...(category === 'theme'
+      ? { noindex: true, canonicalUrlOverride: urls.absoluteLocalizedUrl(locale, '/themes/') }
+      : {}),
     jsonLd: catJsonLd,
     ogImage: buildOgImageUrl(urls, locale),
     cssHref,

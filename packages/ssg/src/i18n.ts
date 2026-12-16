@@ -31,7 +31,6 @@ export interface UiDictionary {
   popularPlugins: string;
   mostDownloaded: string;
   sortNameAZ: string;
-  filterNpmOnly: string;
   filterRecent7d: string;
   allPluginsCount: string;
   noResults: string;
@@ -88,7 +87,6 @@ const EN_DICT: UiDictionary = {
   popularPlugins: 'Popular',
   mostDownloaded: 'Downloads',
   sortNameAZ: 'A–Z',
-  filterNpmOnly: 'npm one-click',
   filterRecent7d: 'Last 7 days',
   allPluginsCount: 'Indexed Plugins',
   noResults: 'No matching plugins found.',
@@ -101,7 +99,7 @@ const EN_DICT: UiDictionary = {
   installTitle: 'Install with DSH',
   copy: 'Copy',
   copied: 'Copied',
-  copyCmdShort: 'Copy dsh',
+  copyCmdShort: 'Copy',
   configSchema: 'Configuration',
   versionsMatrix: 'Versions & DSH Compatibility',
   version: 'Version',
@@ -199,7 +197,6 @@ const ZH_DICT: UiDictionary = {
   popularPlugins: 'Star 排行',
   mostDownloaded: '下载量',
   sortNameAZ: '名称 A–Z',
-  filterNpmOnly: '仅看 npm 一键装',
   filterRecent7d: '近 7 天新增',
   allPluginsCount: '已收录插件',
   noResults: '未找到匹配的插件。',
@@ -212,7 +209,7 @@ const ZH_DICT: UiDictionary = {
   installTitle: 'DSH 安装命令',
   copy: '复制',
   copied: '已复制',
-  copyCmdShort: '复制命令',
+  copyCmdShort: '复制',
   configSchema: '配置参数',
   versionsMatrix: '历史版本与 DSH 兼容矩阵',
   version: '版本号',
@@ -310,7 +307,6 @@ const JA_DICT: UiDictionary = {
   popularPlugins: '人気順',
   mostDownloaded: 'ダウンロード数',
   sortNameAZ: 'A–Z',
-  filterNpmOnly: 'npm 対応のみ',
   filterRecent7d: '直近 7 日間',
   allPluginsCount: '登録数',
   noResults: '該当するプラグインが見つかりません。',

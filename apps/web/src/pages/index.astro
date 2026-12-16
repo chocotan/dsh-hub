@@ -7,14 +7,12 @@ import { getCachedHomepageData } from '../lib/kv-cache.js';
 const tabRaw = Astro.url.searchParams.get('tab');
 const activeTab: 'popular' | 'new' | 'downloads' | 'name' =
   tabRaw === 'new' || tabRaw === 'downloads' || tabRaw === 'name' ? tabRaw : 'popular';
-const npmOnly = Astro.url.searchParams.get('npm') === '1';
 const recent7d = Astro.url.searchParams.get('recent') === '7d';
 const page = Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1);
 
 const env = await getWebEnv();
 const { value: data, hit } = await getCachedHomepageData(env.DB, env.CACHE_KV, {
   tab: activeTab,
-  npmOnly,
   recent7d,
   page,
   limit: 50,
@@ -27,7 +25,6 @@ Astro.response.headers.set('X-DSH-Cache', hit ? 'HIT' : 'MISS');
   locale="en"
   data={data}
   activeTab={activeTab}
-  npmOnly={npmOnly}
   recent7d={recent7d}
   siteOrigin={env.SITE_ORIGIN}
 />

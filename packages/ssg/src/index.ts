@@ -31,6 +31,7 @@ import {
 import { renderSearchPage } from './render/search.js';
 import { renderSubmitPage } from './render/submit.js';
 import { collectThemePlugins, renderThemesPage } from './render/themes.js';
+import { renderTrustPage } from './render/trust.js';
 import { APP_STYLESHEET } from './styles.js';
 import type { BuildSummary } from './types.js';
 
@@ -151,17 +152,27 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
   const cssHref = urls.withBase(cssFile);
   const jsHref = urls.withBase(jsFile);
 
-  // 3. Emit compact client search JSONs (global EN/ZH + per-category)
+  // 3. Emit compact client search JSONs (global EN/ZH + lightweight Top-1000 fast index + per-category)
   const catalogEnJson = serializeCompactCatalog(catalog.plugins, 'en');
   const catalogZhJson = serializeCompactCatalog(catalog.plugins, 'zh');
+  const catalogTopEnJson = serializeCompactCatalog(catalog.plugins.slice(0, 1000), 'en');
+  const catalogTopZhJson = serializeCompactCatalog(catalog.plugins.slice(0, 1000), 'zh');
   const catalogEnHash = shortHash(catalogEnJson);
   const catalogZhHash = shortHash(catalogZhJson);
+  const catalogTopEnHash = shortHash(catalogTopEnJson);
+  const catalogTopZhHash = shortHash(catalogTopZhJson);
   emitFile('/data/catalog.en.json', catalogEnJson);
   emitFile('/data/catalog.zh.json', catalogZhJson);
+  emitFile('/data/catalog-top.en.json', catalogTopEnJson);
+  emitFile('/data/catalog-top.zh.json', catalogTopZhJson);
   const catalogHrefFor = (loc: 'en' | 'zh') =>
     loc === 'zh'
       ? `${urls.withBase('/data/catalog.zh.json')}?v=${catalogZhHash}`
       : `${urls.withBase('/data/catalog.en.json')}?v=${catalogEnHash}`;
+  const fastCatalogHrefFor = (loc: 'en' | 'zh') =>
+    loc === 'zh'
+      ? `${urls.withBase('/data/catalog-top.zh.json')}?v=${catalogTopZhHash}`
+      : `${urls.withBase('/data/catalog-top.en.json')}?v=${catalogTopEnHash}`;
 
   const catJsonHrefMap = new Map<string, string>();
   for (const stat of catalog.categories) {
@@ -199,8 +210,25 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
         cssHref,
         jsHref,
         catalogJsonHref: catHref,
+        fastCatalogJsonHref: fastCatalogHrefFor(locale),
+        themeCount: themePlugins.length,
       }),
     );
+
+    for (const trustKind of ['about', 'privacy', 'terms'] as const) {
+      emitFile(
+        `${prefix}${trustKind}/index.html`,
+        renderTrustPage({
+          kind: trustKind,
+          locale,
+          totalPlugins: catalog.totalActive,
+          urls,
+          config,
+          cssHref,
+          jsHref,
+        }),
+      );
+    }
 
     emitFile(
       `${prefix}themes/index.html`,

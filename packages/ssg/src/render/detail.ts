@@ -21,6 +21,10 @@ export interface RenderedMarkdownCache {
   changelogHtml?: string;
 }
 
+function demoteMarkdownH1(html: string): string {
+  return html.replace(/<h1(\b[^>]*)>/gi, '<h2$1>').replace(/<\/h1>/gi, '</h2>');
+}
+
 /**
  * Renders markdown artifacts once per plugin and reuses the safe HTML across EN & ZH pages.
  */
@@ -41,25 +45,25 @@ export async function preRenderPluginMarkdown(plugin: SsgPluginRecord): Promise<
       : undefined;
 
   if (plugin.insights?.overviewZh) {
-    cache.overviewByLang.zh = await renderSafeMarkdown(plugin.insights.overviewZh);
+    cache.overviewByLang.zh = demoteMarkdownH1(await renderSafeMarkdown(plugin.insights.overviewZh));
   }
   if (plugin.insights?.overviewEn) {
-    cache.overviewByLang.en = await renderSafeMarkdown(plugin.insights.overviewEn);
+    cache.overviewByLang.en = demoteMarkdownH1(await renderSafeMarkdown(plugin.insights.overviewEn));
   }
   if (plugin.insights?.overviewJa) {
-    cache.overviewByLang.ja = await renderSafeMarkdown(plugin.insights.overviewJa);
+    cache.overviewByLang.ja = demoteMarkdownH1(await renderSafeMarkdown(plugin.insights.overviewJa));
   }
 
   for (const lang of ['en', 'zh-CN', 'ja'] as const) {
     const rec = plugin.readmes[lang];
     if (rec?.contentMd) {
-      cache.readmeByLang[lang] = await renderSafeMarkdown(rec.contentMd, repoCtx);
+      cache.readmeByLang[lang] = demoteMarkdownH1(await renderSafeMarkdown(rec.contentMd, repoCtx));
     }
   }
 
   const latestVer = plugin.versions[0];
   if (latestVer?.releaseNotes) {
-    cache.changelogHtml = await renderSafeMarkdown(latestVer.releaseNotes, repoCtx);
+    cache.changelogHtml = demoteMarkdownH1(await renderSafeMarkdown(latestVer.releaseNotes, repoCtx));
   }
 
   return cache;

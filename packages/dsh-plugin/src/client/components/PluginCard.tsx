@@ -86,7 +86,6 @@ export function PluginCard({
       <div className="ds-card-meta">
         <span className="ds-badge">{categoryLabel(item.category, lang)}</span>
         {item.latestVersion && <span className="ds-badge ds-mono">v{item.latestVersion}</span>}
-        {item.hasOverview && <span className="ds-badge ds-badge-accent">{t('aiOverviewBadge')}</span>}
         {item.stars > 0 && <span className="ds-mono">★ {fmtNum(item.stars)}</span>}
         {item.weeklyDownloads > 0 && <span className="ds-mono">{fmtNum(item.weeklyDownloads)}/wk</span>}
       </div>

@@ -22,7 +22,7 @@ dsh plugin --profile web add https://github.com/chocotan/dsh-hub/releases/downlo
 安装完成后重启一次 `dsh web`，左侧主导航栏「插件」下方即会出现 **「插件商店」** 图标。
 
 ## 核心能力
-- 实时浏览 **15,700+** DeepSeek Harness 社区插件（支持分类、Stars/下载量排序、收藏、仅 npm 筛选）
+- 实时浏览 **15,700+** DeepSeek Harness 社区插件（支持分类、Stars/下载量排序、收藏）
 - **AI 语义搜索**、**AI 猜你喜欢** 与对话 **`/find-plugin`** 斜杠指令（直接复用 DSH 宿主默认模型，免额外 Key）
 - **主题标签页**：接入 `ctx.theme` 免重启互斥切换系统及社区主题
 - **装前权限与风险静态扫描**：安装前检测文件读写、网络请求、命令执行与 npm 构建脚本

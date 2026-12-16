@@ -47,7 +47,6 @@ export const storeApi = {
   getCatalog(params: {
     q?: string;
     category?: string;
-    npmOnly?: boolean;
     favoritesOnly?: boolean;
     sort?: CatalogSort;
     page?: number;
@@ -57,7 +56,6 @@ export const storeApi = {
     const qs = new URLSearchParams();
     if (params.q) qs.set('q', params.q);
     if (params.category) qs.set('category', params.category);
-    if (params.npmOnly) qs.set('npm', '1');
     if (params.favoritesOnly) qs.set('favorites', '1');
     if (params.sort) qs.set('sort', params.sort);
     if (params.page) qs.set('page', String(params.page));

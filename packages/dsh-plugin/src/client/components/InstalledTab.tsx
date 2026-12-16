@@ -1,5 +1,5 @@
 import React from 'react';
-import type { BackupValidationResult, InstalledPlugin, UiLang } from '../../shared/types.js';
+import type { BackupValidationResult, InstalledPlugin, TaskState, UiLang } from '../../shared/types.js';
 import { storeApi } from '../api.js';
 
 export interface InstalledTabProps {
@@ -14,6 +14,7 @@ export interface InstalledTabProps {
   onUpgradeAll: () => void;
   onUninstall: (pkgName: string) => void;
   onFavoritesImported: () => void;
+  onTaskStarted?: (task: TaskState) => void;
 }
 
 export function InstalledTab({
@@ -28,6 +29,7 @@ export function InstalledTab({
   onUpgradeAll,
   onUninstall,
   onFavoritesImported,
+  onTaskStarted,
 }: InstalledTabProps): React.ReactElement {
   const [confirming, setConfirming] = React.useState<string | null>(null);
   const [backupMsg, setBackupMsg] = React.useState<string | null>(null);
@@ -88,6 +90,9 @@ export function InstalledTab({
     try {
       const res = await storeApi.restoreBackup(pendingRestore.raw, installMissing);
       setPendingRestore(null);
+      if (installMissing && res.task.status === 'running') {
+        onTaskStarted?.(res.task);
+      }
       setBackupMsg(
         isZh
           ? `已恢复 ${res.favorites.length} 个收藏${installMissing && res.validation.missingInstallable.length > 0 ? '，已开始安装缺失插件' : ''}`

@@ -283,15 +283,24 @@ describe('@dsh/ssg static site generator', () => {
     expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/guide/install-store/');
     expect(sitemap).not.toContain('bob/tiny-tool');
 
-    // Homepage defaults to 3-column store cards + view toggle + project tags + own prebuilt .tgz command
+    // Homepage defaults to 3-column store cards + lazy table view + keyword-rich H1 + clean FAQ + Organization JSON-LD
     const homeZh = readFileSync(join(outDir, 'index.html'), 'utf8');
+    const homeEn = readFileSync(join(outDir, 'en/index.html'), 'utf8');
     expect(homeZh).toContain('pcard-grid');
     expect(homeZh).toContain('data-view-mode="cards"');
     expect(homeZh).toContain('data-view-mode="table"');
+    expect(homeZh).toContain('data-lazy-table="1"');
     expect(homeZh).toContain('dsh-store-plugin-latest.tgz');
     expect(homeZh).toContain('pcard-tag');
+    expect(homeZh).toContain('DeepSeek 插件市场');
+    expect(homeZh).toContain('"@type":"Organization"');
+    expect(homeZh).toContain('<code>dsh plugin --profile web add &lt;npm包名&gt;</code>');
+    expect(homeZh).not.toContain('&amp;lt;npm包名&amp;gt;');
+    expect(homeZh).toContain('mobile-nav-strip');
+    expect(homeEn).toContain('DeepSeek Plugin Store');
 
-    // Detail page includes owner avatar, project tags strip, local DSH deep-link button, and guided install modal
+    // Detail page strictly keeps a single <h1> (README # demoted to <h2>), plus avatar, tags, deep-link & modal
+    expect((heroZh.match(/<h1\b/gi) ?? []).length).toBe(1);
     expect(heroZh).toContain('avatars.githubusercontent.com/acme');
     expect(heroZh).toContain('detail-tags-strip');
     expect(heroZh).toContain('data-dsh-deeplink-btn');
@@ -307,16 +316,22 @@ describe('@dsh/ssg static site generator', () => {
     expect(guideStoreZh).toContain('dsh-store-plugin-latest.tgz');
     expect(guideEn).toContain('DeepSeek Harness Practical Guide');
 
-    // Dedicated Themes Store page emitted in ZH & EN + sitemap + /data/themes.*.json
+    // Dedicated Themes Store page emitted in ZH & EN + FAQPage + sitemap + /data/themes.*.json
     const themesZh = readFileSync(join(outDir, 'themes/index.html'), 'utf8');
     const themesEn = readFileSync(join(outDir, 'en/themes/index.html'), 'utf8');
-    expect(themesZh).toContain('DeepSeek Harness 主题与皮肤商店');
+    expect(themesZh).toContain('DeepSeek 主题推荐与 DSH 皮肤商店');
     expect(themesZh).toContain('data-theme-filter="dark"');
-    expect(themesEn).toContain('DeepSeek Harness Themes &amp; Skins');
+    expect(themesZh).toContain('"@type":"FAQPage"');
+    expect(themesEn).toContain('DeepSeek Themes &amp; DSH Skins Store');
     expect(existsSync(join(outDir, 'data/themes.zh.json'))).toBe(true);
     expect(existsSync(join(outDir, 'data/themes.en.json'))).toBe(true);
+    expect(existsSync(join(outDir, 'data/catalog-top.zh.json'))).toBe(true);
+    expect(existsSync(join(outDir, 'about/index.html'))).toBe(true);
+    expect(existsSync(join(outDir, 'privacy/index.html'))).toBe(true);
+    expect(existsSync(join(outDir, 'terms/index.html'))).toBe(true);
     expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/themes/');
     expect(sitemap).toContain('https://alice.github.io/dsh-plugin-store/en/themes/');
+    expect(sitemap).not.toContain('/categories/theme/');
 
     // Compact catalog JSON contains both plugins for instant client search
     const catalogZh = JSON.parse(readFileSync(join(outDir, 'data/catalog.zh.json'), 'utf8')) as Array<{

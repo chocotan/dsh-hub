@@ -241,6 +241,37 @@ export const STORE_CSS = `
   word-break: break-word;
   color: var(--ds-fg-2);
 }
+@keyframes ds-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes ds-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.ds-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--ds-border-strong);
+  border-top-color: var(--ds-accent);
+  display: inline-block;
+  flex-shrink: 0;
+  animation: ds-spin 0.75s linear infinite;
+}
+.ds-progress-track {
+  margin-top: 12px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ds-surface-2);
+  overflow: hidden;
+}
+.ds-progress-bar {
+  width: 35%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ds-accent);
+  animation: ds-indeterminate 1.2s ease-in-out infinite;
+}
 
 /* Grid & Cards */
 .ds-grid {
@@ -375,7 +406,6 @@ export const STORE_CSS = `
   padding: 14px 16px;
   margin-bottom: 14px;
 }
-.ds-overview-box { border-left: 3px solid var(--ds-accent); }
 .ds-section-label {
   font-size: 11px;
   text-transform: uppercase;

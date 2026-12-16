@@ -10,6 +10,7 @@ export interface LayoutProps {
   description: string;
   keywords?: string;
   pathWithoutLocale: string;
+  canonicalUrlOverride?: string;
   hreflangLocales?: readonly UiLocale[];
   jsonLd?: Record<string, unknown>;
   ogImage?: string;
@@ -30,6 +31,7 @@ export function renderLayout(props: LayoutProps): string {
     description,
     keywords,
     pathWithoutLocale,
+    canonicalUrlOverride,
     hreflangLocales = ['zh', 'en'],
     jsonLd,
     ogImage,
@@ -44,7 +46,7 @@ export function renderLayout(props: LayoutProps): string {
 
   const dict = getDictionary(locale);
   const htmlLang = localeToHtmlLang(locale);
-  const canonical = urls.absoluteLocalizedUrl(locale, pathWithoutLocale);
+  const canonical = canonicalUrlOverride ?? urls.absoluteLocalizedUrl(locale, pathWithoutLocale);
   const hreflangs = urls.buildHreflangLinks(pathWithoutLocale, hreflangLocales);
   const homeHref = urls.localizedPath(locale, '/');
   const themesHref = urls.localizedPath(locale, '/themes/');
@@ -54,9 +56,15 @@ export function renderLayout(props: LayoutProps): string {
   const dailyHref = urls.localizedPath(locale, '/news/daily/');
   const searchHref = urls.localizedPath(locale, '/search/');
   const submitHref = urls.localizedPath(locale, '/submit/');
+  const aboutHref = urls.localizedPath(locale, '/about/');
+  const privacyHref = urls.localizedPath(locale, '/privacy/');
+  const termsHref = urls.localizedPath(locale, '/terms/');
   const themesLabel = locale === 'zh' ? '主题' : 'Themes';
   const guideLabel = locale === 'zh' ? '指南' : 'Guide';
   const clientStoreLabel = locale === 'zh' ? '客户端商店' : 'DSH App';
+  const aboutLabel = locale === 'zh' ? '关于我们' : 'About';
+  const privacyLabel = locale === 'zh' ? '隐私政策' : 'Privacy';
+  const termsLabel = locale === 'zh' ? '服务条款' : 'Terms';
   const resolvedTitle = fullTitle ?? `${title} — ${dict.siteName}`;
   const resolvedDescription = description.replace(/\s+/g, ' ').trim().slice(0, 165);
   const resolvedOgImage = ogImage ?? urls.absoluteUrl(locale === 'zh' ? '/og-zh.png' : '/og-en.png');
@@ -91,7 +99,10 @@ ${keywords ? `<meta name="keywords" content="${escHtml(keywords)}" />` : ''}
 <meta name="robots" content="${robotsDirective}" />
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
+<link rel="icon" href="${escHtml(urls.withBase('/favicon.ico'))}" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="48x48" href="${escHtml(urls.withBase('/favicon-48.png'))}" />
 <link rel="icon" type="image/svg+xml" href="${escHtml(urls.withBase('/favicon.svg'))}" />
+<link rel="apple-touch-icon" sizes="180x180" href="${escHtml(urls.withBase('/apple-touch-icon.png'))}" />
 <link rel="canonical" href="${escHtml(canonical)}" />
 ${hreflangs.map((h) => `<link rel="alternate" hreflang="${h.hreflang}" href="${escHtml(h.href)}" />`).join('\n')}
 <link rel="alternate" type="application/rss+xml" title="${escHtml(dict.siteName)}" href="${escHtml(urls.localizedPath(locale, '/feed.xml'))}" />
@@ -147,6 +158,16 @@ ${pvuvTag}
     </div>
   </div>
 </header>
+<nav class="mobile-nav-strip" aria-label="Mobile Navigation">
+  <a href="${escHtml(homeHref)}"${pathWithoutLocale === '/' ? ' class="active"' : ''}>${escHtml(dict.explore)}</a>
+  <a href="${escHtml(themesHref)}"${pathWithoutLocale.startsWith('/themes') ? ' class="active"' : ''}>${escHtml(themesLabel)}</a>
+  <a href="${escHtml(guideHref)}"${pathWithoutLocale.startsWith('/guide') ? ' class="active"' : ''}>${escHtml(guideLabel)}</a>
+  <a href="${escHtml(newsHref)}"${pathWithoutLocale.startsWith('/news') && !pathWithoutLocale.startsWith('/news/daily') ? ' class="active"' : ''}>${escHtml(dict.aiNews)}</a>
+  <a href="${escHtml(dailyHref)}"${pathWithoutLocale.startsWith('/news/daily') ? ' class="active"' : ''}>${escHtml(dict.aiDailyDigest)}</a>
+  <a href="${escHtml(searchHref)}"${pathWithoutLocale.startsWith('/search') ? ' class="active"' : ''}>${escHtml(dict.searchButton)}</a>
+  <a href="${escHtml(submitHref)}"${pathWithoutLocale.startsWith('/submit') ? ' class="active"' : ''}>${escHtml(dict.submitPlugin)}</a>
+  <a href="${escHtml(storeGuideHref)}">${escHtml(clientStoreLabel)}</a>
+</nav>
 <main class="wrap">
 ${bodyHtml}
 </main>
@@ -159,6 +180,10 @@ ${bodyHtml}
       <a href="${escHtml(newsHref)}">${escHtml(dict.aiNews)}</a>
       <a href="${escHtml(dailyHref)}">${escHtml(dict.aiDailyDigest)}</a>
       <a href="${escHtml(submitHref)}">${escHtml(dict.submitPlugin)}</a>
+      <a href="${escHtml(aboutHref)}">${escHtml(aboutLabel)}</a>
+      <a href="${escHtml(privacyHref)}">${escHtml(privacyLabel)}</a>
+      <a href="${escHtml(termsHref)}">${escHtml(termsLabel)}</a>
+      <a href="https://github.com/chocotan/dsh-hub" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="${escHtml(urls.withBase('/index.json'))}">index.json</a>
       <a href="${escHtml(urls.withBase('/llms.txt'))}">llms.txt</a>
       <a href="${escHtml(urls.localizedPath(locale, '/feed.xml'))}">RSS</a>

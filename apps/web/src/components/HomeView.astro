@@ -10,7 +10,6 @@ export interface Props {
   locale: UiLocale;
   data: HomepageData;
   activeTab: 'popular' | 'new' | 'downloads' | 'name';
-  npmOnly: boolean;
   recent7d: boolean;
   siteOrigin?: string;
 }
@@ -19,7 +18,6 @@ const {
   locale,
   data,
   activeTab,
-  npmOnly,
   recent7d,
   siteOrigin = 'https://plugins.deepseek-harness.dev',
 } = Astro.props;
@@ -32,17 +30,14 @@ const indexUrl = `${siteOrigin.replace(/\/+$/, '')}/index.json`;
 
 function buildHomeQuery(overrides: {
   tab?: 'popular' | 'new' | 'downloads' | 'name';
-  npmOnly?: boolean;
   recent7d?: boolean;
   page?: number;
 }): string {
   const params = new URLSearchParams();
   const t = overrides.tab ?? activeTab;
-  const n = overrides.npmOnly ?? npmOnly;
   const r = overrides.recent7d ?? recent7d;
   const p = overrides.page ?? 1;
   if (t !== 'popular') params.set('tab', t);
-  if (n) params.set('npm', '1');
   if (r) params.set('recent', '7d');
   if (p > 1) params.set('page', String(p));
   const qs = params.toString();
@@ -174,7 +169,7 @@ const homeOgImage = buildOgImageUrl(resolvedOrigin, { locale });
     </div>
   </section>
 
-  <!-- Sort Tabs + Quick Filter Toggles (npm one-click & Last 7 days) -->
+  <!-- Sort Tabs + Quick Filter Toggles (Last 7 days) -->
   <div class="toolbar-row">
     <div class="lb-tabs">
       <a href={buildHomeQuery({ tab: 'popular' })} class={activeTab === 'popular' ? 'active' : ''}>{dict.popularPlugins}</a>
@@ -184,10 +179,6 @@ const homeOgImage = buildOgImageUrl(resolvedOrigin, { locale });
     </div>
 
     <div class="filter-toggles">
-      <a href={buildHomeQuery({ npmOnly: !npmOnly })} class={`toggle-pill ${npmOnly ? 'on' : ''}`}>
-        <span class="toggle-box">{npmOnly ? '✓' : ''}</span>
-        <span>{dict.filterNpmOnly}</span>
-      </a>
       <a href={buildHomeQuery({ recent7d: !recent7d })} class={`toggle-pill ${recent7d ? 'on' : ''}`}>
         <span class="toggle-box">{recent7d ? '✓' : ''}</span>
         <span>{dict.filterRecent7d}</span>

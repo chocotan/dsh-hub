@@ -124,8 +124,9 @@ ${altXml}
     }
   }
 
-  // Category pages (ZH, EN)
+  // Category pages (ZH, EN) — skip `theme` because dedicated `/themes/` is its canonical hub
   for (const cat of catalog.categories) {
+    if (cat.category === 'theme') continue;
     const p = `/categories/${cat.category}/`;
     const alts = urls.buildHreflangLinks(p, ['zh', 'en']);
     for (const loc of ['zh', 'en'] as const) {
@@ -184,8 +185,6 @@ export function buildRobotsTxt(urls: SiteUrlHelper): string {
     'Allow: /',
     'Disallow: /search/',
     'Disallow: /en/search/',
-    'Disallow: /zh/',
-    'Disallow: /ja/',
     '',
     `Sitemap: ${urls.absoluteUrl('/sitemap.xml')}`,
     `Sitemap: ${urls.absoluteUrl('/news-sitemap.xml')}`,

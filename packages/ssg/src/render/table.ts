@@ -1,4 +1,4 @@
-import type { UiLocale } from '@dsh/core';
+import { DSH_PRIMARY_CATEGORIES, type UiLocale } from '@dsh/core';
 import type { SiteUrlHelper } from '../config.js';
 import {
   buildDshInstallCommand,
@@ -73,6 +73,37 @@ function encodePluginHref(urls: SiteUrlHelper, locale: UiLocale, slug: string): 
   return urls.localizedPath(locale, `/plugins/${encodedSlug}/`);
 }
 
+const CANONICAL_CAT_SET = new Set<string>(DSH_PRIMARY_CATEGORIES);
+
+export function categoryHrefFor(urls: SiteUrlHelper, locale: UiLocale, category: string): string {
+  if (category === 'theme') return urls.localizedPath(locale, '/themes/');
+  return urls.localizedPath(locale, `/categories/${category}/`);
+}
+
+function resolveTagLink(
+  urls: SiteUrlHelper,
+  locale: UiLocale,
+  tag: string,
+): { href: string; nofollow: boolean } {
+  const lower = tag.trim().toLowerCase();
+  if (lower === 'theme' || lower === 'themes' || lower === 'skin' || lower === 'skins') {
+    return { href: urls.localizedPath(locale, '/themes/'), nofollow: false };
+  }
+  if (CANONICAL_CAT_SET.has(lower)) {
+    return { href: categoryHrefFor(urls, locale, lower), nofollow: false };
+  }
+  return {
+    href: `${urls.localizedPath(locale, '/search/')}?q=${encodeURIComponent(tag)}`,
+    nofollow: true,
+  };
+}
+
+function isDisplayableVersion(v: string | null | undefined): v is string {
+  if (!v) return false;
+  const trimmed = v.trim().replace(/^v/i, '');
+  return Boolean(trimmed && trimmed !== '0.0.0');
+}
+
 export function renderPluginCards(params: {
   plugins: readonly SsgPluginRecord[];
   locale: UiLocale;
@@ -81,21 +112,20 @@ export function renderPluginCards(params: {
 }): string {
   const { plugins, locale, urls, gridId } = params;
   const dict = getDictionary(locale);
-  const searchBase = urls.localizedPath(locale, '/search/');
 
   if (plugins.length === 0) {
     return `<div class="empty-state muted">${escHtml(dict.noResults)}</div>`;
   }
 
   const cards = plugins
-    .map((p) => {
+    .map((p, idx) => {
       const href = encodePluginHref(urls, locale, p.slug);
       const tldr = pickLocalizedTldr(p, locale);
       const dshCmd = buildItemCommand(p);
       const avatar = githubAvatarUrl(p.owner, 64);
       const initial = escHtml((p.displayName || p.slug || 'P').slice(0, 1).toUpperCase());
       const catLabel = dict.categoryLabels[p.category] ?? p.category;
-      const catHref = urls.localizedPath(locale, `/categories/${p.category}/`);
+      const catHref = categoryHrefFor(urls, locale, p.category);
       const tags = (p.insights?.tags ?? []).filter((t) => t && t.length <= 24).slice(0, 3);
       const relTime = p.latestPublishedAt
         ? formatRelativeTime(p.latestPublishedAt, locale)
@@ -106,27 +136,29 @@ export function renderPluginCards(params: {
       const tagsHtml =
         tags.length > 0
           ? `<div class="pcard-tags">${tags
-              .map(
-                (tag) =>
-                  `<a class="pcard-tag" href="${escHtml(searchBase)}?q=${encodeURIComponent(tag)}">#${escHtml(tag)}</a>`,
-              )
+              .map((tag) => {
+                const target = resolveTagLink(urls, locale, tag);
+                return `<a class="pcard-tag" href="${escHtml(target.href)}"${target.nofollow ? ' rel="nofollow"' : ''}>#${escHtml(tag)}</a>`;
+              })
               .join('')}</div>`
           : '';
 
       const catColor = categoryAccentColor(p.category);
       const ghUrl = p.githubUrl || (p.owner && p.repo ? `https://github.com/${p.owner}/${p.repo}` : null);
+      const avatarAlt = locale === 'zh' ? `${p.displayName} 作者头像` : `${p.displayName} author avatar`;
+      const imgLoadingAttr = idx < 6 ? 'loading="eager"' : 'loading="lazy"';
       return `<article class="pcard">
   <div class="pcard-top">
     <a class="pcard-cat" href="${escHtml(catHref)}"><span class="cat-dot" style="background:${catColor};" aria-hidden="true"></span>${escHtml(catLabel)}</a>
     <div class="pcard-badges">
       ${p.npmPackageName ? '<span class="status-pass">npm</span>' : '<span class="source-gh">GitHub</span>'}
-      ${p.latestVersion ? `<span class="ver-tag mono">v${escHtml(p.latestVersion)}</span>` : ''}
+      ${isDisplayableVersion(p.latestVersion) ? `<span class="ver-tag mono">v${escHtml(p.latestVersion)}</span>` : ''}
     </div>
   </div>
   <a class="pcard-head" href="${escHtml(href)}">
     ${
       avatar
-        ? `<img class="pcard-avatar" src="${escHtml(avatar)}" alt="${escHtml(p.owner ?? p.displayName)}" width="38" height="38" loading="lazy" decoding="async" />`
+        ? `<img class="pcard-avatar" src="${escHtml(avatar)}" alt="${escHtml(avatarAlt)}" width="38" height="38" ${imgLoadingAttr} decoding="async" />`
         : `<span class="pcard-avatar pcard-avatar-fallback" aria-hidden="true">${initial}</span>`
     }
     <div class="pcard-title-wrap">
@@ -262,8 +294,9 @@ ${rows}
 }
 
 /**
- * Dual-view plugin catalog container: defaults to modern 3-column Store Cards (`data-view="cards"`),
- * with instant zero-reload switching to the compact Leaderboard Table (`data-view="table"`).
+ * Dual-view plugin catalog container: SSR-renders only the default 3-column Store Cards (`data-view="cards"`)
+ * to keep HTML compact and avoid duplicate hidden DOM nodes/links; the Table view (`data-view="table"`)
+ * hydrates lazily on demand when the user switches to Table mode.
  */
 export function renderPluginListing(params: {
   plugins: readonly SsgPluginRecord[];
@@ -271,12 +304,26 @@ export function renderPluginListing(params: {
   urls: SiteUrlHelper;
   startRank?: number;
 }): string {
+  const dict = getDictionary(params.locale);
   return `<div class="listing-views" data-listing-views="cards">
   <div class="view-panel view-cards" data-cards-container>
     ${renderPluginCards({ plugins: params.plugins, locale: params.locale, urls: params.urls })}
   </div>
   <div class="view-panel view-table" data-table-container style="display:none;">
-    ${renderPluginTable({ plugins: params.plugins, locale: params.locale, urls: params.urls, startRank: params.startRank })}
+    <div class="table-wrap">
+      <table class="data-table lb-table">
+        <thead>
+          <tr>
+            <th class="col-rank">#</th>
+            <th>${escHtml(dict.colPlugin)}</th>
+            <th class="col-runtime">${escHtml(dict.colRuntime)}</th>
+            <th class="col-metrics">${escHtml(dict.colMetrics)}</th>
+            <th class="col-action">${escHtml(dict.colAction)}</th>
+          </tr>
+        </thead>
+        <tbody data-lazy-table="1"></tbody>
+      </table>
+    </div>
   </div>
 </div>`;
 }

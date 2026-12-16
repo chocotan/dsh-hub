@@ -46,14 +46,6 @@ export function PluginDetailModal({
     });
   };
 
-  const overview = detail
-    ? lang === 'zh'
-      ? detail.overviewZh ?? detail.overviewEn
-      : lang === 'ja'
-        ? detail.overviewJa ?? detail.overviewEn
-        : detail.overviewEn ?? detail.overviewZh
-    : null;
-
   const tldr = detail
     ? lang === 'zh'
       ? detail.tldrZh ?? detail.tldrEn
@@ -263,15 +255,7 @@ export function PluginDetailModal({
               )}
             </div>
 
-            {/* AI Project Overview */}
-            {overview && (
-              <section className="ds-section-box ds-overview-box">
-                <div className="ds-section-label ds-mono">{t('overviewTitle')}</div>
-                <SimpleMarkdown content={overview} />
-              </section>
-            )}
-
-            {/* README directly below AI Overview */}
+            {/* README */}
             {activeReadme && (
               <section className="ds-section-box">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>

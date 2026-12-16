@@ -2,12 +2,11 @@ import type { UiLocale } from '@dsh/core';
 import type { SiteUrlHelper, SsgConfig } from '../config.js';
 import { escHtml } from '../html.js';
 import { getDictionary } from '../i18n.js';
-import { buildOgImageUrl } from '../seo.js';
+import { buildOgImageUrl, formatFaqAnswerHtml, getThemesFaqs } from '../seo.js';
 import type { SsgCatalogData, SsgPluginRecord } from '../types.js';
 import { renderLayout } from './layout.js';
-import { renderPluginListing, renderViewToggle } from './table.js';
+import { pickLocalizedTldr, renderPluginListing, renderViewToggle } from './table.js';
 
-const EXTRA_THEME_TAG_RE = /^(theme|themes|skin|skins|wallpaper|css-theme|dark-theme|light-theme)$/i;
 const DARK_THEME_RE =
   /\b(dark|night|obsidian|black|amoled|dracula|nord|tokyo|midnight|monokai|cyberpunk|neon|shadow|slate|charcoal|catppuccin)\b|深色|暗黑|夜间|黑夜|赛博|极夜|纯黑/i;
 const LIGHT_THEME_RE =
@@ -27,29 +26,11 @@ function themeCorpus(p: SsgPluginRecord): string {
 }
 
 /**
- * Collects all DeepSeek Harness theme & skin plugins:
- * every plugin categorized as `theme` plus plugins explicitly tagged with theme/skin/wallpaper.
+ * Collects verified DeepSeek Harness theme & skin plugins strictly from the `theme` category
+ * so unrelated plugin-store / general UI bundles never hijack the top theme rankings.
  */
 export function collectThemePlugins(catalog: SsgCatalogData): SsgPluginRecord[] {
-  const seen = new Set<string>();
-  const out: SsgPluginRecord[] = [];
-
-  for (const p of catalog.byCategory.get('theme') ?? []) {
-    if (!seen.has(p.id)) {
-      seen.add(p.id);
-      out.push(p);
-    }
-  }
-
-  for (const p of catalog.plugins) {
-    if (seen.has(p.id)) continue;
-    const tags = p.insights?.tags ?? [];
-    if (tags.some((t) => EXTRA_THEME_TAG_RE.test(t))) {
-      seen.add(p.id);
-      out.push(p);
-    }
-  }
-
+  const out = [...(catalog.byCategory.get('theme') ?? [])];
   out.sort((a, b) => b.stars - a.stars || b.weeklyDownloads - a.weeklyDownloads || a.displayName.localeCompare(b.displayName));
   return out;
 }
@@ -70,12 +51,10 @@ export function renderThemesPage(params: {
   const top50 = themes.slice(0, 50);
   const totalPages = Math.max(1, Math.ceil(themes.length / 50));
 
-  let npmCount = 0;
   let darkCount = 0;
   let lightCount = 0;
   let wallpaperCount = 0;
   for (const p of themes) {
-    if (p.npmPackageName) npmCount++;
     const corpus = themeCorpus(p);
     if (DARK_THEME_RE.test(corpus)) darkCount++;
     if (LIGHT_THEME_RE.test(corpus)) lightCount++;
@@ -83,20 +62,21 @@ export function renderThemesPage(params: {
   }
 
   const pageTitle = isZh
-    ? `DeepSeek Harness (DSH) 主题与皮肤商店 (${themes.length.toLocaleString()} 款) — 深色/护眼/壁纸主题大全 | DeepSeek Guide`
-    : `DeepSeek Harness (DSH) Themes & Skins (${themes.length.toLocaleString()}) — Dark, Light & Glass Themes | DeepSeek Guide`;
+    ? `DeepSeek 主题推荐与 DSH 皮肤商店 (${themes.length.toLocaleString()} 款) — 深色/护眼/壁纸主题 | DeepSeek Guide`
+    : `DeepSeek Themes & DSH Skins Store (${themes.length.toLocaleString()}) — Dark, Light & Glass Themes | DeepSeek Guide`;
 
   const description = isZh
-    ? `精选 ${themes.length.toLocaleString()} 款 DeepSeek Harness (DSH) 主题与外观皮肤插件，覆盖深色暗黑、浅色护眼、毛玻璃与动态壁纸风格，支持一行 dsh plugin add 安装与商店免重启一键换肤。`
-    : `Browse ${themes.length.toLocaleString()} community themes and skins for DeepSeek Harness (DSH) — dark, light, glassmorphism, and wallpaper themes with one-line install and zero-restart switching.`;
+    ? `精选 ${themes.length.toLocaleString()} 款高口碑 DeepSeek 主题推荐与 DSH 主题皮肤插件，覆盖深色暗黑、浅色护眼、毛玻璃与动态壁纸风格，支持一行 dsh plugin add 安装与客户端免重启一键换肤。`
+    : `Browse ${themes.length.toLocaleString()} curated DeepSeek themes and DSH skins — dark, light, glassmorphism, and wallpaper themes with one-line install and zero-restart switching.`;
 
   const themesUrl = urls.absoluteLocalizedUrl(locale, '/themes/');
+  const themeFaqs = getThemesFaqs(locale, themes.length);
   const jsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@graph': [
       {
         '@type': 'CollectionPage',
-        name: isZh ? 'DeepSeek Harness 主题与皮肤商店' : 'DeepSeek Harness Themes & Skins Store',
+        name: isZh ? 'DeepSeek 主题推荐与 DSH 皮肤商店' : 'DeepSeek Themes & DSH Skins Store',
         description,
         url: themesUrl,
         inLanguage: isZh ? 'zh-CN' : 'en',
@@ -112,6 +92,17 @@ export function renderThemesPage(params: {
         },
       },
       {
+        '@type': 'FAQPage',
+        mainEntity: themeFaqs.map((f) => ({
+          '@type': 'Question',
+          name: f.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: f.answer,
+          },
+        })),
+      },
+      {
         '@type': 'BreadcrumbList',
         itemListElement: [
           {
@@ -123,13 +114,39 @@ export function renderThemesPage(params: {
           {
             '@type': 'ListItem',
             position: 2,
-            name: isZh ? '主题商店' : 'Themes',
+            name: isZh ? 'DeepSeek 主题推荐与 DSH 皮肤商店' : 'DeepSeek Themes',
             item: themesUrl,
           },
         ],
       },
     ],
   };
+
+  const featuredPicks = top50.slice(0, 4);
+  const featuredPicksHtml =
+    featuredPicks.length > 0
+      ? `<section class="themes-picks-box" aria-labelledby="themes-picks-title">
+  <div class="themes-picks-head">
+    <h2 id="themes-picks-title" class="sec-h2-strong">${isZh ? '精选 DeepSeek / DSH 热门主题推荐' : 'Featured DeepSeek &amp; DSH Theme Picks'}</h2>
+    <span class="mono muted" style="font-size:12px;">${isZh ? '按 GitHub Stars 与安装热度精选' : 'Ranked by GitHub Stars &amp; installs'}</span>
+  </div>
+  <div class="themes-picks-grid">
+    ${featuredPicks
+      .map((p) => {
+        const href = urls.localizedPath(locale, `/plugins/${p.slug.split('/').map(encodeURIComponent).join('/')}/`);
+        const summary = pickLocalizedTldr(p, locale) || (isZh ? 'DeepSeek Harness 视觉主题与外观增强插件。' : 'Visual theme & skin for DeepSeek Harness.');
+        return `<a class="themes-pick-item" href="${escHtml(href)}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <strong>${escHtml(p.displayName)}</strong>
+        <span class="mono muted" style="font-size:11.5px;">★ ${p.stars.toLocaleString()}${p.npmPackageName ? ' · npm' : ' · GitHub'}</span>
+      </div>
+      <p>${escHtml(summary)}</p>
+    </a>`;
+      })
+      .join('\n')}
+  </div>
+</section>`
+      : '';
 
   const pagerInfo = isZh
     ? `第 1 / ${totalPages} 页 · 共 ${themes.length.toLocaleString()} 款主题`
@@ -147,12 +164,12 @@ export function renderThemesPage(params: {
 
 <section class="themes-hero">
   <div class="themes-hero-main">
-    <div class="themes-kicker mono">${isZh ? 'DSH 主题与外观商店 · ZERO-RESTART THEMES' : 'DSH THEME STORE · ZERO-RESTART SWITCHING'}</div>
-    <h1>${isZh ? `DeepSeek Harness 主题与皮肤商店` : `DeepSeek Harness Themes &amp; Skins`}<span class="badge-count">(${themes.length.toLocaleString()})</span></h1>
+    <div class="themes-kicker mono">${isZh ? 'DEEPSEEK 主题推荐 · DSH 主题与皮肤商店' : 'DEEPSEEK THEMES · ZERO-RESTART DSH SKINS'}</div>
+    <h1>${isZh ? `DeepSeek 主题推荐与 DSH 皮肤商店` : `DeepSeek Themes &amp; DSH Skins Store`}<span class="badge-count">(${themes.length.toLocaleString()})</span></h1>
     <p>${
       isZh
-        ? '汇集全网热门 DSH 视觉主题、暗黑配色、护眼浅色、毛玻璃与动态壁纸插件。安装「DeepSeek Guide 客户端商店」后可在 DSH 侧边栏免重启实时切换已装主题。'
-        : 'Explore community color schemes, dark/light presets, glassmorphism styles, and wallpaper skins for DeepSeek Harness. Install the DeepSeek Guide DSH plugin to switch installed themes live with zero restart.'
+        ? '汇集全网热门 DeepSeek 主题、DSH 主题与外观皮肤插件，覆盖深色暗黑、浅色护眼、毛玻璃与动态壁纸。安装「DeepSeek Guide 客户端商店」后可在 DSH 侧边栏免重启实时切换已装主题。'
+        : 'Explore curated DeepSeek themes and DSH skins — dark/light presets, glassmorphism styles, and live wallpapers. Install the DeepSeek Guide store plugin to switch installed themes live with zero restart.'
     }</p>
     <div class="themes-hero-actions">
       <a class="btn-primary" href="${escHtml(storeGuideHref)}">${isZh ? '安装客户端商店（免重启换肤）' : 'Install DSH Store (Live Switcher)'}</a>
@@ -165,12 +182,12 @@ export function renderThemesPage(params: {
       <span>${isZh ? '全部主题' : 'Total Themes'}</span>
     </div>
     <div class="themes-stat">
-      <strong>${npmCount.toLocaleString()}</strong>
-      <span>${isZh ? 'npm 一键装' : 'npm Prebuilt'}</span>
-    </div>
-    <div class="themes-stat">
       <strong>${darkCount.toLocaleString()}</strong>
       <span>${isZh ? '深色 / 暗黑' : 'Dark / Night'}</span>
+    </div>
+    <div class="themes-stat">
+      <strong>${lightCount.toLocaleString()}</strong>
+      <span>${isZh ? '浅色 / 护眼' : 'Light / Eye-Care'}</span>
     </div>
     <div class="themes-stat">
       <strong>${wallpaperCount.toLocaleString()}</strong>
@@ -178,6 +195,8 @@ export function renderThemesPage(params: {
     </div>
   </div>
 </section>
+
+${featuredPicksHtml}
 
 <div
   data-catalog-listing
@@ -191,10 +210,13 @@ export function renderThemesPage(params: {
   data-empty-label="${escHtml(dict.noResults)}"
   data-locale="${locale}"
 >
+  <div class="micro-label" style="margin-bottom:12px;">
+    <h2 class="sec-h2">${isZh ? '全部 DeepSeek / DSH 主题与皮肤列表' : 'All DeepSeek &amp; DSH Themes Directory'}</h2>
+    <span class="mono">${themes.length.toLocaleString()} ${isZh ? '款主题' : 'themes'}</span>
+  </div>
   <div class="themes-toolbar">
     <div class="theme-subfilters" role="group" aria-label="${isZh ? '按风格筛选主题' : 'Filter themes by style'}">
       <button type="button" class="theme-chip active" data-theme-filter="all">${isZh ? `全部 (${themes.length})` : `All (${themes.length})`}</button>
-      <button type="button" class="theme-chip" data-theme-filter="npm">${isZh ? `仅 npm 一键装 (${npmCount})` : `npm One-Click (${npmCount})`}</button>
       <button type="button" class="theme-chip" data-theme-filter="dark">${isZh ? `深色 / 暗黑 (${darkCount})` : `Dark (${darkCount})`}</button>
       <button type="button" class="theme-chip" data-theme-filter="light">${isZh ? `浅色 / 护眼 (${lightCount})` : `Light (${lightCount})`}</button>
       <button type="button" class="theme-chip" data-theme-filter="wallpaper">${isZh ? `壁纸 / 毛玻璃 (${wallpaperCount})` : `Glass &amp; Wallpaper (${wallpaperCount})`}</button>
@@ -234,16 +256,30 @@ export function renderThemesPage(params: {
         </nav>`
       : ''
   }
-</div>`;
+</div>
+
+<section class="home-faq" aria-labelledby="themes-faq-title">
+  <h2 id="themes-faq-title">${isZh ? '常见问题 · DeepSeek 与 DSH 主题安装与换肤' : 'FAQ · Installing &amp; Switching DSH Themes'}</h2>
+  <div class="faq-list">
+    ${themeFaqs
+      .map(
+        (item, idx) => `<details class="faq-item"${idx === 0 ? ' open' : ''}>
+      <summary class="faq-q">${escHtml(item.question)}</summary>
+      <p class="faq-a">${formatFaqAnswerHtml(item.answer)}</p>
+    </details>`,
+      )
+      .join('\n')}
+  </div>
+</section>`;
 
   return renderLayout({
     locale,
-    title: isZh ? 'DSH 主题与皮肤商店' : 'DSH Themes & Skins',
+    title: isZh ? 'DeepSeek 主题推荐与 DSH 皮肤商店' : 'DeepSeek Themes & DSH Skins',
     fullTitle: pageTitle,
     description,
     keywords: isZh
-      ? 'DSH 主题,DeepSeek Harness 主题,DSH 皮肤,DSH 外观,dsh-theme,深色主题,护眼主题,毛玻璃主题,壁纸主题,DeepSeek Guide'
-      : 'DeepSeek Harness themes,DSH theme,DSH skins,dsh-theme,dark theme,light theme,glassmorphism theme,DeepSeek Guide',
+      ? 'DeepSeek 主题推荐,DSH 主题,DeepSeek 主题,DeepSeek Harness 主题,DSH 皮肤,dsh-theme,深色主题,护眼主题,毛玻璃主题,壁纸主题,DeepSeek Guide'
+      : 'DeepSeek themes,DSH theme,DeepSeek Harness themes,DSH skins,dsh-theme,dark theme,light theme,glassmorphism theme,DeepSeek Guide',
     pathWithoutLocale: '/themes/',
     jsonLd,
     ogImage: buildOgImageUrl(urls, locale),

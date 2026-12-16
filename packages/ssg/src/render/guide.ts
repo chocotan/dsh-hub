@@ -143,7 +143,7 @@ dsh plugin --profile web add https://github.com/chocotan/dsh-hub
 
 | 功能模块 | 能力亮点 |
 |---|---|
-| **全量目录直连** | 实时同步 DeepSeek Guide 15,700+ 社区插件，支持按 Stars / 周下载 / 更新时间 / 仅 npm 一键装筛选 |
+| **全量目录直连** | 实时同步 DeepSeek Guide 15,700+ 社区插件，支持按 Stars / 周下载 / 更新时间与分类筛选 |
 | **AI 语义选插件三件套** | 内置「✨ AI 搜索」「✨ AI 猜你喜欢」与对话 \`/find-plugin\` 指令，直接复用你 DSH 已配的默认模型，零额外 API Key |
 | **主题免重启切换** | 「主题」标签页接入宿主 \`ctx.theme\`，系统浅/深色与已装社区主题免重启互斥切换，下方直连 60+ 热门主题商店 |
 | **装前安全与权限扫描** | 安装前静态扫描读写文件、联网访问、命令执行与构建脚本风险，并展示双语 GitHub README |
@@ -167,7 +167,7 @@ Restart \`dsh web\` and refresh your browser. **DSH Store** appears directly in 
 
 ## Highlights
 
-- **15,700+ Plugins**: Instant filtering by Stars, weekly downloads, category, and one-click npm availability.
+- **15,700+ Plugins**: Instant filtering by Stars, weekly downloads, newest updates, and categories.
 - **AI Plugin Discovery**: Toggle **AI Search**, click **AI Picks**, or type \`/find-plugin\` in chat — reuses your configured DSH host model with zero extra API keys.
 - **Zero-Restart Theme Switcher**: Switch between light, dark, system, and installed community themes instantaneously via \`ctx.theme\`.
 - **Pre-Install Permission Audit**: Inspect file, network, shell command, and build-script signals before confirming install.

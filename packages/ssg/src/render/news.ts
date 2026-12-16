@@ -153,6 +153,11 @@ export function renderNewsHubPage(params: {
     : '10–20 curated in-depth AI news articles every day covering LLMs, audio/video multimodal models, AI companies, and industry trends, paired with a Daily AI Digest.';
 
   const wireItems = articles.slice(0, 4);
+  const wireIdSet = new Set(latestDigest ? wireItems.map((a) => a.id) : []);
+  const gridArticles =
+    latestDigest && articles.length > wireItems.length
+      ? articles.filter((a) => !wireIdSet.has(a.id))
+      : articles;
   const topSplitHtml = latestDigest
     ? `<section class="news-top-split">
   <div class="digest-spotlight">
@@ -187,10 +192,10 @@ export function renderNewsHubPage(params: {
     : '';
 
   const listHtml =
-    articles.length === 0
+    gridArticles.length === 0
       ? `<div class="empty-state muted">${isZh ? '暂无 AI 新闻文章。' : 'No AI news articles yet.'}</div>`
       : `<div class="stories-grid" data-news-list>
-${articles
+${gridArticles
   .map((a) => {
     const href = urls.localizedPath(locale, articlePath(a));
     const title = isZh ? a.titleZh : a.titleEn;

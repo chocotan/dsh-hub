@@ -295,10 +295,10 @@ export const CLIENT_GFM_RENDERER_SOURCE = `
         continue;
       }
 
-      // Headings (# .. ######)
+      // Headings (# .. ######) — demote # to <h2> so page retains a single semantic <h1>
       const hM = /^(#{1,6})\\s+(.+?)\\s*#*\\s*$/.exec(trimmed);
       if (hM) {
-        const level = Math.min(4, hM[1].length);
+        const level = Math.min(5, Math.max(2, hM[1].length));
         const id = headingId(hM[2]);
         out.push('<h' + level + ' id="' + esc(id) + '">' + renderInline(hM[2]) + '</h' + level + '>');
         i++;
