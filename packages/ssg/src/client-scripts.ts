@@ -668,10 +668,11 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     runSearch(false);
   }
 
-  // 9b. Local DSH Web Deep-Link ("Install in Local DSH") + customizable port (supports multiple buttons per page)
+  // 9b. Guided Local DSH Web Install Modal + customizable port + optional direct-launch preference
   const dlBtns = Array.from(document.querySelectorAll('[data-dsh-deeplink-btn]'));
   const portBtn = document.querySelector('[data-dsh-port-btn]');
-  if (dlBtns.length > 0) {
+  const installModal = document.getElementById('dsh-install-modal');
+  if (dlBtns.length > 0 || installModal) {
     const getPort = () => {
       try {
         const p = localStorage.getItem('dsh-local-port');
@@ -679,27 +680,86 @@ ${CLIENT_GFM_RENDERER_SOURCE}
       } catch {}
       return '3080';
     };
+    const isDirectLaunch = () => {
+      try { return localStorage.getItem('dsh-direct-launch') === '1'; } catch { return false; }
+    };
+    const portInput = installModal ? installModal.querySelector('[data-dsh-port-input]') : null;
+    const launchBtn = installModal ? installModal.querySelector('[data-dsh-modal-launch]') : null;
+    const directToggle = installModal ? installModal.querySelector('[data-dsh-direct-toggle]') : null;
+
     const applyPort = (port) => {
+      const clean = /^\d{2,5}$/.test(String(port || '').trim()) ? String(port).trim() : '3080';
       dlBtns.forEach((btn) => {
         const target = btn.getAttribute('data-install-target') || '';
-        btn.setAttribute('href', 'http://127.0.0.1:' + port + '/#dsh-plugin-install=' + encodeURIComponent(target));
+        btn.setAttribute('href', 'http://127.0.0.1:' + clean + '/#dsh-plugin-install=' + encodeURIComponent(target));
       });
+      if (launchBtn) {
+        const target = launchBtn.getAttribute('data-install-target') || '';
+        launchBtn.setAttribute('href', 'http://127.0.0.1:' + clean + '/#dsh-plugin-install=' + encodeURIComponent(target));
+      }
+      if (portInput && portInput.value !== clean) portInput.value = clean;
       const valEl = document.querySelector('[data-dsh-port-val]');
-      if (valEl) valEl.textContent = port;
+      if (valEl) valEl.textContent = clean;
     };
+
+    const openModal = () => {
+      if (!installModal) return;
+      applyPort(getPort());
+      if (directToggle) directToggle.checked = isDirectLaunch();
+      installModal.hidden = false;
+      document.body.style.overflow = 'hidden';
+    };
+    const closeModal = () => {
+      if (!installModal || installModal.hidden) return;
+      installModal.hidden = true;
+      document.body.style.overflow = '';
+    };
+
     applyPort(getPort());
+
+    dlBtns.forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        if (!installModal) return;
+        if (isDirectLaunch()) return; // Power user opted into direct jump
+        ev.preventDefault();
+        openModal();
+      });
+    });
+
     if (portBtn) {
       portBtn.addEventListener('click', () => {
-        const isZh = document.documentElement.lang && document.documentElement.lang.toLowerCase().startsWith('zh');
-        const next = window.prompt(
-          isZh ? '输入本地 dsh web 监听端口（默认 3080）：' : 'Enter local dsh web port (default 3080):',
-          getPort(),
-        );
-        if (next && /^\d{2,5}$/.test(next.trim())) {
-          const clean = next.trim();
-          try { localStorage.setItem('dsh-local-port', clean); } catch {}
-          applyPort(clean);
+        if (installModal) {
+          openModal();
+          if (portInput) { portInput.focus(); portInput.select(); }
         }
+      });
+    }
+
+    if (portInput) {
+      portInput.addEventListener('input', () => {
+        const digits = portInput.value.replace(/[^\d]/g, '').slice(0, 5);
+        if (portInput.value !== digits) portInput.value = digits;
+        if (/^\d{2,5}$/.test(digits)) {
+          try { localStorage.setItem('dsh-local-port', digits); } catch {}
+          applyPort(digits);
+        }
+      });
+    }
+
+    if (directToggle) {
+      directToggle.addEventListener('change', () => {
+        try { localStorage.setItem('dsh-direct-launch', directToggle.checked ? '1' : '0'); } catch {}
+      });
+    }
+
+    if (installModal) {
+      installModal.addEventListener('click', (ev) => {
+        if (ev.target === installModal || (ev.target && ev.target.closest && ev.target.closest('[data-dsh-modal-close]'))) {
+          closeModal();
+        }
+      });
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && !installModal.hidden) closeModal();
       });
     }
   }

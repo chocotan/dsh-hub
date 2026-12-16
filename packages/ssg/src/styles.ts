@@ -2293,6 +2293,163 @@ footer.site-footer a:hover { color: var(--text); }
   .hero-banner { padding: 20px 18px !important; }
 }
 
+/* Guided Local DSH Install Modal */
+.dsh-modal-backdrop[hidden] { display: none !important; }
+.dsh-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow-y: auto;
+}
+.dsh-modal-card {
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 22px 24px 24px;
+  box-shadow: 0 24px 64px -16px rgba(15, 23, 42, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dsh-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.dsh-modal-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+.dsh-modal-head h2 {
+  margin: 4px 0 0;
+  font-size: 19px;
+  line-height: 1.3;
+  color: var(--text);
+}
+.dsh-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.dsh-modal-close:hover { background: var(--surface-2); color: var(--text); }
+.dsh-modal-section {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  background: var(--canvas, var(--surface));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dsh-modal-primary {
+  border-color: var(--accent-border);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.06), rgba(79, 70, 229, 0.04));
+}
+.dsh-step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+.dsh-step-head strong { font-size: 14px; color: var(--text); }
+.dsh-step-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55; }
+.dsh-step-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.dsh-step-badge-alt {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+.dsh-launch-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dsh-port-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.dsh-port-field input {
+  width: 54px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+.dsh-direct-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.dsh-direct-check input { accent-color: var(--accent); }
+.dsh-mini-cmd-group { display: flex; flex-direction: column; gap: 5px; }
+.dsh-mini-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.dsh-modal-cmd { padding: 8px 10px !important; }
+.dsh-modal-cmd code { font-size: 12px !important; }
+.dsh-modal-fold {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.dsh-modal-fold summary {
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.dsh-modal-fold-body {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1040px) {
   .pcard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

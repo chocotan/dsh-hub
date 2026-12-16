@@ -12,17 +12,47 @@ function classifySourceKind(spec) {
         return 'other';
     return 'npm';
 }
-function readInstalledNodeModulesVersion(profileDir, pkgName) {
+function readInstalledNodeModulesMeta(profileDir, pkgName) {
+    const pkgRoot = join(profileDir, 'node_modules', ...pkgName.split('/'));
+    let version = null;
+    let titleZh = null;
+    let titleEn = null;
+    let descZh = null;
+    let descEn = null;
     try {
-        const pkgPath = join(profileDir, 'node_modules', ...pkgName.split('/'), 'package.json');
-        if (!existsSync(pkgPath))
-            return null;
-        const data = JSON.parse(readFileSync(pkgPath, 'utf8'));
-        return typeof data.version === 'string' ? data.version : null;
+        const pkgPath = join(pkgRoot, 'package.json');
+        if (existsSync(pkgPath)) {
+            const data = JSON.parse(readFileSync(pkgPath, 'utf8'));
+            if (typeof data.version === 'string')
+                version = data.version;
+            if (typeof data.description === 'string')
+                descEn = data.description;
+        }
+        const readLocaleMeta = (fname) => {
+            const p = join(pkgRoot, 'locale', fname);
+            if (!existsSync(p))
+                return null;
+            const d = JSON.parse(readFileSync(p, 'utf8'));
+            return {
+                title: typeof d.meta?.title === 'string' ? d.meta.title.trim() : null,
+                description: typeof d.meta?.description === 'string' ? d.meta.description.trim() : null,
+            };
+        };
+        const zh = readLocaleMeta('zh.json');
+        const en = readLocaleMeta('en.json');
+        if (zh?.title)
+            titleZh = zh.title;
+        if (zh?.description)
+            descZh = zh.description;
+        if (en?.title)
+            titleEn = en.title;
+        if (en?.description)
+            descEn = en.description;
     }
     catch {
-        return null;
+        // ignore
     }
+    return { version, titleZh, titleEn, descZh, descEn };
 }
 function readProfileDependencies(profileDir) {
     try {
@@ -74,25 +104,26 @@ export async function readInstalledPlugins(params) {
         const native = nativeMeta.get(name.toLowerCase());
         if (native?.system || native?.builtin)
             continue;
-        const installedVersion = (typeof native?.version === 'string' && native.version) ||
-            readInstalledNodeModulesVersion(params.profileDir, name);
+        const localMeta = readInstalledNodeModulesMeta(params.profileDir, name);
+        const installedVersion = (typeof native?.version === 'string' && native.version) || localMeta.version;
         const cat = catalogByNpm.get(name.toLowerCase());
         const sourceKind = classifySourceKind(spec);
         const latestVersion = cat?.latestVersion ?? null;
         const updateAvailable = sourceKind === 'npm' && isNewerVersion(installedVersion, latestVersion);
+        const isSelfPkg = name === SELF_PACKAGE_NAME || name === 'dsh-plugin-store';
         result.push({
             name,
             spec,
             installedVersion,
             sourceKind,
             removable: native?.removable !== false && !isProtectedBundle(name),
-            isSelf: name === SELF_PACKAGE_NAME,
+            isSelf: isSelfPkg,
             catalogSlug: cat?.slug ?? null,
-            displayName: cat?.displayName ?? name,
+            displayName: localMeta.titleZh ?? localMeta.titleEn ?? cat?.displayName ?? name,
             latestVersion,
             updateAvailable,
-            tldrZh: cat?.tldrZh ?? null,
-            tldrEn: cat?.tldrEn ?? null,
+            tldrZh: cat?.tldrZh ?? localMeta.descZh ?? null,
+            tldrEn: cat?.tldrEn ?? localMeta.descEn ?? null,
             tldrJa: cat?.tldrJa ?? null,
         });
     }

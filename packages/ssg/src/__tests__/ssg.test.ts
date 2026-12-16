@@ -290,11 +290,13 @@ describe('@dsh/ssg static site generator', () => {
     expect(homeZh).toContain('dsh-store-plugin-latest.tgz');
     expect(homeZh).toContain('pcard-tag');
 
-    // Detail page includes owner avatar, project tags strip, and local DSH deep-link button
+    // Detail page includes owner avatar, project tags strip, local DSH deep-link button, and guided install modal
     expect(heroZh).toContain('avatars.githubusercontent.com/acme');
     expect(heroZh).toContain('detail-tags-strip');
     expect(heroZh).toContain('data-dsh-deeplink-btn');
     expect(heroZh).toContain('#dsh-plugin-install=');
+    expect(heroZh).toContain('id="dsh-install-modal"');
+    expect(heroZh).toContain('dsh-store-plugin-latest.tgz');
 
     // Guide hub & chapters rendered in both ZH and EN
     const guideZh = readFileSync(join(outDir, 'guide/index.html'), 'utf8');

@@ -26,15 +26,42 @@ function classifySourceKind(spec: string): InstalledPlugin['sourceKind'] {
   return 'npm';
 }
 
-function readInstalledNodeModulesVersion(profileDir: string, pkgName: string): string | null {
+function readInstalledNodeModulesMeta(
+  profileDir: string,
+  pkgName: string,
+): { version: string | null; titleZh: string | null; titleEn: string | null; descZh: string | null; descEn: string | null } {
+  const pkgRoot = join(profileDir, 'node_modules', ...pkgName.split('/'));
+  let version: string | null = null;
+  let titleZh: string | null = null;
+  let titleEn: string | null = null;
+  let descZh: string | null = null;
+  let descEn: string | null = null;
   try {
-    const pkgPath = join(profileDir, 'node_modules', ...pkgName.split('/'), 'package.json');
-    if (!existsSync(pkgPath)) return null;
-    const data = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: unknown };
-    return typeof data.version === 'string' ? data.version : null;
+    const pkgPath = join(pkgRoot, 'package.json');
+    if (existsSync(pkgPath)) {
+      const data = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: unknown; description?: unknown };
+      if (typeof data.version === 'string') version = data.version;
+      if (typeof data.description === 'string') descEn = data.description;
+    }
+    const readLocaleMeta = (fname: string) => {
+      const p = join(pkgRoot, 'locale', fname);
+      if (!existsSync(p)) return null;
+      const d = JSON.parse(readFileSync(p, 'utf8')) as { meta?: { title?: unknown; description?: unknown } };
+      return {
+        title: typeof d.meta?.title === 'string' ? d.meta.title.trim() : null,
+        description: typeof d.meta?.description === 'string' ? d.meta.description.trim() : null,
+      };
+    };
+    const zh = readLocaleMeta('zh.json');
+    const en = readLocaleMeta('en.json');
+    if (zh?.title) titleZh = zh.title;
+    if (zh?.description) descZh = zh.description;
+    if (en?.title) titleEn = en.title;
+    if (en?.description) descEn = en.description;
   } catch {
-    return null;
+    // ignore
   }
+  return { version, titleZh, titleEn, descZh, descEn };
 }
 
 function readProfileDependencies(profileDir: string): Record<string, string> {
@@ -91,15 +118,16 @@ export async function readInstalledPlugins(params: {
     const native = nativeMeta.get(name.toLowerCase());
     if (native?.system || native?.builtin) continue;
 
+    const localMeta = readInstalledNodeModulesMeta(params.profileDir, name);
     const installedVersion =
-      (typeof native?.version === 'string' && native.version) ||
-      readInstalledNodeModulesVersion(params.profileDir, name);
+      (typeof native?.version === 'string' && native.version) || localMeta.version;
 
     const cat = catalogByNpm.get(name.toLowerCase());
     const sourceKind = classifySourceKind(spec);
     const latestVersion = cat?.latestVersion ?? null;
     const updateAvailable =
       sourceKind === 'npm' && isNewerVersion(installedVersion, latestVersion);
+    const isSelfPkg = name === SELF_PACKAGE_NAME || name === 'dsh-plugin-store';
 
     result.push({
       name,
@@ -107,13 +135,13 @@ export async function readInstalledPlugins(params: {
       installedVersion,
       sourceKind,
       removable: native?.removable !== false && !isProtectedBundle(name),
-      isSelf: name === SELF_PACKAGE_NAME,
+      isSelf: isSelfPkg,
       catalogSlug: cat?.slug ?? null,
-      displayName: cat?.displayName ?? name,
+      displayName: localMeta.titleZh ?? localMeta.titleEn ?? cat?.displayName ?? name,
       latestVersion,
       updateAvailable,
-      tldrZh: cat?.tldrZh ?? null,
-      tldrEn: cat?.tldrEn ?? null,
+      tldrZh: cat?.tldrZh ?? localMeta.descZh ?? null,
+      tldrEn: cat?.tldrEn ?? localMeta.descEn ?? null,
       tldrJa: cat?.tldrJa ?? null,
     });
   }

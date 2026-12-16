@@ -253,6 +253,16 @@ export function renderPluginDetailPage(params: {
 
   const copyIconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
   const deepLinkTarget = plugin.npmPackageName || plugin.slug;
+  const storeTgzUrl =
+    'https://github.com/chocotan/dsh-hub/releases/download/dsh-plugin-latest/dsh-store-plugin-latest.tgz';
+  const storeCliCmd = `dsh plugin --profile web add ${storeTgzUrl}`;
+  const manualPasteSpec =
+    plugin.npmPackageName ||
+    (plugin.owner && plugin.repo
+      ? plugin.subpath
+        ? `github:${plugin.owner}/${plugin.repo}#path:/${plugin.subpath.replace(/^\/+|\/+$/g, '')}`
+        : `https://github.com/${plugin.owner}/${plugin.repo}`
+      : plugin.slug);
   const storeGuideHref = urls.localizedPath(locale, '/guide/install-store/');
   const ownerAvatar = githubAvatarUrl(plugin.owner, 96);
   const avatarInitial = escHtml((plugin.displayName || plugin.slug || 'P').slice(0, 1).toUpperCase());
@@ -689,6 +699,110 @@ export function renderPluginDetailPage(params: {
           : ''
       }
     </aside>
+  </div>
+</div>
+
+<!-- Guided Local DSH Install Modal (3-path zero-dead-end flow) -->
+<div id="dsh-install-modal" class="dsh-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="dsh-modal-title">
+  <div class="dsh-modal-card">
+    <div class="dsh-modal-head">
+      <div>
+        <div class="dsh-modal-kicker mono">${isZh ? 'ONE-CLICK DSH INSTALL' : 'ONE-CLICK DSH INSTALL'}</div>
+        <h2 id="dsh-modal-title">${isZh ? `在本地 DSH 中安装 ${escHtml(plugin.displayName)}` : `Install ${escHtml(plugin.displayName)} in DSH`}</h2>
+      </div>
+      <button type="button" class="dsh-modal-close" data-dsh-modal-close aria-label="${isZh ? '关闭' : 'Close'}">✕</button>
+    </div>
+
+    <div class="dsh-modal-section dsh-modal-primary">
+      <div class="dsh-step-head">
+        <span class="dsh-step-badge">1</span>
+        <div>
+          <strong>${isZh ? '已安装「DeepSeek Guide 插件商店」？一键唤起安装' : 'Have the DSH Plugin Store installed? Launch directly'}</strong>
+          <p>${isZh ? '将自动打开本地 DSH 的插件商店并弹出装前安全与权限扫描确认框。' : 'Opens your local DSH Store panel and launches the pre-install permission audit dialog.'}</p>
+        </div>
+      </div>
+      <div class="dsh-launch-row">
+        <label class="dsh-port-field mono">
+          <span>http://127.0.0.1:</span>
+          <input type="text" inputmode="numeric" maxlength="5" value="3080" data-dsh-port-input aria-label="${isZh ? '本地 DSH 端口' : 'Local DSH port'}" />
+        </label>
+        <a
+          class="btn-dsh-install"
+          href="http://127.0.0.1:3080/#dsh-plugin-install=${encodeURIComponent(deepLinkTarget)}"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-dsh-modal-launch
+          data-install-target="${escHtml(deepLinkTarget)}"
+        >
+          <span>${isZh ? '立即在本地 DSH 中打开安装 ↗' : 'Open & Install in Local DSH ↗'}</span>
+        </a>
+      </div>
+      <label class="dsh-direct-check">
+        <input type="checkbox" data-dsh-direct-toggle />
+        <span>${isZh ? '我已装好客户端商店，下次点击直接跳转（随时可点端口 ⚙ 重开此向导）' : 'Skip this guide next time and jump straight to local DSH'}</span>
+      </label>
+    </div>
+
+    <div class="dsh-modal-section">
+      <div class="dsh-step-head">
+        <span class="dsh-step-badge dsh-step-badge-alt">2</span>
+        <div style="flex:1;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>${isZh ? '首次使用？10 秒装好「DeepSeek Guide 插件商店」(123 KB)' : 'First time? Install the DSH Plugin Store once (123 KB)'}</strong>
+            <a class="link" style="font-size:12px;" href="${escHtml(storeGuideHref)}">${isZh ? '图文教程 →' : 'Full guide →'}</a>
+          </div>
+          <p>${isZh ? '一次安装后，全站 15,700+ 插件均可网页一键唤起安装，还支持 AI 选插件与免重启换主题。' : 'Install once to unlock one-click web installs, AI plugin search, and zero-restart themes inside DSH.'}</p>
+        </div>
+      </div>
+
+      <div class="dsh-mini-cmd-group">
+        <div class="dsh-mini-label">${isZh ? '方式 A · DSH 桌面版 / Web 界面粘贴（免敲命令行，打开「插件 → 添加插件」粘贴）' : 'Option A · Paste in DSH Plugins UI (no terminal required)'}</div>
+        <div class="cmd-box dsh-modal-cmd">
+          <code>${escHtml(storeTgzUrl)}</code>
+          <button type="button" class="copy-btn" data-copy-text="${escHtml(storeTgzUrl)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+            ${copyIconSvg}
+            <span class="copy-label">${escHtml(dict.copy)}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dsh-mini-cmd-group">
+        <div class="dsh-mini-label">${isZh ? '方式 B · 终端 CLI 命令安装（装完重启一次 dsh web）' : 'Option B · Install via CLI (then restart dsh web)'}</div>
+        <div class="cmd-box cmd-box-dark dsh-modal-cmd">
+          <code><span class="cmd-prefix">$</span>${escHtml(storeCliCmd)}</code>
+          <button type="button" class="copy-btn copy-btn-dark" data-copy-text="${escHtml(storeCliCmd)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+            ${copyIconSvg}
+            <span class="copy-label">${escHtml(dict.copy)}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <details class="dsh-modal-fold">
+      <summary>${isZh ? `不想装商店？直接手动安装 ${escHtml(plugin.displayName)}` : `Or install ${escHtml(plugin.displayName)} manually without the store`}</summary>
+      <div class="dsh-modal-fold-body">
+        <div class="dsh-mini-cmd-group">
+          <div class="dsh-mini-label">${isZh ? 'DSH「添加插件」对话框粘贴用地址 / 包名' : 'Package / URL for DSH "Add Plugin" UI'}</div>
+          <div class="cmd-box dsh-modal-cmd">
+            <code>${escHtml(manualPasteSpec)}</code>
+            <button type="button" class="copy-btn" data-copy-text="${escHtml(manualPasteSpec)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+              ${copyIconSvg}
+              <span class="copy-label">${escHtml(dict.copy)}</span>
+            </button>
+          </div>
+        </div>
+        <div class="dsh-mini-cmd-group">
+          <div class="dsh-mini-label">${isZh ? '完整 CLI 安装命令' : 'Full CLI Command'}</div>
+          <div class="cmd-box dsh-modal-cmd">
+            <code><span class="cmd-prefix">$</span>${escHtml(primaryInstallCmd)}</code>
+            <button type="button" class="copy-btn" data-copy-text="${escHtml(primaryInstallCmd)}" data-label-copy="${escHtml(dict.copy)}" data-label-copied="${escHtml(dict.copied)}">
+              ${copyIconSvg}
+              <span class="copy-label">${escHtml(dict.copy)}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </details>
   </div>
 </div>`;
 

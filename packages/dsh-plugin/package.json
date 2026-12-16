@@ -1,7 +1,8 @@
 {
   "name": "dsh-store-plugin",
   "version": "0.1.0",
-  "description": "Visual DeepSeek Harness (dsh) plugin store — browse AI-enriched plugins, manage updates, favorites, mirrors, and one-click install inside DSH.",
+  "description": "DeepSeek Guide 插件商店 — 在 DSH 内一站式浏览 15,700+ 插件、AI 语义选插件、免重启换主题与装前权限扫描。",
+  "icon": "./icon.svg",
   "type": "module",
   "main": "lib/server/index.js",
   "types": "lib/server/index.d.ts",
@@ -41,11 +42,15 @@
     },
     "./client": "./client/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon.svg": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "client",
+    "locale/*.json",
+    "icon.svg",
     "cordis.patch.yml",
     "package.json"
   ],
