@@ -820,7 +820,8 @@ function PluginCard({
         borderRadius: 6,
         background: "var(--ds-accent-soft)",
         color: "var(--ds-accent)",
-        lineHeight: 1.5
+        lineHeight: 1.5,
+        overflowWrap: "anywhere"
       }
     },
     "\u2728 ",
@@ -1589,6 +1590,20 @@ function StoreApp({
   const [detailLoading, setDetailLoading] = import_react10.default.useState(false);
   const [detailError, setDetailError] = import_react10.default.useState(null);
   const [installCandidate, setInstallCandidate] = import_react10.default.useState(null);
+  const rootRef = import_react10.default.useRef(null);
+  const scrollStoreToTop = import_react10.default.useCallback((smooth = false) => {
+    let el = rootRef.current?.parentElement ?? null;
+    while (el && el !== document.documentElement) {
+      const ovY = window.getComputedStyle(el).overflowY;
+      if ((ovY === "auto" || ovY === "scroll" || ovY === "overlay") && el.scrollHeight > el.clientHeight + 2) {
+        el.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
+        return;
+      }
+      el = el.parentElement;
+    }
+    const sp = document.querySelector("[data-dsh-store-scrollport]");
+    if (sp) sp.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
+  }, []);
   const loadCatalog = import_react10.default.useCallback(
     async (refresh = false) => {
       setLoadingCatalog(true);
@@ -1728,6 +1743,7 @@ function StoreApp({
       const res = await storeApi.aiSearch(query, lang === "zh" ? "zh" : "en", 8);
       setAiResult(res);
       setAiBannerLabel(lang === "zh" ? `AI \u641C\u7D22\uFF1A\u300C${query}\u300D` : `AI Search: "${query}"`);
+      scrollStoreToTop(false);
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : "AI search failed");
     } finally {
@@ -1741,6 +1757,7 @@ function StoreApp({
       const res = await storeApi.aiRecommend(lang === "zh" ? "zh" : "en", 8);
       setAiResult(res);
       setAiBannerLabel(lang === "zh" ? "AI \u731C\u4F60\u559C\u6B22\uFF08\u57FA\u4E8E\u5DF2\u5B89\u88C5\u4E0E\u6536\u85CF\uFF09" : "AI Picks for You");
+      scrollStoreToTop(false);
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : "AI recommendation failed");
     } finally {
@@ -1852,7 +1869,7 @@ function StoreApp({
     }
   };
   const busy = task?.status === "running";
-  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-root", "data-scheme": colorScheme }, /* @__PURE__ */ import_react10.default.createElement("header", { className: "ds-header" }, /* @__PURE__ */ import_react10.default.createElement("div", null, /* @__PURE__ */ import_react10.default.createElement("h1", { className: "ds-title" }, t("title")), /* @__PURE__ */ import_react10.default.createElement("p", { className: "ds-subtitle" }, t("subtitle"))), /* @__PURE__ */ import_react10.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, busy && !taskModalOpen && /* @__PURE__ */ import_react10.default.createElement(
+  return /* @__PURE__ */ import_react10.default.createElement("div", { ref: rootRef, className: "ds-root", "data-scheme": colorScheme }, /* @__PURE__ */ import_react10.default.createElement("header", { className: "ds-header" }, /* @__PURE__ */ import_react10.default.createElement("div", null, /* @__PURE__ */ import_react10.default.createElement("h1", { className: "ds-title" }, t("title")), /* @__PURE__ */ import_react10.default.createElement("p", { className: "ds-subtitle" }, t("subtitle"))), /* @__PURE__ */ import_react10.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, busy && !taskModalOpen && /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
@@ -2080,10 +2097,7 @@ function StoreApp({
     }
   ))), catalog && catalog.total > catalog.limit && (() => {
     const totalPages = Math.max(1, Math.ceil(catalog.total / catalog.limit));
-    const scrollTop = () => {
-      const sp = document.querySelector("[data-dsh-store-scrollport]");
-      if (sp) sp.scrollTo({ top: 0, behavior: "smooth" });
-    };
+    const scrollTop = () => scrollStoreToTop(true);
     return /* @__PURE__ */ import_react10.default.createElement(
       "div",
       {
@@ -2245,11 +2259,15 @@ function StoreApp({
 var STYLE_TAG_ID = "dsh-store-plugin-styles";
 var STORE_CSS = `
 .ds-main-scrollport {
+  flex: 1 1 0%;
   height: 100%;
+  max-height: 100%;
   width: 100%;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   box-sizing: border-box;
 }
@@ -2274,7 +2292,7 @@ var STORE_CSS = `
   font-family: inherit;
   font-size: 13.5px;
   line-height: 1.5;
-  padding: 20px 24px 36px;
+  padding: 20px 24px 64px;
   margin: 0 auto;
   width: 100%;
   max-width: 1120px;
@@ -2718,23 +2736,33 @@ var STORE_CSS = `
 function mountStoreStyles() {
   if (typeof document === "undefined") return () => {
   };
-  let tag = document.getElementById(STYLE_TAG_ID);
-  if (!tag) {
-    tag = document.createElement("style");
-    tag.id = STYLE_TAG_ID;
-    tag.setAttribute("data-plugin", "dsh-store-plugin");
-    tag.textContent = STORE_CSS;
-    document.head.appendChild(tag);
-  }
+  const legacy = document.getElementById(STYLE_TAG_ID);
+  if (legacy) legacy.remove();
+  const tag = document.createElement("style");
+  tag.setAttribute("data-plugin", "dsh-store-plugin");
+  tag.setAttribute("data-style-key", STYLE_TAG_ID);
+  tag.textContent = STORE_CSS;
+  document.head.appendChild(tag);
   return () => {
-    const existing = document.getElementById(STYLE_TAG_ID);
-    if (existing) existing.remove();
+    if (tag.isConnected) tag.remove();
   };
 }
 
 // src/client/index.ts
 var NS = "dsh-store";
 var DEEP_LINK_EVENT = "dsh-store:deep-link-install";
+var MAIN_SCROLLPORT_STYLE = {
+  flex: "1 1 0%",
+  height: "100%",
+  maxHeight: "100%",
+  width: "100%",
+  minHeight: 0,
+  minWidth: 0,
+  overflowY: "auto",
+  overflowX: "hidden",
+  overscrollBehavior: "contain",
+  boxSizing: "border-box"
+};
 function parseDeepLinkInstallHash(hash) {
   const m = /dsh-plugin-install=([^&]+)/i.exec(hash || "");
   if (!m || !m[1]) return null;
@@ -2852,7 +2880,11 @@ function apply(ctx) {
         },
         () => import_react11.default.createElement(
           "div",
-          { className: "ds-main-scrollport", "data-dsh-store-scrollport": "1" },
+          {
+            className: "ds-main-scrollport",
+            "data-dsh-store-scrollport": "1",
+            style: MAIN_SCROLLPORT_STYLE
+          },
           import_react11.default.createElement(ReactiveStoreRoot, { ctx })
         )
       )

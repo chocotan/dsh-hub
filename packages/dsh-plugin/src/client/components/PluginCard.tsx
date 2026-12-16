@@ -75,6 +75,7 @@ export function PluginCard({
             background: 'var(--ds-accent-soft)',
             color: 'var(--ds-accent)',
             lineHeight: 1.5,
+            overflowWrap: 'anywhere',
           }}
         >
           ✨ {aiReason}

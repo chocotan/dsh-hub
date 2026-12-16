@@ -2,11 +2,15 @@ export const STYLE_TAG_ID = 'dsh-store-plugin-styles';
 
 export const STORE_CSS = `
 .ds-main-scrollport {
+  flex: 1 1 0%;
   height: 100%;
+  max-height: 100%;
   width: 100%;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   box-sizing: border-box;
 }
@@ -31,7 +35,7 @@ export const STORE_CSS = `
   font-family: inherit;
   font-size: 13.5px;
   line-height: 1.5;
-  padding: 20px 24px 36px;
+  padding: 20px 24px 64px;
   margin: 0 auto;
   width: 100%;
   max-width: 1120px;
@@ -475,16 +479,17 @@ export const STORE_CSS = `
 
 export function mountStoreStyles(): () => void {
   if (typeof document === 'undefined') return () => {};
-  let tag = document.getElementById(STYLE_TAG_ID) as HTMLStyleElement | null;
-  if (!tag) {
-    tag = document.createElement('style');
-    tag.id = STYLE_TAG_ID;
-    tag.setAttribute('data-plugin', 'dsh-store-plugin');
-    tag.textContent = STORE_CSS;
-    document.head.appendChild(tag);
-  }
+  // Replace any stale legacy style tag from older plugin versions so upgraded CSS always takes effect,
+  // while keeping each mount's own <style> element isolated so overlapping HMR/uninstall cleanups
+  // never strip the active instance's stylesheet.
+  const legacy = document.getElementById(STYLE_TAG_ID);
+  if (legacy) legacy.remove();
+  const tag = document.createElement('style');
+  tag.setAttribute('data-plugin', 'dsh-store-plugin');
+  tag.setAttribute('data-style-key', STYLE_TAG_ID);
+  tag.textContent = STORE_CSS;
+  document.head.appendChild(tag);
   return () => {
-    const existing = document.getElementById(STYLE_TAG_ID);
-    if (existing) existing.remove();
+    if (tag.isConnected) tag.remove();
   };
 }

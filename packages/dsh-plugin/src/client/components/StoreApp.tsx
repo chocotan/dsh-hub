@@ -117,6 +117,22 @@ export function StoreApp({
   const [detailError, setDetailError] = React.useState<string | null>(null);
   const [installCandidate, setInstallCandidate] = React.useState<CatalogItem | null>(null);
 
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
+
+  const scrollStoreToTop = React.useCallback((smooth = false) => {
+    let el: HTMLElement | null = rootRef.current?.parentElement ?? null;
+    while (el && el !== document.documentElement) {
+      const ovY = window.getComputedStyle(el).overflowY;
+      if ((ovY === 'auto' || ovY === 'scroll' || ovY === 'overlay') && el.scrollHeight > el.clientHeight + 2) {
+        el.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+        return;
+      }
+      el = el.parentElement;
+    }
+    const sp = document.querySelector('[data-dsh-store-scrollport]');
+    if (sp) sp.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+  }, []);
+
   const loadCatalog = React.useCallback(
     async (refresh = false) => {
       setLoadingCatalog(true);
@@ -276,6 +292,7 @@ export function StoreApp({
       const res = await storeApi.aiSearch(query, lang === 'zh' ? 'zh' : 'en', 8);
       setAiResult(res);
       setAiBannerLabel(lang === 'zh' ? `AI 搜索：「${query}」` : `AI Search: "${query}"`);
+      scrollStoreToTop(false);
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : 'AI search failed');
     } finally {
@@ -290,6 +307,7 @@ export function StoreApp({
       const res = await storeApi.aiRecommend(lang === 'zh' ? 'zh' : 'en', 8);
       setAiResult(res);
       setAiBannerLabel(lang === 'zh' ? 'AI 猜你喜欢（基于已安装与收藏）' : 'AI Picks for You');
+      scrollStoreToTop(false);
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : 'AI recommendation failed');
     } finally {
@@ -416,7 +434,7 @@ export function StoreApp({
   const busy = task?.status === 'running';
 
   return (
-    <div className="ds-root" data-scheme={colorScheme}>
+    <div ref={rootRef} className="ds-root" data-scheme={colorScheme}>
       <header className="ds-header">
         <div>
           <h1 className="ds-title">{t('title')}</h1>
@@ -709,10 +727,7 @@ export function StoreApp({
               </div>
               {catalog && catalog.total > catalog.limit && (() => {
                 const totalPages = Math.max(1, Math.ceil(catalog.total / catalog.limit));
-                const scrollTop = () => {
-                  const sp = document.querySelector('[data-dsh-store-scrollport]');
-                  if (sp) sp.scrollTo({ top: 0, behavior: 'smooth' });
-                };
+                const scrollTop = () => scrollStoreToTop(true);
                 return (
                   <div
                     style={{

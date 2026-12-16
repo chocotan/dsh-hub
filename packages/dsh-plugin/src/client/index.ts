@@ -7,6 +7,19 @@ import { mountStoreStyles } from './styles.js';
 const NS = 'dsh-store';
 const DEEP_LINK_EVENT = 'dsh-store:deep-link-install';
 
+const MAIN_SCROLLPORT_STYLE: React.CSSProperties = {
+  flex: '1 1 0%',
+  height: '100%',
+  maxHeight: '100%',
+  width: '100%',
+  minHeight: 0,
+  minWidth: 0,
+  overflowY: 'auto',
+  overflowX: 'hidden',
+  overscrollBehavior: 'contain',
+  boxSizing: 'border-box',
+};
+
 interface LayoutServiceLike {
   selectPanel?(id: string): void;
 }
@@ -193,7 +206,11 @@ export function apply(ctx: StoreClientContext): void {
         () =>
           React.createElement(
             'div',
-            { className: 'ds-main-scrollport', 'data-dsh-store-scrollport': '1' },
+            {
+              className: 'ds-main-scrollport',
+              'data-dsh-store-scrollport': '1',
+              style: MAIN_SCROLLPORT_STYLE,
+            },
             React.createElement(ReactiveStoreRoot, { ctx }),
           ),
       ),

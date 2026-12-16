@@ -424,7 +424,7 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
   emitFile('/data/news-latest.json', buildLatestNewsJson(catalog, urls));
 
   // Emit self-update manifest for `dsh-store-plugin` clients (zero GitHub API rate limit)
-  let storePluginVersion = '0.2.2';
+  let storePluginVersion = '0.2.3';
   try {
     const pkgPath = resolve('packages/dsh-plugin/package.json');
     if (existsSync(pkgPath)) {
@@ -444,8 +444,8 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
         tgzUrl:
           'https://github.com/chocotan/dsh-hub/releases/download/dsh-plugin-latest/dsh-store-plugin-latest.tgz',
         npmName: 'dsh-store-plugin',
-        notesZh: '安装/更新/卸载全面改为弹窗进度与实时日志（移除顶部常驻任务条），并清理「仅 npm 一键装」与「AI 深度介绍」冗余元素。',
-        notesEn: 'Moved install/upgrade/uninstall progress & live logs into a clean modal dialog (no sticky top banner) and removed redundant npm-only filter & AI overview badges.',
+        notesZh: '加固插件商店（含 AI 猜你喜欢）滚动容器与样式热重载隔离，修复升级/双插件切换后无法滚动问题，并支持多挂载位平滑回顶。',
+        notesEn: 'Hardened scrollport flex layout and stylesheet HMR isolation across all DSH slots (including AI Picks for You) so scrolling never locks after upgrades.',
       },
       null,
       2,
