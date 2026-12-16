@@ -144,6 +144,23 @@ describe('Security guards', () => {
         requestRejection: () => 403,
       })).check(req),
     ).toMatchObject({ allowed: false, status: 403 });
+
+    // DSH 0.3.0+: webServer passes host-admitted peer directly to handler(req, res, peer)
+    expect(
+      createHostAuthGate(() => ({
+        admit: () => {
+          throw new Error('cannot get property "connection.authentication" without inject');
+        },
+      })).check(req, { id: 'peer-1', principal: { kind: 'owner' }, signal: { aborted: false } }),
+    ).toEqual({ allowed: true });
+
+    expect(
+      createHostAuthGate(() => undefined).check(req, {
+        id: 'peer-2',
+        principal: { kind: 'owner' },
+        signal: { aborted: true },
+      }),
+    ).toMatchObject({ allowed: false, status: 401 });
   });
 
   it('origin-guard enforces JSON Content-Type, Sec-Fetch-Site, and strict Origin === Host', () => {

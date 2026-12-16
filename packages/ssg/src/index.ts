@@ -424,7 +424,7 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
   emitFile('/data/news-latest.json', buildLatestNewsJson(catalog, urls));
 
   // Emit self-update manifest for `dsh-store-plugin` clients (zero GitHub API rate limit)
-  let storePluginVersion = '0.2.3';
+  let storePluginVersion = '0.2.4';
   try {
     const pkgPath = resolve('packages/dsh-plugin/package.json');
     if (existsSync(pkgPath)) {
@@ -444,8 +444,8 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
         tgzUrl:
           'https://github.com/chocotan/dsh-hub/releases/download/dsh-plugin-latest/dsh-store-plugin-latest.tgz',
         npmName: 'dsh-store-plugin',
-        notesZh: '加固插件商店（含 AI 猜你喜欢）滚动容器与样式热重载隔离，修复升级/双插件切换后无法滚动问题，并支持多挂载位平滑回顶。',
-        notesEn: 'Hardened scrollport flex layout and stylesheet HMR isolation across all DSH slots (including AI Picks for You) so scrolling never locks after upgrades.',
+        notesZh: '兼容 DSH 0.3.0 路由鉴权（支持 WebServer 预注入 peer 与 connection.authentication 子服务），彻底修复 DSH 0.3.x 下鉴权报 403 问题。',
+        notesEn: 'Full DSH 0.3.0 authentication compatibility (honors WebServer-admitted peer and subscribes to connection.authentication), fixing 403 host auth check errors.',
       },
       null,
       2,

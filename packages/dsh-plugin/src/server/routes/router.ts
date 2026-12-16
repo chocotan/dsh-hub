@@ -20,7 +20,7 @@ import { inspectRestartCapability, scheduleHostRestart } from '../profile/restar
 import { checkSelfUpdate } from '../profile/self-update.js';
 import { MAX_EXTRA_CATALOGS, type StoreStateManager } from '../profile/state-store.js';
 import type { RegistryService } from '../registry/service.js';
-import type { AuthGate } from '../security/auth-gate.js';
+import type { AuthGate, HostAdmittedPeerLike } from '../security/auth-gate.js';
 import { verifySameOriginPost } from '../security/origin-guard.js';
 import {
   resolveInstallTarget,
@@ -34,7 +34,12 @@ import { parseRequestUrl, readJsonBody, sendJson, sendMethodNotAllowed } from '.
 export interface RouteDefinition {
   kind: 'exact' | 'prefix';
   path: string;
-  handler: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>;
+  auth?: 'required' | 'anonymous';
+  handler: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    peer?: HostAdmittedPeerLike,
+  ) => void | Promise<void>;
 }
 
 export interface WebServerLike {
@@ -60,8 +65,8 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
   const guardGet = (
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> | void,
   ) => {
-    return async (req: IncomingMessage, res: ServerResponse) => {
-      const auth = deps.authGate.check(req);
+    return async (req: IncomingMessage, res: ServerResponse, peer?: HostAdmittedPeerLike) => {
+      const auth = deps.authGate.check(req, peer);
       if (!auth.allowed) {
         sendJson(res, auth.status, { error: auth.error });
         return;
@@ -81,8 +86,8 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
   const guardPost = (
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> | void,
   ) => {
-    return async (req: IncomingMessage, res: ServerResponse) => {
-      const auth = deps.authGate.check(req);
+    return async (req: IncomingMessage, res: ServerResponse, peer?: HostAdmittedPeerLike) => {
+      const auth = deps.authGate.check(req, peer);
       if (!auth.allowed) {
         sendJson(res, auth.status, { error: auth.error });
         return;
@@ -108,8 +113,8 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
     get: (req: IncomingMessage, res: ServerResponse) => Promise<void> | void;
     post: (req: IncomingMessage, res: ServerResponse) => Promise<void> | void;
   }) => {
-    return async (req: IncomingMessage, res: ServerResponse) => {
-      const auth = deps.authGate.check(req);
+    return async (req: IncomingMessage, res: ServerResponse, peer?: HostAdmittedPeerLike) => {
+      const auth = deps.authGate.check(req, peer);
       if (!auth.allowed) {
         sendJson(res, auth.status, { error: auth.error });
         return;
@@ -135,7 +140,7 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
     };
   };
 
-  return [
+  const routes: RouteDefinition[] = [
     {
       kind: 'exact',
       path: '/dsh-store/health',
@@ -890,4 +895,5 @@ export function buildStoreRoutes(deps: RouterDeps): RouteDefinition[] {
       }),
     },
   ];
+  return routes.map((route) => ({ auth: 'required' as const, ...route }));
 }

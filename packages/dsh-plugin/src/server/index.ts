@@ -92,8 +92,10 @@ export function apply(ctx: Context, config: Config = {}): void {
   const getPluginManager = () =>
     ctx.get('pluginManager') as (NativePluginManagerLike & PluginManagerInventoryLike) | undefined;
 
-  // P0-1: Subscribe directly to 'connection' (HostConnectionService provides only 'connection')
+  // Subscribe to 'connection' (DSH 0.1.x–0.2.x) AND optionally ['connection', 'connection.authentication']
+  // (DSH 0.3.0+, where HostConnectionService.admit reads `this.authentication` through the caller's Cordis proxy).
   let activeConnection: HostConnectionLike | undefined;
+  let activeAuthConnection: HostConnectionLike | undefined;
   ctx.inject(['connection'], (connCtx) => {
     const conn = connCtx.get('connection') as HostConnectionLike | undefined;
     activeConnection = conn;
@@ -103,8 +105,19 @@ export function apply(ctx: Context, config: Config = {}): void {
       };
     }, 'dsh-store: connection gate');
   });
+  ctx.inject(['connection', 'connection.authentication'], (authConnCtx) => {
+    const conn = authConnCtx.get('connection') as HostConnectionLike | undefined;
+    activeAuthConnection = conn;
+    (authConnCtx as unknown as EffectContext).effect(() => {
+      return () => {
+        if (activeAuthConnection === conn) activeAuthConnection = undefined;
+      };
+    }, 'dsh-store: connection.authentication gate');
+  });
 
-  const authGate = createHostAuthGate(() => activeConnection ?? (ctx.get('connection') as HostConnectionLike | undefined));
+  const authGate = createHostAuthGate(
+    () => activeAuthConnection ?? activeConnection ?? (ctx.get('connection') as HostConnectionLike | undefined),
+  );
 
   const stateStore = new StoreStateManager({
     dshHome: getProfile().dshHome,
