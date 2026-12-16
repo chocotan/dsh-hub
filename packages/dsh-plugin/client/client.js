@@ -36,7 +36,7 @@ __export(index_exports, {
   name: () => name
 });
 module.exports = __toCommonJS(index_exports);
-var import_react10 = __toESM(require("react"), 1);
+var import_react11 = __toESM(require("react"), 1);
 
 // src/client/components/ErrorBoundary.tsx
 var import_react = __toESM(require("react"), 1);
@@ -62,7 +62,7 @@ var StoreErrorBoundary = class extends import_react.default.Component {
 };
 
 // src/client/components/StoreApp.tsx
-var import_react9 = __toESM(require("react"), 1);
+var import_react10 = __toESM(require("react"), 1);
 
 // src/shared/categories.ts
 var DSH_CATEGORY_LABELS = {
@@ -257,7 +257,7 @@ var storeApi = {
 var en = {
   nav: "DSH Store",
   title: "DSH Plugin Store",
-  subtitle: "AI-enriched DeepSeek Harness plugin registry & manager",
+  subtitle: "DeepSeek Harness community plugin registry & manager",
   tabDiscover: "Discover",
   tabInstalled: "Installed",
   tabSettings: "Settings",
@@ -288,7 +288,6 @@ var en = {
   taskDone: "Completed",
   taskFailed: "Failed",
   taskCancelled: "Cancelled",
-  overviewTitle: "AI Project Overview",
   readmeTitle: "README",
   versionsTitle: "Versions & DSH Compatibility",
   capabilitiesTitle: "Exposed Tools",
@@ -316,7 +315,6 @@ var en = {
   profileLabel: "Active Profile",
   installerModeLabel: "Installer Engine",
   loading: "Loading...",
-  aiOverviewBadge: "AI Overview",
   updatesAvailable: "updates available",
   githubManualOnly: "GitHub-only (copy CLI)",
   tabThemes: "Themes",
@@ -333,7 +331,7 @@ var en = {
 var zh = {
   nav: "\u63D2\u4EF6\u5546\u5E97",
   title: "DSH \u63D2\u4EF6\u5546\u5E97",
-  subtitle: "\u63A5\u5165 AI \u9879\u76EE\u6DF1\u5EA6\u7EFC\u8FF0\u7684 DeepSeek Harness \u63D2\u4EF6\u5E02\u573A\u4E0E\u7BA1\u7406\u5668",
+  subtitle: "DeepSeek Harness \u793E\u533A\u63D2\u4EF6\u5E02\u573A\u4E0E\u7BA1\u7406\u5668",
   tabDiscover: "\u53D1\u73B0\u63D2\u4EF6",
   tabInstalled: "\u5DF2\u5B89\u88C5",
   tabSettings: "\u6570\u636E\u6E90\u4E0E\u8BBE\u7F6E",
@@ -364,7 +362,6 @@ var zh = {
   taskDone: "\u64CD\u4F5C\u5B8C\u6210",
   taskFailed: "\u64CD\u4F5C\u5931\u8D25",
   taskCancelled: "\u5DF2\u53D6\u6D88",
-  overviewTitle: "AI \u9879\u76EE\u6DF1\u5EA6\u4ECB\u7ECD",
   readmeTitle: "README \u6587\u6863",
   versionsTitle: "\u5386\u53F2\u7248\u672C\u4E0E DSH \u517C\u5BB9\u77E9\u9635",
   capabilitiesTitle: "\u66B4\u9732\u5DE5\u5177\u4E0E\u80FD\u529B",
@@ -392,7 +389,6 @@ var zh = {
   profileLabel: "\u5F53\u524D Profile",
   installerModeLabel: "\u5B89\u88C5\u5F15\u64CE",
   loading: "\u52A0\u8F7D\u4E2D...",
-  aiOverviewBadge: "AI \u6DF1\u5EA6\u4ECB\u7ECD",
   updatesAvailable: "\u4E2A\u53EF\u66F4\u65B0",
   githubManualOnly: "GitHub \u6E90\u7801\uFF08\u590D\u5236\u547D\u4EE4\uFF09",
   tabThemes: "\u4E3B\u9898",
@@ -410,7 +406,7 @@ var ja = {
   ...en,
   nav: "DSH \u30B9\u30C8\u30A2",
   title: "DSH \u30D7\u30E9\u30B0\u30A4\u30F3\u30B9\u30C8\u30A2",
-  subtitle: "AI \u89E3\u8AAC\u4ED8\u304D DeepSeek Harness \u30D7\u30E9\u30B0\u30A4\u30F3\u5E02\u5834\u30FB\u30DE\u30CD\u30FC\u30B8\u30E3\u30FC",
+  subtitle: "DeepSeek Harness \u30D7\u30E9\u30B0\u30A4\u30F3\u5E02\u5834\u30FB\u30DE\u30CD\u30FC\u30B8\u30E3\u30FC",
   tabDiscover: "\u63A2\u3059",
   tabInstalled: "\u30A4\u30F3\u30B9\u30C8\u30FC\u30EB\u6E08\u307F",
   tabSettings: "\u8A2D\u5B9A",
@@ -425,7 +421,6 @@ var ja = {
   uninstall: "\u524A\u9664",
   copyCmd: "\u30B3\u30DE\u30F3\u30C9\u3092\u30B3\u30D4\u30FC",
   copied: "\u30B3\u30D4\u30FC\u6E08\u307F",
-  overviewTitle: "AI \u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u89E3\u8AAC",
   versionsTitle: "\u30D0\u30FC\u30B8\u30E7\u30F3 & DSH \u4E92\u63DB\u6027",
   saveSettings: "\u8A2D\u5B9A\u3092\u4FDD\u5B58"
 };
@@ -498,7 +493,8 @@ function InstalledTab({
   onUpgrade,
   onUpgradeAll,
   onUninstall,
-  onFavoritesImported
+  onFavoritesImported,
+  onTaskStarted
 }) {
   const [confirming, setConfirming] = import_react3.default.useState(null);
   const [backupMsg, setBackupMsg] = import_react3.default.useState(null);
@@ -553,6 +549,9 @@ function InstalledTab({
     try {
       const res = await storeApi.restoreBackup(pendingRestore.raw, installMissing);
       setPendingRestore(null);
+      if (installMissing && res.task.status === "running") {
+        onTaskStarted?.(res.task);
+      }
       setBackupMsg(
         isZh ? `\u5DF2\u6062\u590D ${res.favorites.length} \u4E2A\u6536\u85CF${installMissing && res.validation.missingInstallable.length > 0 ? "\uFF0C\u5DF2\u5F00\u59CB\u5B89\u88C5\u7F3A\u5931\u63D2\u4EF6" : ""}` : `Restored ${res.favorites.length} favorites`
       );
@@ -826,7 +825,7 @@ function PluginCard({
     },
     "\u2728 ",
     aiReason
-  ), tldr && /* @__PURE__ */ import_react4.default.createElement("p", { className: "ds-card-tldr" }, tldr), /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-card-meta" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge" }, categoryLabel(item.category, lang)), item.latestVersion && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge ds-mono" }, "v", item.latestVersion), item.hasOverview && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge ds-badge-accent" }, t("aiOverviewBadge")), item.stars > 0 && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-mono" }, "\u2605 ", fmtNum(item.stars)), item.weeklyDownloads > 0 && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-mono" }, fmtNum(item.weeklyDownloads), "/wk")), /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-card-actions" }, /* @__PURE__ */ import_react4.default.createElement(
+  ), tldr && /* @__PURE__ */ import_react4.default.createElement("p", { className: "ds-card-tldr" }, tldr), /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-card-meta" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge" }, categoryLabel(item.category, lang)), item.latestVersion && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge ds-mono" }, "v", item.latestVersion), item.stars > 0 && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-mono" }, "\u2605 ", fmtNum(item.stars)), item.weeklyDownloads > 0 && /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-mono" }, fmtNum(item.weeklyDownloads), "/wk")), /* @__PURE__ */ import_react4.default.createElement("div", { className: "ds-card-actions" }, /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",
@@ -1048,7 +1047,6 @@ function PluginDetailModal({
       setTimeout(() => setCopiedKey(null), 1600);
     });
   };
-  const overview = detail ? lang === "zh" ? detail.overviewZh ?? detail.overviewEn : lang === "ja" ? detail.overviewJa ?? detail.overviewEn : detail.overviewEn ?? detail.overviewZh : null;
   const tldr = detail ? lang === "zh" ? detail.tldrZh ?? detail.tldrEn : lang === "ja" ? detail.tldrJa ?? detail.tldrEn : detail.tldrEn : null;
   const availableReadmes = [];
   if (detail?.readmes["zh-CN"]) availableReadmes.push({ id: "zh-CN", label: "README (\u4E2D\u6587)", content: detail.readmes["zh-CN"] });
@@ -1146,7 +1144,7 @@ function PluginDetailModal({
       onClick: () => copyText("gh", detail.githubInstallCmd)
     },
     copiedKey === "gh" ? t("copied") : t("copyCmd")
-  )))), overview && /* @__PURE__ */ import_react6.default.createElement("section", { className: "ds-section-box ds-overview-box" }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-section-label ds-mono" }, t("overviewTitle")), /* @__PURE__ */ import_react6.default.createElement(SimpleMarkdown, { content: overview })), activeReadme && /* @__PURE__ */ import_react6.default.createElement("section", { className: "ds-section-box" }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-section-label ds-mono", style: { margin: 0 } }, t("readmeTitle")), availableReadmes.length > 1 && /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", gap: 6 } }, availableReadmes.map((r) => /* @__PURE__ */ import_react6.default.createElement(
+  )))), activeReadme && /* @__PURE__ */ import_react6.default.createElement("section", { className: "ds-section-box" }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-section-label ds-mono", style: { margin: 0 } }, t("readmeTitle")), availableReadmes.length > 1 && /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", gap: 6 } }, availableReadmes.map((r) => /* @__PURE__ */ import_react6.default.createElement(
     "button",
     {
       key: r.id,
@@ -1312,8 +1310,150 @@ function SettingsTab({
   ) : selfUpdate && !selfUpdate.error && selfUpdate.latestVersion ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", lang === "zh" ? "\u5DF2\u662F\u6700\u65B0" : "Up to date") : null)), /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("td", null, "Registry"), /* @__PURE__ */ import_react7.default.createElement("td", { className: "ds-mono" }, health.registryUrl))))));
 }
 
-// src/client/components/ThemesTab.tsx
+// src/client/components/TaskProgressModal.tsx
 var import_react8 = __toESM(require("react"), 1);
+function getTaskTitle(kind, status, lang) {
+  const isZh = lang === "zh";
+  const isJa = lang === "ja";
+  const actionMap = {
+    install: {
+      running: ["\u6B63\u5728\u5B89\u88C5\u63D2\u4EF6", "Installing Plugin", "\u30D7\u30E9\u30B0\u30A4\u30F3\u3092\u30A4\u30F3\u30B9\u30C8\u30FC\u30EB\u4E2D"],
+      done: ["\u63D2\u4EF6\u5B89\u88C5\u5B8C\u6210", "Plugin Installed", "\u30A4\u30F3\u30B9\u30C8\u30FC\u30EB\u5B8C\u4E86"],
+      fail: ["\u63D2\u4EF6\u5B89\u88C5\u5931\u8D25", "Installation Failed", "\u30A4\u30F3\u30B9\u30C8\u30FC\u30EB\u5931\u6557"]
+    },
+    upgrade: {
+      running: ["\u6B63\u5728\u66F4\u65B0\u63D2\u4EF6", "Updating Plugin", "\u30D7\u30E9\u30B0\u30A4\u30F3\u3092\u66F4\u65B0\u4E2D"],
+      done: ["\u63D2\u4EF6\u66F4\u65B0\u5B8C\u6210", "Plugin Updated", "\u30A2\u30C3\u30D7\u30C7\u30FC\u30C8\u5B8C\u4E86"],
+      fail: ["\u63D2\u4EF6\u66F4\u65B0\u5931\u8D25", "Update Failed", "\u30A2\u30C3\u30D7\u30C7\u30FC\u30C8\u5931\u6557"]
+    },
+    "upgrade-all": {
+      running: ["\u6B63\u5728\u6279\u91CF\u66F4\u65B0\u63D2\u4EF6", "Updating Plugins", "\u30D7\u30E9\u30B0\u30A4\u30F3\u3092\u4E00\u62EC\u66F4\u65B0\u4E2D"],
+      done: ["\u6279\u91CF\u66F4\u65B0\u5B8C\u6210", "All Plugins Updated", "\u4E00\u62EC\u30A2\u30C3\u30D7\u30C7\u30FC\u30C8\u5B8C\u4E86"],
+      fail: ["\u6279\u91CF\u66F4\u65B0\u5931\u8D25", "Batch Update Failed", "\u4E00\u62EC\u30A2\u30C3\u30D7\u30C7\u30FC\u30C8\u5931\u6557"]
+    },
+    uninstall: {
+      running: ["\u6B63\u5728\u5378\u8F7D\u63D2\u4EF6", "Uninstalling Plugin", "\u30D7\u30E9\u30B0\u30A4\u30F3\u3092\u524A\u9664\u4E2D"],
+      done: ["\u63D2\u4EF6\u5DF2\u5378\u8F7D", "Plugin Removed", "\u524A\u9664\u5B8C\u4E86"],
+      fail: ["\u63D2\u4EF6\u5378\u8F7D\u5931\u8D25", "Uninstall Failed", "\u524A\u9664\u5931\u6557"]
+    }
+  };
+  const idx = isZh ? 0 : isJa ? 2 : 1;
+  if (status === "cancelled") {
+    return isZh ? "\u4EFB\u52A1\u5DF2\u53D6\u6D88" : isJa ? "\u30AD\u30E3\u30F3\u30BB\u30EB\u3055\u308C\u307E\u3057\u305F" : "Task Cancelled";
+  }
+  const entry = kind ? actionMap[kind] : actionMap.install;
+  if (status === "running") return entry.running[idx];
+  if (status === "succeeded") return entry.done[idx];
+  return entry.fail[idx];
+}
+function TaskProgressModal({
+  task,
+  lang,
+  t,
+  restartAvailable,
+  restarting,
+  onCancel,
+  onRestartHost,
+  onClose
+}) {
+  const isZh = lang === "zh";
+  const isRunning = task.status === "running";
+  const isSucceeded = task.status === "succeeded";
+  const isFailed = task.status === "failed";
+  const isCancelled = task.status === "cancelled";
+  const [confirmRestart, setConfirmRestart] = import_react8.default.useState(false);
+  const logBoxRef = import_react8.default.useRef(null);
+  import_react8.default.useEffect(() => {
+    const el = logBoxRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [task.logs.length]);
+  import_react8.default.useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape" && !isRunning) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isRunning, onClose]);
+  const title = getTaskTitle(task.kind, task.status, lang);
+  return /* @__PURE__ */ import_react8.default.createElement(
+    "div",
+    {
+      className: "ds-modal-backdrop",
+      onClick: () => {
+        if (!isRunning) onClose();
+      }
+    },
+    /* @__PURE__ */ import_react8.default.createElement(
+      "div",
+      {
+        className: "ds-modal",
+        style: { maxWidth: 560 },
+        onClick: (e) => e.stopPropagation()
+      },
+      /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 } }, /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 } }, isRunning && /* @__PURE__ */ import_react8.default.createElement("span", { className: "ds-spinner", "aria-hidden": "true" }), /* @__PURE__ */ import_react8.default.createElement("h2", { style: { margin: 0, fontSize: 17, fontWeight: 700 } }, title), /* @__PURE__ */ import_react8.default.createElement(
+        "span",
+        {
+          className: `ds-badge ${isSucceeded ? "ds-badge-ok" : isRunning ? "ds-badge-accent" : isFailed ? "ds-badge-danger" : ""}`
+        },
+        isRunning ? task.phase : isSucceeded ? t("taskDone") : isCancelled ? t("taskCancelled") : t("taskFailed")
+      )), !isRunning && /* @__PURE__ */ import_react8.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: onClose }, t("close"))),
+      task.target && /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-mono", style: { fontSize: 12, color: "var(--ds-muted)", marginTop: 6, wordBreak: "break-all" } }, task.target),
+      isRunning && /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-progress-track", "aria-hidden": "true" }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-progress-bar" })),
+      isSucceeded && task.application !== "restart-required" && /* @__PURE__ */ import_react8.default.createElement(
+        "div",
+        {
+          className: "ds-alert",
+          style: {
+            marginTop: 14,
+            marginBottom: 0,
+            borderColor: "rgba(16, 185, 129, 0.4)",
+            color: "var(--ds-ok)"
+          }
+        },
+        "\u2713 ",
+        isZh ? "\u64CD\u4F5C\u5DF2\u6210\u529F\u5E94\u7528\uFF0C\u63D2\u4EF6\u72B6\u6001\u5DF2\u5237\u65B0\u3002" : "Completed and applied successfully."
+      ),
+      task.application === "restart-required" && /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-alert ds-alert-warn", style: { marginTop: 14, marginBottom: 0 } }, /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" } }, /* @__PURE__ */ import_react8.default.createElement("span", null, task.restartReason ?? t("restartRequired")), restartAvailable && /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", gap: 6 } }, confirmRestart ? /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "ds-btn ds-btn-primary ds-btn-sm",
+          disabled: restarting,
+          onClick: () => {
+            setConfirmRestart(false);
+            onRestartHost();
+          }
+        },
+        t("confirmRestart")
+      ), /* @__PURE__ */ import_react8.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "ds-btn ds-btn-sm",
+          onClick: () => setConfirmRestart(false)
+        },
+        t("cancel")
+      )) : /* @__PURE__ */ import_react8.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "ds-btn ds-btn-primary ds-btn-sm",
+          disabled: restarting,
+          onClick: () => setConfirmRestart(true)
+        },
+        t("restartNow")
+      )))),
+      task.error && /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-alert ds-alert-err", style: { marginTop: 14, marginBottom: 0, wordBreak: "break-word" } }, task.error),
+      /* @__PURE__ */ import_react8.default.createElement("div", { style: { marginTop: 14 } }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-section-label", style: { marginBottom: 6 } }, isZh ? "\u6267\u884C\u65E5\u5FD7" : "Output Log"), /* @__PURE__ */ import_react8.default.createElement("div", { ref: logBoxRef, className: "ds-task-logs", style: { marginTop: 0, maxHeight: 220, minHeight: 72 } }, task.logs.length > 0 ? task.logs.join("\n") : isRunning ? isZh ? "\u6B63\u5728\u51C6\u5907\u6267\u884C..." : "Preparing..." : isZh ? "\u6682\u65E0\u65E5\u5FD7\u8F93\u51FA\u3002" : "No log output.")),
+      /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 } }, isRunning ? /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: onClose }, isZh ? "\u540E\u53F0\u8FD0\u884C" : "Run in Background"), /* @__PURE__ */ import_react8.default.createElement("button", { type: "button", className: "ds-btn ds-btn-danger ds-btn-sm", onClick: onCancel }, t("cancel"))) : /* @__PURE__ */ import_react8.default.createElement("button", { type: "button", className: "ds-btn ds-btn-primary", onClick: onClose }, isZh ? "\u5B8C\u6210" : "Done"))
+    )
+  );
+}
+
+// src/client/components/ThemesTab.tsx
+var import_react9 = __toESM(require("react"), 1);
 function ThemesTab({
   lang,
   t,
@@ -1338,9 +1478,9 @@ function ThemesTab({
       scheme: th.colorScheme
     }))
   ];
-  return /* @__PURE__ */ import_react8.default.createElement("div", null, /* @__PURE__ */ import_react8.default.createElement("section", { className: "ds-section-box", style: { marginBottom: 20 } }, /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" } }, /* @__PURE__ */ import_react8.default.createElement("div", null, /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-section-label", style: { margin: 0 } }, isZh ? "\u5DF2\u8F7D\u5165\u4E3B\u9898 \xB7 \u514D\u91CD\u542F\u4E00\u952E\u5207\u6362" : "Loaded Themes \xB7 Instant Live Switch"), /* @__PURE__ */ import_react8.default.createElement("div", { style: { fontSize: 12, color: "var(--ds-muted)", marginTop: 3 } }, isZh ? "\u4E3B\u9898\u4E4B\u95F4\u81EA\u52A8\u4E92\u65A5\uFF0C\u5207\u6362\u540E\u7ACB\u5373\u751F\u6548\u5E76\u5728\u91CD\u542F\u540E\u4FDD\u7559\u3002" : "Mutually exclusive live switching \u2014 applies immediately with no restart.")), activeThemeId && /* @__PURE__ */ import_react8.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono" }, isZh ? `\u5F53\u524D: ${themePreference ?? activeThemeId}` : `Active: ${themePreference ?? activeThemeId}`)), /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))", gap: 10 } }, liveOptions.map((opt) => {
+  return /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("section", { className: "ds-section-box", style: { marginBottom: 20 } }, /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" } }, /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-section-label", style: { margin: 0 } }, isZh ? "\u5DF2\u8F7D\u5165\u4E3B\u9898 \xB7 \u514D\u91CD\u542F\u4E00\u952E\u5207\u6362" : "Loaded Themes \xB7 Instant Live Switch"), /* @__PURE__ */ import_react9.default.createElement("div", { style: { fontSize: 12, color: "var(--ds-muted)", marginTop: 3 } }, isZh ? "\u4E3B\u9898\u4E4B\u95F4\u81EA\u52A8\u4E92\u65A5\uFF0C\u5207\u6362\u540E\u7ACB\u5373\u751F\u6548\u5E76\u5728\u91CD\u542F\u540E\u4FDD\u7559\u3002" : "Mutually exclusive live switching \u2014 applies immediately with no restart.")), activeThemeId && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono" }, isZh ? `\u5F53\u524D: ${themePreference ?? activeThemeId}` : `Active: ${themePreference ?? activeThemeId}`)), /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))", gap: 10 } }, liveOptions.map((opt) => {
     const isActive = themePreference === opt.id || themePreference !== "system" && activeThemeId === opt.id;
-    return /* @__PURE__ */ import_react8.default.createElement(
+    return /* @__PURE__ */ import_react9.default.createElement(
       "button",
       {
         key: opt.id,
@@ -1356,10 +1496,10 @@ function ThemesTab({
         disabled: !onSelectTheme,
         onClick: () => onSelectTheme?.(opt.id)
       },
-      /* @__PURE__ */ import_react8.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react8.default.createElement("strong", { style: { fontSize: 13 } }, opt.label), isActive && /* @__PURE__ */ import_react8.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713")),
-      /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-mono", style: { fontSize: 11, color: "var(--ds-muted)", marginTop: 4 } }, opt.scheme)
+      /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react9.default.createElement("strong", { style: { fontSize: 13 } }, opt.label), isActive && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713")),
+      /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-mono", style: { fontSize: 11, color: "var(--ds-muted)", marginTop: 4 } }, opt.scheme)
     );
-  }))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-section-label", style: { marginBottom: 10 } }, isZh ? `\u793E\u533A\u4E3B\u9898\u5546\u5E97 (${communityThemes.length})` : `Community Theme Store (${communityThemes.length})`), loadingCommunity ? /* @__PURE__ */ import_react8.default.createElement("div", { style: { padding: "24px 0", color: "var(--ds-muted)" } }, t("loading")) : communityThemes.length === 0 ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-alert" }, isZh ? "\u6682\u65E0\u793E\u533A\u4E3B\u9898\u63D2\u4EF6\u3002" : "No community theme plugins found.") : /* @__PURE__ */ import_react8.default.createElement("div", { className: "ds-grid" }, communityThemes.map((item) => /* @__PURE__ */ import_react8.default.createElement(
+  }))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-section-label", style: { marginBottom: 10 } }, isZh ? `\u793E\u533A\u4E3B\u9898\u5546\u5E97 (${communityThemes.length})` : `Community Theme Store (${communityThemes.length})`), loadingCommunity ? /* @__PURE__ */ import_react9.default.createElement("div", { style: { padding: "24px 0", color: "var(--ds-muted)" } }, t("loading")) : communityThemes.length === 0 ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert" }, isZh ? "\u6682\u65E0\u793E\u533A\u4E3B\u9898\u63D2\u4EF6\u3002" : "No community theme plugins found.") : /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-grid" }, communityThemes.map((item) => /* @__PURE__ */ import_react9.default.createElement(
     PluginCard,
     {
       key: item.id,
@@ -1376,6 +1516,38 @@ function ThemesTab({
 }
 
 // src/client/components/StoreApp.tsx
+function makePendingTask(kind, target) {
+  return {
+    id: null,
+    kind,
+    target,
+    status: "running",
+    phase: "starting",
+    startedAt: Date.now(),
+    finishedAt: null,
+    exitCode: null,
+    application: null,
+    restartReason: null,
+    error: null,
+    logs: []
+  };
+}
+function makeFailedTask(kind, target, error) {
+  return {
+    id: null,
+    kind,
+    target,
+    status: "failed",
+    phase: "failed",
+    startedAt: Date.now(),
+    finishedAt: Date.now(),
+    exitCode: 1,
+    application: null,
+    restartReason: null,
+    error,
+    logs: [error]
+  };
+}
 function StoreApp({
   lang,
   colorScheme,
@@ -1386,38 +1558,38 @@ function StoreApp({
   onSelectTheme
 }) {
   const dict = lang === "zh" ? zh : lang === "ja" ? ja : en;
-  const t = import_react9.default.useCallback((key) => dict[key] ?? en[key] ?? key, [dict]);
-  const [tab, setTab] = import_react9.default.useState("discover");
-  const [q, setQ] = import_react9.default.useState("");
-  const [aiSearchMode, setAiSearchMode] = import_react9.default.useState(false);
-  const [aiLoading, setAiLoading] = import_react9.default.useState(false);
-  const [aiResult, setAiResult] = import_react9.default.useState(null);
-  const [aiBannerLabel, setAiBannerLabel] = import_react9.default.useState("");
-  const [category, setCategory] = import_react9.default.useState("");
-  const [favoritesOnly, setFavoritesOnly] = import_react9.default.useState(false);
-  const [sort, setSort] = import_react9.default.useState("popular");
-  const [page, setPage] = import_react9.default.useState(1);
-  const [catalog, setCatalog] = import_react9.default.useState(null);
-  const [themeCatalog, setThemeCatalog] = import_react9.default.useState([]);
-  const [loadingThemes, setLoadingThemes] = import_react9.default.useState(false);
-  const [loadingCatalog, setLoadingCatalog] = import_react9.default.useState(true);
-  const [catalogError, setCatalogError] = import_react9.default.useState(null);
-  const [installed, setInstalled] = import_react9.default.useState([]);
-  const [updatableCount, setUpdatableCount] = import_react9.default.useState(0);
-  const [health, setHealth] = import_react9.default.useState(null);
-  const [config, setConfig] = import_react9.default.useState(null);
-  const [task, setTask] = import_react9.default.useState(null);
-  const [showLogs, setShowLogs] = import_react9.default.useState(false);
-  const [confirmRestart, setConfirmRestart] = import_react9.default.useState(false);
-  const [selfUpdate, setSelfUpdate] = import_react9.default.useState(null);
-  const [checkingUpdate, setCheckingUpdate] = import_react9.default.useState(false);
-  const [updateDismissed, setUpdateDismissed] = import_react9.default.useState(false);
-  const [detailSlug, setDetailSlug] = import_react9.default.useState(null);
-  const [detail, setDetail] = import_react9.default.useState(null);
-  const [detailLoading, setDetailLoading] = import_react9.default.useState(false);
-  const [detailError, setDetailError] = import_react9.default.useState(null);
-  const [installCandidate, setInstallCandidate] = import_react9.default.useState(null);
-  const loadCatalog = import_react9.default.useCallback(
+  const t = import_react10.default.useCallback((key) => dict[key] ?? en[key] ?? key, [dict]);
+  const [tab, setTab] = import_react10.default.useState("discover");
+  const [q, setQ] = import_react10.default.useState("");
+  const [aiSearchMode, setAiSearchMode] = import_react10.default.useState(false);
+  const [aiLoading, setAiLoading] = import_react10.default.useState(false);
+  const [aiResult, setAiResult] = import_react10.default.useState(null);
+  const [aiBannerLabel, setAiBannerLabel] = import_react10.default.useState("");
+  const [category, setCategory] = import_react10.default.useState("");
+  const [favoritesOnly, setFavoritesOnly] = import_react10.default.useState(false);
+  const [sort, setSort] = import_react10.default.useState("popular");
+  const [page, setPage] = import_react10.default.useState(1);
+  const [catalog, setCatalog] = import_react10.default.useState(null);
+  const [themeCatalog, setThemeCatalog] = import_react10.default.useState([]);
+  const [loadingThemes, setLoadingThemes] = import_react10.default.useState(false);
+  const [loadingCatalog, setLoadingCatalog] = import_react10.default.useState(true);
+  const [catalogError, setCatalogError] = import_react10.default.useState(null);
+  const [installed, setInstalled] = import_react10.default.useState([]);
+  const [updatableCount, setUpdatableCount] = import_react10.default.useState(0);
+  const [health, setHealth] = import_react10.default.useState(null);
+  const [config, setConfig] = import_react10.default.useState(null);
+  const [task, setTask] = import_react10.default.useState(null);
+  const [taskModalOpen, setTaskModalOpen] = import_react10.default.useState(false);
+  const [restartingHost, setRestartingHost] = import_react10.default.useState(false);
+  const [selfUpdate, setSelfUpdate] = import_react10.default.useState(null);
+  const [checkingUpdate, setCheckingUpdate] = import_react10.default.useState(false);
+  const [updateDismissed, setUpdateDismissed] = import_react10.default.useState(false);
+  const [detailSlug, setDetailSlug] = import_react10.default.useState(null);
+  const [detail, setDetail] = import_react10.default.useState(null);
+  const [detailLoading, setDetailLoading] = import_react10.default.useState(false);
+  const [detailError, setDetailError] = import_react10.default.useState(null);
+  const [installCandidate, setInstallCandidate] = import_react10.default.useState(null);
+  const loadCatalog = import_react10.default.useCallback(
     async (refresh = false) => {
       setLoadingCatalog(true);
       setCatalogError(null);
@@ -1440,10 +1612,21 @@ function StoreApp({
     },
     [q, category, favoritesOnly, sort, page]
   );
-  import_react9.default.useEffect(() => {
+  import_react10.default.useEffect(() => {
     setPage(1);
   }, [q, category, favoritesOnly, sort]);
-  const loadSideData = import_react9.default.useCallback(async () => {
+  const loadThemes = import_react10.default.useCallback(async () => {
+    setLoadingThemes(true);
+    try {
+      const res = await storeApi.getCatalog({ category: "theme", limit: 60, sort: "popular" });
+      setThemeCatalog(res.items);
+    } catch {
+      setThemeCatalog([]);
+    } finally {
+      setLoadingThemes(false);
+    }
+  }, []);
+  const loadSideData = import_react10.default.useCallback(async () => {
     try {
       const [instRes, healthRes, cfgRes, taskRes] = await Promise.all([
         storeApi.getInstalled(),
@@ -1455,23 +1638,25 @@ function StoreApp({
       setUpdatableCount(instRes.updatableCount);
       setHealth(healthRes);
       setConfig(cfgRes);
-      setTask(taskRes);
+      if (taskRes.status === "running") {
+        setTask(taskRes);
+        setTaskModalOpen(true);
+      }
     } catch {
     }
   }, []);
-  import_react9.default.useEffect(() => {
+  import_react10.default.useEffect(() => {
     if (aiSearchMode) return;
     const timer = setTimeout(() => {
       void loadCatalog(false);
     }, 120);
     return () => clearTimeout(timer);
   }, [loadCatalog, aiSearchMode]);
-  import_react9.default.useEffect(() => {
+  import_react10.default.useEffect(() => {
     if (tab !== "themes") return;
-    setLoadingThemes(true);
-    void storeApi.getCatalog({ category: "theme", limit: 60, sort: "popular" }).then((res) => setThemeCatalog(res.items)).catch(() => setThemeCatalog([])).finally(() => setLoadingThemes(false));
-  }, [tab]);
-  const handleCheckSelfUpdate = import_react9.default.useCallback(async (force = false) => {
+    void loadThemes();
+  }, [tab, loadThemes]);
+  const handleCheckSelfUpdate = import_react10.default.useCallback(async (force = false) => {
     setCheckingUpdate(true);
     try {
       const status = await storeApi.checkSelfUpdate(force);
@@ -1483,20 +1668,22 @@ function StoreApp({
     }
   }, []);
   const handleApplySelfUpdate = async () => {
+    const target = selfUpdate?.latestVersion ? `dsh-store-plugin@${selfUpdate.latestVersion}` : "dsh-store-plugin";
+    setUpdateDismissed(true);
+    setTask(makePendingTask("upgrade", target));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.applySelfUpdate();
       setTask(res.task);
-      setShowLogs(true);
-      setUpdateDismissed(true);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "Self-update failed");
+      setTask(makeFailedTask("upgrade", target, err instanceof Error ? err.message : "Self-update failed"));
     }
   };
-  import_react9.default.useEffect(() => {
+  import_react10.default.useEffect(() => {
     void loadSideData();
     void handleCheckSelfUpdate(false);
   }, [loadSideData, handleCheckSelfUpdate]);
-  import_react9.default.useEffect(() => {
+  import_react10.default.useEffect(() => {
     if (typeof window === "undefined") return;
     const handleTarget = async (rawTarget) => {
       const target = rawTarget.trim();
@@ -1561,30 +1748,36 @@ function StoreApp({
     }
   };
   const handleRestartHost = async () => {
+    setRestartingHost(true);
     try {
-      setConfirmRestart(false);
       await storeApi.restartHost();
+      setTaskModalOpen(false);
+      setTask(null);
       setCatalogError(lang === "zh" ? "\u6B63\u5728\u91CD\u542F DSH\uFF0C\u8BF7\u7B49\u5F85\u51E0\u79D2\u540E\u5237\u65B0\u9875\u9762..." : "Restarting DSH \u2014 reload in a few seconds...");
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : "Restart failed");
+    } finally {
+      setRestartingHost(false);
     }
   };
   const isRunning = task?.status === "running";
-  import_react9.default.useEffect(() => {
+  import_react10.default.useEffect(() => {
     if (!isRunning) return;
     const interval = setInterval(() => {
       void storeApi.getTask().then((next) => {
+        if (next.status === "idle") return;
         setTask(next);
         if (next.status !== "running") {
-          if (next.status === "failed") setShowLogs(true);
+          setTaskModalOpen(true);
           void loadCatalog(false);
           void loadSideData();
+          if (tab === "themes") void loadThemes();
         }
       });
     }, 1e3);
     return () => clearInterval(interval);
-  }, [isRunning, loadCatalog, loadSideData]);
-  const openDetail = import_react9.default.useCallback(async (slug) => {
+  }, [isRunning, loadCatalog, loadSideData, loadThemes, tab]);
+  const openDetail = import_react10.default.useCallback(async (slug) => {
     setDetailSlug(slug);
     setDetail(null);
     setDetailError(null);
@@ -1599,35 +1792,55 @@ function StoreApp({
     }
   }, []);
   const handleInstall = async (id) => {
+    setTask(makePendingTask("install", id));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.install(id);
       setTask(res.task);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "Install failed");
+      setTask(makeFailedTask("install", id, err instanceof Error ? err.message : "Install failed"));
     }
   };
   const handleUpgrade = async (pkgName) => {
+    setTask(makePendingTask("upgrade", pkgName));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.upgrade(pkgName);
       setTask(res.task);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "Upgrade failed");
+      setTask(makeFailedTask("upgrade", pkgName, err instanceof Error ? err.message : "Upgrade failed"));
     }
   };
   const handleUpgradeAll = async () => {
+    setTask(makePendingTask("upgrade-all", `${updatableCount} plugins`));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.upgradeAll();
-      setTask(res.task);
+      if (res.task.status === "idle") {
+        setTaskModalOpen(false);
+        setTask(null);
+      } else {
+        setTask(res.task);
+      }
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "Upgrade all failed");
+      setTask(makeFailedTask("upgrade-all", "all", err instanceof Error ? err.message : "Upgrade all failed"));
     }
   };
   const handleUninstall = async (pkgName) => {
+    setTask(makePendingTask("uninstall", pkgName));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.uninstall(pkgName);
       setTask(res.task);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "Uninstall failed");
+      setTask(makeFailedTask("uninstall", pkgName, err instanceof Error ? err.message : "Uninstall failed"));
+    }
+  };
+  const handleCancelTask = async () => {
+    try {
+      const res = await storeApi.cancelTask();
+      setTask(res.task);
+    } catch {
     }
   };
   const handleToggleFavorite = async (item) => {
@@ -1639,7 +1852,16 @@ function StoreApp({
     }
   };
   const busy = task?.status === "running";
-  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-root", "data-scheme": colorScheme }, /* @__PURE__ */ import_react9.default.createElement("header", { className: "ds-header" }, /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("h1", { className: "ds-title" }, t("title")), /* @__PURE__ */ import_react9.default.createElement("p", { className: "ds-subtitle" }, t("subtitle"))), /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, health && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-mono", title: health.registryUrl }, health.profileName), /* @__PURE__ */ import_react9.default.createElement(
+  return /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-root", "data-scheme": colorScheme }, /* @__PURE__ */ import_react10.default.createElement("header", { className: "ds-header" }, /* @__PURE__ */ import_react10.default.createElement("div", null, /* @__PURE__ */ import_react10.default.createElement("h1", { className: "ds-title" }, t("title")), /* @__PURE__ */ import_react10.default.createElement("p", { className: "ds-subtitle" }, t("subtitle"))), /* @__PURE__ */ import_react10.default.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, busy && !taskModalOpen && /* @__PURE__ */ import_react10.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-sm ds-badge-accent",
+      onClick: () => setTaskModalOpen(true)
+    },
+    /* @__PURE__ */ import_react10.default.createElement("span", { className: "ds-spinner", "aria-hidden": "true" }),
+    /* @__PURE__ */ import_react10.default.createElement("span", null, t("installing"))
+  ), health && /* @__PURE__ */ import_react10.default.createElement("span", { className: "ds-badge ds-mono", title: health.registryUrl }, health.profileName), /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
@@ -1650,7 +1872,7 @@ function StoreApp({
       }
     },
     t("refresh")
-  ))), selfUpdate?.updateAvailable && !updateDismissed && /* @__PURE__ */ import_react9.default.createElement(
+  ))), selfUpdate?.updateAvailable && !updateDismissed && /* @__PURE__ */ import_react10.default.createElement(
     "div",
     {
       className: "ds-task-banner",
@@ -1659,7 +1881,7 @@ function StoreApp({
         background: "var(--ds-accent-soft)"
       }
     },
-    /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-row" }, /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono" }, "v", selfUpdate.currentVersion, " \u2192 v", selfUpdate.latestVersion), /* @__PURE__ */ import_react9.default.createElement("strong", null, lang === "zh" ? "\u53D1\u73B0\u300CDeepSeek Guide \u63D2\u4EF6\u5546\u5E97\u300D\u65B0\u7248\u672C" : "New version of DeepSeek Guide Plugin Store available"), (lang === "zh" ? selfUpdate.notesZh : selfUpdate.notesEn) && /* @__PURE__ */ import_react9.default.createElement("span", { style: { fontSize: 12.5, color: "var(--ds-fg-2)" } }, lang === "zh" ? selfUpdate.notesZh : selfUpdate.notesEn)), /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center" } }, /* @__PURE__ */ import_react9.default.createElement(
+    /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-task-row" }, /* @__PURE__ */ import_react10.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react10.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono" }, "v", selfUpdate.currentVersion, " \u2192 v", selfUpdate.latestVersion), /* @__PURE__ */ import_react10.default.createElement("strong", null, lang === "zh" ? "\u53D1\u73B0\u300CDeepSeek Guide \u63D2\u4EF6\u5546\u5E97\u300D\u65B0\u7248\u672C" : "New version of DeepSeek Guide Plugin Store available"), (lang === "zh" ? selfUpdate.notesZh : selfUpdate.notesEn) && /* @__PURE__ */ import_react10.default.createElement("span", { style: { fontSize: 12.5, color: "var(--ds-fg-2)" } }, lang === "zh" ? selfUpdate.notesZh : selfUpdate.notesEn)), /* @__PURE__ */ import_react10.default.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center" } }, /* @__PURE__ */ import_react10.default.createElement(
       "button",
       {
         type: "button",
@@ -1668,7 +1890,7 @@ function StoreApp({
         onClick: () => void handleApplySelfUpdate()
       },
       lang === "zh" ? "\u4E00\u952E\u66F4\u65B0\u5546\u5E97" : "Update Store"
-    ), /* @__PURE__ */ import_react9.default.createElement(
+    ), /* @__PURE__ */ import_react10.default.createElement(
       "button",
       {
         type: "button",
@@ -1677,83 +1899,34 @@ function StoreApp({
       },
       t("close")
     )))
-  ), task && task.status !== "idle" && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-banner" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-row" }, /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react9.default.createElement("strong", { className: "ds-mono" }, task.kind, ": ", task.target), /* @__PURE__ */ import_react9.default.createElement(
-    "span",
-    {
-      className: `ds-badge ${task.status === "succeeded" ? "ds-badge-ok" : task.status === "running" ? "ds-badge-accent" : ""}`
-    },
-    task.status === "running" ? task.phase : task.status === "succeeded" ? t("taskDone") : task.status === "cancelled" ? t("taskCancelled") : t("taskFailed")
-  ), task.application === "restart-required" && /* @__PURE__ */ import_react9.default.createElement("span", { style: { color: "var(--ds-warn)", fontSize: 12 } }, task.restartReason ?? t("restartRequired")), task.error && /* @__PURE__ */ import_react9.default.createElement("span", { style: { color: "var(--ds-danger)", fontSize: 12 } }, task.error)), /* @__PURE__ */ import_react9.default.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, task.application === "restart-required" && health?.restartAvailable && (confirmRestart ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement(
-    "button",
-    {
-      type: "button",
-      className: "ds-btn ds-btn-primary ds-btn-sm",
-      onClick: () => void handleRestartHost()
-    },
-    t("confirmRestart")
-  ), /* @__PURE__ */ import_react9.default.createElement(
-    "button",
-    {
-      type: "button",
-      className: "ds-btn ds-btn-sm",
-      onClick: () => setConfirmRestart(false)
-    },
-    t("cancel")
-  )) : /* @__PURE__ */ import_react9.default.createElement(
-    "button",
-    {
-      type: "button",
-      className: "ds-btn ds-btn-primary ds-btn-sm",
-      onClick: () => setConfirmRestart(true)
-    },
-    t("restartNow")
-  )), task.logs.length > 0 && /* @__PURE__ */ import_react9.default.createElement(
-    "button",
-    {
-      type: "button",
-      className: "ds-btn ds-btn-sm",
-      onClick: () => setShowLogs((v) => !v)
-    },
-    showLogs ? t("hideLogs") : t("showLogs"),
-    " (",
-    task.logs.length,
-    ")"
-  ), task.status === "running" && /* @__PURE__ */ import_react9.default.createElement(
-    "button",
-    {
-      type: "button",
-      className: "ds-btn ds-btn-danger ds-btn-sm",
-      onClick: () => void storeApi.cancelTask().then((r) => setTask(r.task))
-    },
-    t("cancel")
-  ))), showLogs && task.logs.length > 0 && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-task-logs" }, task.logs.join("\n"))), /* @__PURE__ */ import_react9.default.createElement("nav", { className: "ds-tabs" }, /* @__PURE__ */ import_react9.default.createElement(
+  ), /* @__PURE__ */ import_react10.default.createElement("nav", { className: "ds-tabs" }, /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
       className: `ds-tab ${tab === "discover" ? "active" : ""}`,
       onClick: () => setTab("discover")
     },
-    /* @__PURE__ */ import_react9.default.createElement("span", null, t("tabDiscover")),
-    catalog && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge" }, catalog.total)
-  ), /* @__PURE__ */ import_react9.default.createElement(
+    /* @__PURE__ */ import_react10.default.createElement("span", null, t("tabDiscover")),
+    catalog && /* @__PURE__ */ import_react10.default.createElement("span", { className: "ds-badge" }, catalog.total)
+  ), /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
       className: `ds-tab ${tab === "themes" ? "active" : ""}`,
       onClick: () => setTab("themes")
     },
-    /* @__PURE__ */ import_react9.default.createElement("span", null, t("tabThemes"))
-  ), /* @__PURE__ */ import_react9.default.createElement(
+    /* @__PURE__ */ import_react10.default.createElement("span", null, t("tabThemes"))
+  ), /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
       className: `ds-tab ${tab === "installed" ? "active" : ""}`,
       onClick: () => setTab("installed")
     },
-    /* @__PURE__ */ import_react9.default.createElement("span", null, t("tabInstalled")),
-    /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge" }, installed.length),
-    updatableCount > 0 && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-badge-accent" }, updatableCount, " ", t("updatesAvailable"))
-  ), /* @__PURE__ */ import_react9.default.createElement(
+    /* @__PURE__ */ import_react10.default.createElement("span", null, t("tabInstalled")),
+    /* @__PURE__ */ import_react10.default.createElement("span", { className: "ds-badge" }, installed.length),
+    updatableCount > 0 && /* @__PURE__ */ import_react10.default.createElement("span", { className: "ds-badge ds-badge-accent" }, updatableCount, " ", t("updatesAvailable"))
+  ), /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
@@ -1761,7 +1934,7 @@ function StoreApp({
       onClick: () => setTab("settings")
     },
     t("tabSettings")
-  )), catalogError && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert ds-alert-err" }, catalogError), catalog?.warning && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert ds-alert-warn" }, catalog.warning), tab === "discover" && /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-toolbar" }, /* @__PURE__ */ import_react9.default.createElement(
+  )), catalogError && /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-alert ds-alert-err" }, catalogError), catalog?.warning && /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-alert ds-alert-warn" }, catalog.warning), tab === "discover" && /* @__PURE__ */ import_react10.default.createElement("div", null, /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-toolbar" }, /* @__PURE__ */ import_react10.default.createElement(
     "input",
     {
       type: "search",
@@ -1779,7 +1952,7 @@ function StoreApp({
       },
       placeholder: aiSearchMode ? t("aiSearchPlaceholder") : t("searchPlaceholder")
     }
-  ), /* @__PURE__ */ import_react9.default.createElement(
+  ), /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
@@ -1795,7 +1968,7 @@ function StoreApp({
     },
     "\u2728 ",
     t("aiSearchToggle")
-  ), aiSearchMode && /* @__PURE__ */ import_react9.default.createElement(
+  ), aiSearchMode && /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
@@ -1804,7 +1977,7 @@ function StoreApp({
       onClick: () => void handleAiSearch()
     },
     aiLoading ? t("loading") : t("aiSearchToggle")
-  ), /* @__PURE__ */ import_react9.default.createElement(
+  ), /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
@@ -1814,18 +1987,18 @@ function StoreApp({
     },
     "\u2728 ",
     t("aiRecommendBtn")
-  ), /* @__PURE__ */ import_react9.default.createElement(
+  ), /* @__PURE__ */ import_react10.default.createElement(
     "select",
     {
       className: "ds-select",
       value: sort,
       onChange: (e) => setSort(e.target.value)
     },
-    /* @__PURE__ */ import_react9.default.createElement("option", { value: "popular" }, t("sortPopular")),
-    /* @__PURE__ */ import_react9.default.createElement("option", { value: "downloads" }, t("sortDownloads")),
-    /* @__PURE__ */ import_react9.default.createElement("option", { value: "new" }, t("sortNew")),
-    /* @__PURE__ */ import_react9.default.createElement("option", { value: "name" }, t("sortName"))
-  ), /* @__PURE__ */ import_react9.default.createElement(
+    /* @__PURE__ */ import_react10.default.createElement("option", { value: "popular" }, t("sortPopular")),
+    /* @__PURE__ */ import_react10.default.createElement("option", { value: "downloads" }, t("sortDownloads")),
+    /* @__PURE__ */ import_react10.default.createElement("option", { value: "new" }, t("sortNew")),
+    /* @__PURE__ */ import_react10.default.createElement("option", { value: "name" }, t("sortName"))
+  ), /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
@@ -1834,7 +2007,7 @@ function StoreApp({
     },
     "\u2605 ",
     t("favoritesOnly")
-  )), aiLoading && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert" }, t("aiSearching")), aiResult && !aiLoading && /* @__PURE__ */ import_react9.default.createElement("div", { style: { marginBottom: 18 } }, /* @__PURE__ */ import_react9.default.createElement(
+  )), aiLoading && /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-alert" }, t("aiSearching")), aiResult && !aiLoading && /* @__PURE__ */ import_react10.default.createElement("div", { style: { marginBottom: 18 } }, /* @__PURE__ */ import_react10.default.createElement(
     "div",
     {
       className: "ds-section-box",
@@ -1848,8 +2021,8 @@ function StoreApp({
         padding: "10px 14px"
       }
     },
-    /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement("strong", { style: { fontSize: 13.5 } }, "\u2728 ", aiBannerLabel), aiResult.modelUsed && /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono", style: { marginLeft: 8 } }, aiResult.modelUsed), aiResult.notice && /* @__PURE__ */ import_react9.default.createElement("div", { style: { fontSize: 12, color: "var(--ds-muted)", marginTop: 4 } }, aiResult.notice)),
-    /* @__PURE__ */ import_react9.default.createElement(
+    /* @__PURE__ */ import_react10.default.createElement("div", null, /* @__PURE__ */ import_react10.default.createElement("strong", { style: { fontSize: 13.5 } }, "\u2728 ", aiBannerLabel), aiResult.modelUsed && /* @__PURE__ */ import_react10.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono", style: { marginLeft: 8 } }, aiResult.modelUsed), aiResult.notice && /* @__PURE__ */ import_react10.default.createElement("div", { style: { fontSize: 12, color: "var(--ds-muted)", marginTop: 4 } }, aiResult.notice)),
+    /* @__PURE__ */ import_react10.default.createElement(
       "button",
       {
         type: "button",
@@ -1858,7 +2031,7 @@ function StoreApp({
       },
       t("aiClear")
     )
-  ), /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-grid" }, aiResult.items.map(({ item, reason }) => /* @__PURE__ */ import_react9.default.createElement(
+  ), /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-grid" }, aiResult.items.map(({ item, reason }) => /* @__PURE__ */ import_react10.default.createElement(
     PluginCard,
     {
       key: `ai:${item.slug}`,
@@ -1872,7 +2045,7 @@ function StoreApp({
       onUpgrade: (it) => it.npmName && void handleUpgrade(it.npmName),
       onToggleFavorite: (it) => void handleToggleFavorite(it)
     }
-  )))), !aiResult && catalog && catalog.categories.length > 0 && /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-cats" }, /* @__PURE__ */ import_react9.default.createElement(
+  )))), !aiResult && catalog && catalog.categories.length > 0 && /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-cats" }, /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       type: "button",
@@ -1880,7 +2053,7 @@ function StoreApp({
       onClick: () => setCategory("")
     },
     t("allCategories")
-  ), catalog.categories.map((c) => /* @__PURE__ */ import_react9.default.createElement(
+  ), catalog.categories.map((c) => /* @__PURE__ */ import_react10.default.createElement(
     "button",
     {
       key: c.category,
@@ -1892,7 +2065,7 @@ function StoreApp({
     " (",
     c.count,
     ")"
-  ))), !aiResult && (loadingCatalog && !catalog ? /* @__PURE__ */ import_react9.default.createElement("div", { style: { padding: 24, color: "var(--ds-muted)" } }, t("loading")) : catalog && catalog.items.length === 0 ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-alert" }, t("emptyDiscover")) : /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("div", { className: "ds-grid" }, (catalog?.items ?? []).map((item) => /* @__PURE__ */ import_react9.default.createElement(
+  ))), !aiResult && (loadingCatalog && !catalog ? /* @__PURE__ */ import_react10.default.createElement("div", { style: { padding: 24, color: "var(--ds-muted)" } }, t("loading")) : catalog && catalog.items.length === 0 ? /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-alert" }, t("emptyDiscover")) : /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("div", { className: "ds-grid" }, (catalog?.items ?? []).map((item) => /* @__PURE__ */ import_react10.default.createElement(
     PluginCard,
     {
       key: `${item.sourceId}:${item.slug}`,
@@ -1911,7 +2084,7 @@ function StoreApp({
       const sp = document.querySelector("[data-dsh-store-scrollport]");
       if (sp) sp.scrollTo({ top: 0, behavior: "smooth" });
     };
-    return /* @__PURE__ */ import_react9.default.createElement(
+    return /* @__PURE__ */ import_react10.default.createElement(
       "div",
       {
         style: {
@@ -1924,7 +2097,7 @@ function StoreApp({
           borderTop: "1px solid var(--ds-border)"
         }
       },
-      /* @__PURE__ */ import_react9.default.createElement(
+      /* @__PURE__ */ import_react10.default.createElement(
         "button",
         {
           type: "button",
@@ -1938,8 +2111,8 @@ function StoreApp({
         "\u2190 ",
         lang === "zh" ? "\u4E0A\u4E00\u9875" : "Prev"
       ),
-      /* @__PURE__ */ import_react9.default.createElement("span", { className: "ds-mono", style: { fontSize: 12.5, color: "var(--ds-muted)" } }, lang === "zh" ? `\u7B2C ${page} / ${totalPages} \u9875 \xB7 \u5171 ${catalog.total.toLocaleString()} \u4E2A\u63D2\u4EF6` : `Page ${page} / ${totalPages} \xB7 ${catalog.total.toLocaleString()} plugins`),
-      /* @__PURE__ */ import_react9.default.createElement(
+      /* @__PURE__ */ import_react10.default.createElement("span", { className: "ds-mono", style: { fontSize: 12.5, color: "var(--ds-muted)" } }, lang === "zh" ? `\u7B2C ${page} / ${totalPages} \u9875 \xB7 \u5171 ${catalog.total.toLocaleString()} \u4E2A\u63D2\u4EF6` : `Page ${page} / ${totalPages} \xB7 ${catalog.total.toLocaleString()} plugins`),
+      /* @__PURE__ */ import_react10.default.createElement(
         "button",
         {
           type: "button",
@@ -1954,7 +2127,7 @@ function StoreApp({
         " \u2192"
       )
     );
-  })()))), tab === "themes" && /* @__PURE__ */ import_react9.default.createElement(
+  })()))), tab === "themes" && /* @__PURE__ */ import_react10.default.createElement(
     ThemesTab,
     {
       lang,
@@ -1971,7 +2144,7 @@ function StoreApp({
       onUpgrade: (it) => it.npmName && void handleUpgrade(it.npmName),
       onToggleFavorite: (it) => void handleToggleFavorite(it)
     }
-  ), tab === "installed" && /* @__PURE__ */ import_react9.default.createElement(
+  ), tab === "installed" && /* @__PURE__ */ import_react10.default.createElement(
     InstalledTab,
     {
       items: installed,
@@ -1987,9 +2160,13 @@ function StoreApp({
       onFavoritesImported: () => {
         void loadCatalog(false);
         void loadSideData();
+      },
+      onTaskStarted: (nextTask) => {
+        setTask(nextTask);
+        setTaskModalOpen(true);
       }
     }
-  ), tab === "settings" && /* @__PURE__ */ import_react9.default.createElement(
+  ), tab === "settings" && /* @__PURE__ */ import_react10.default.createElement(
     SettingsTab,
     {
       config,
@@ -2007,7 +2184,7 @@ function StoreApp({
         void loadSideData();
       }
     }
-  ), installCandidate && /* @__PURE__ */ import_react9.default.createElement(
+  ), installCandidate && /* @__PURE__ */ import_react10.default.createElement(
     InstallConfirmModal,
     {
       item: installCandidate,
@@ -2020,7 +2197,24 @@ function StoreApp({
         void handleInstall(id);
       }
     }
-  ), detailSlug && /* @__PURE__ */ import_react9.default.createElement(
+  ), taskModalOpen && task && task.status !== "idle" && /* @__PURE__ */ import_react10.default.createElement(
+    TaskProgressModal,
+    {
+      task,
+      lang,
+      t,
+      restartAvailable: Boolean(health?.restartAvailable),
+      restarting: restartingHost,
+      onCancel: () => void handleCancelTask(),
+      onRestartHost: () => void handleRestartHost(),
+      onClose: () => {
+        setTaskModalOpen(false);
+        if (task.status !== "running") {
+          setTask(null);
+        }
+      }
+    }
+  ), detailSlug && /* @__PURE__ */ import_react10.default.createElement(
     PluginDetailModal,
     {
       detail,
@@ -2290,6 +2484,37 @@ var STORE_CSS = `
   word-break: break-word;
   color: var(--ds-fg-2);
 }
+@keyframes ds-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes ds-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.ds-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--ds-border-strong);
+  border-top-color: var(--ds-accent);
+  display: inline-block;
+  flex-shrink: 0;
+  animation: ds-spin 0.75s linear infinite;
+}
+.ds-progress-track {
+  margin-top: 12px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ds-surface-2);
+  overflow: hidden;
+}
+.ds-progress-bar {
+  width: 35%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ds-accent);
+  animation: ds-indeterminate 1.2s ease-in-out infinite;
+}
 
 /* Grid & Cards */
 .ds-grid {
@@ -2424,7 +2649,6 @@ var STORE_CSS = `
   padding: 14px 16px;
   margin-bottom: 14px;
 }
-.ds-overview-box { border-left: 3px solid var(--ds-accent); }
 .ds-section-label {
   font-size: 11px;
   text-transform: uppercase;
@@ -2522,7 +2746,7 @@ function parseDeepLinkInstallHash(hash) {
   }
 }
 function StoreIcon({ size = 16 }) {
-  return import_react10.default.createElement(
+  return import_react11.default.createElement(
     "svg",
     {
       width: size,
@@ -2534,9 +2758,9 @@ function StoreIcon({ size = 16 }) {
       strokeLinecap: "round",
       strokeLinejoin: "round"
     },
-    import_react10.default.createElement("path", { d: "M12 2 2 7l10 5 10-5-10-5Z" }),
-    import_react10.default.createElement("path", { d: "m2 17 10 5 10-5" }),
-    import_react10.default.createElement("path", { d: "m2 12 10 5 10-5" })
+    import_react11.default.createElement("path", { d: "M12 2 2 7l10 5 10-5-10-5Z" }),
+    import_react11.default.createElement("path", { d: "m2 17 10 5 10-5" }),
+    import_react11.default.createElement("path", { d: "m2 12 10 5 10-5" })
   );
 }
 function ReactiveStoreRoot({
@@ -2553,9 +2777,9 @@ function ReactiveStoreRoot({
       themes: Array.isArray(snap?.themes) ? snap.themes.map((t) => ({ id: t.id, colorScheme: t.colorScheme })) : []
     };
   };
-  const [lang, setLang] = import_react10.default.useState(readLang);
-  const [themeState, setThemeState] = import_react10.default.useState(readThemeState);
-  import_react10.default.useEffect(() => {
+  const [lang, setLang] = import_react11.default.useState(readLang);
+  const [themeState, setThemeState] = import_react11.default.useState(readThemeState);
+  import_react11.default.useEffect(() => {
     const offLocale = ctx.locale.subscribe(() => setLang(readLang()));
     const offTheme = ctx.on("theme/change", () => setThemeState(readThemeState()));
     return () => {
@@ -2563,12 +2787,12 @@ function ReactiveStoreRoot({
       if (typeof offTheme === "function") offTheme();
     };
   }, [ctx]);
-  const handleOpenPackage = import_react10.default.useMemo(() => {
+  const handleOpenPackage = import_react11.default.useMemo(() => {
     if (openPackage) return openPackage;
     const nav = ctx.get?.("pluginNavigation");
     return typeof nav?.openBundle === "function" ? (pkg) => nav.openBundle(pkg) : void 0;
   }, [ctx, openPackage]);
-  const handleSelectTheme = import_react10.default.useCallback(
+  const handleSelectTheme = import_react11.default.useCallback(
     (id) => {
       try {
         ctx.theme.setTheme?.(id);
@@ -2578,10 +2802,10 @@ function ReactiveStoreRoot({
     },
     [ctx]
   );
-  return import_react10.default.createElement(
+  return import_react11.default.createElement(
     StoreErrorBoundary,
     null,
-    import_react10.default.createElement(StoreApp, {
+    import_react11.default.createElement(StoreApp, {
       lang,
       colorScheme: themeState.scheme,
       openPackage: handleOpenPackage,
@@ -2626,10 +2850,10 @@ function apply(ctx) {
           key: NS,
           locale: NS
         },
-        () => import_react10.default.createElement(
+        () => import_react11.default.createElement(
           "div",
           { className: "ds-main-scrollport", "data-dsh-store-scrollport": "1" },
-          import_react10.default.createElement(ReactiveStoreRoot, { ctx })
+          import_react11.default.createElement(ReactiveStoreRoot, { ctx })
         )
       )
     );
@@ -2643,7 +2867,7 @@ function apply(ctx) {
           label: () => t("nav"),
           locale: NS
         },
-        (ownerProps = {}) => import_react10.default.createElement(StoreIcon, {
+        (ownerProps = {}) => import_react11.default.createElement(StoreIcon, {
           size: typeof ownerProps.size === "number" ? ownerProps.size : 16
         })
       )
@@ -2658,7 +2882,7 @@ function apply(ctx) {
           label: () => t("nav"),
           locale: NS
         },
-        (ownerProps = {}) => import_react10.default.createElement(ReactiveStoreRoot, {
+        (ownerProps = {}) => import_react11.default.createElement(ReactiveStoreRoot, {
           ctx,
           openPackage: typeof ownerProps.openPackage === "function" ? ownerProps.openPackage : void 0
         })
@@ -2671,7 +2895,7 @@ function apply(ctx) {
           name: "settings.section.icon",
           id: NS
         },
-        (ownerProps = {}) => import_react10.default.createElement(StoreIcon, {
+        (ownerProps = {}) => import_react11.default.createElement(StoreIcon, {
           size: typeof ownerProps.size === "number" ? ownerProps.size : 16
         })
       )
@@ -2686,7 +2910,7 @@ function apply(ctx) {
           label: () => t("nav"),
           locale: NS
         },
-        () => import_react10.default.createElement(ReactiveStoreRoot, { ctx })
+        () => import_react11.default.createElement(ReactiveStoreRoot, { ctx })
       )
     );
   } catch (err) {

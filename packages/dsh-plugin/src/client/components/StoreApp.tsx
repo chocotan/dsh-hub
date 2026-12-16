@@ -105,8 +105,8 @@ export function StoreApp({
   const [config, setConfig] = React.useState<StoreConfig | null>(null);
 
   const [task, setTask] = React.useState<TaskState | null>(null);
-  const [showLogs, setShowLogs] = React.useState(false);
-  const [confirmRestart, setConfirmRestart] = React.useState(false);
+  const [taskModalOpen, setTaskModalOpen] = React.useState(false);
+  const [restartingHost, setRestartingHost] = React.useState(false);
   const [selfUpdate, setSelfUpdate] = React.useState<SelfUpdateStatus | null>(null);
   const [checkingUpdate, setCheckingUpdate] = React.useState(false);
   const [updateDismissed, setUpdateDismissed] = React.useState(false);
@@ -145,6 +145,18 @@ export function StoreApp({
     setPage(1);
   }, [q, category, favoritesOnly, sort]);
 
+  const loadThemes = React.useCallback(async () => {
+    setLoadingThemes(true);
+    try {
+      const res = await storeApi.getCatalog({ category: 'theme', limit: 60, sort: 'popular' });
+      setThemeCatalog(res.items);
+    } catch {
+      setThemeCatalog([]);
+    } finally {
+      setLoadingThemes(false);
+    }
+  }, []);
+
   const loadSideData = React.useCallback(async () => {
     try {
       const [instRes, healthRes, cfgRes, taskRes] = await Promise.all([
@@ -157,7 +169,10 @@ export function StoreApp({
       setUpdatableCount(instRes.updatableCount);
       setHealth(healthRes);
       setConfig(cfgRes);
-      setTask(taskRes);
+      if (taskRes.status === 'running') {
+        setTask(taskRes);
+        setTaskModalOpen(true);
+      }
     } catch {
       // keep existing state
     }
@@ -173,13 +188,8 @@ export function StoreApp({
 
   React.useEffect(() => {
     if (tab !== 'themes') return;
-    setLoadingThemes(true);
-    void storeApi
-      .getCatalog({ category: 'theme', limit: 60, sort: 'popular' })
-      .then((res) => setThemeCatalog(res.items))
-      .catch(() => setThemeCatalog([]))
-      .finally(() => setLoadingThemes(false));
-  }, [tab]);
+    void loadThemes();
+  }, [tab, loadThemes]);
 
   const handleCheckSelfUpdate = React.useCallback(async (force = false) => {
     setCheckingUpdate(true);
@@ -195,13 +205,15 @@ export function StoreApp({
   }, []);
 
   const handleApplySelfUpdate = async () => {
+    const target = selfUpdate?.latestVersion ? `dsh-store-plugin@${selfUpdate.latestVersion}` : 'dsh-store-plugin';
+    setUpdateDismissed(true);
+    setTask(makePendingTask('upgrade', target));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.applySelfUpdate();
       setTask(res.task);
-      setShowLogs(true);
-      setUpdateDismissed(true);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : 'Self-update failed');
+      setTask(makeFailedTask('upgrade', target, err instanceof Error ? err.message : 'Self-update failed'));
     }
   };
 
@@ -286,12 +298,16 @@ export function StoreApp({
   };
 
   const handleRestartHost = async () => {
+    setRestartingHost(true);
     try {
-      setConfirmRestart(false);
       await storeApi.restartHost();
+      setTaskModalOpen(false);
+      setTask(null);
       setCatalogError(lang === 'zh' ? '正在重启 DSH，请等待几秒后刷新页面...' : 'Restarting DSH — reload in a few seconds...');
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : 'Restart failed');
+    } finally {
+      setRestartingHost(false);
     }
   };
 
@@ -301,16 +317,18 @@ export function StoreApp({
     if (!isRunning) return;
     const interval = setInterval(() => {
       void storeApi.getTask().then((next) => {
+        if (next.status === 'idle') return;
         setTask(next);
         if (next.status !== 'running') {
-          if (next.status === 'failed') setShowLogs(true);
+          setTaskModalOpen(true);
           void loadCatalog(false);
           void loadSideData();
+          if (tab === 'themes') void loadThemes();
         }
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [isRunning, loadCatalog, loadSideData]);
+  }, [isRunning, loadCatalog, loadSideData, loadThemes, tab]);
 
   const openDetail = React.useCallback(async (slug: string) => {
     setDetailSlug(slug);
@@ -328,38 +346,60 @@ export function StoreApp({
   }, []);
 
   const handleInstall = async (id: string) => {
+    setTask(makePendingTask('install', id));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.install(id);
       setTask(res.task);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : 'Install failed');
+      setTask(makeFailedTask('install', id, err instanceof Error ? err.message : 'Install failed'));
     }
   };
 
   const handleUpgrade = async (pkgName: string) => {
+    setTask(makePendingTask('upgrade', pkgName));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.upgrade(pkgName);
       setTask(res.task);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : 'Upgrade failed');
+      setTask(makeFailedTask('upgrade', pkgName, err instanceof Error ? err.message : 'Upgrade failed'));
     }
   };
 
   const handleUpgradeAll = async () => {
+    setTask(makePendingTask('upgrade-all', `${updatableCount} plugins`));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.upgradeAll();
-      setTask(res.task);
+      if (res.task.status === 'idle') {
+        setTaskModalOpen(false);
+        setTask(null);
+      } else {
+        setTask(res.task);
+      }
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : 'Upgrade all failed');
+      setTask(makeFailedTask('upgrade-all', 'all', err instanceof Error ? err.message : 'Upgrade all failed'));
     }
   };
 
   const handleUninstall = async (pkgName: string) => {
+    setTask(makePendingTask('uninstall', pkgName));
+    setTaskModalOpen(true);
     try {
       const res = await storeApi.uninstall(pkgName);
       setTask(res.task);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : 'Uninstall failed');
+      setTask(makeFailedTask('uninstall', pkgName, err instanceof Error ? err.message : 'Uninstall failed'));
+    }
+  };
+
+  const handleCancelTask = async () => {
+    try {
+      const res = await storeApi.cancelTask();
+      setTask(res.task);
+    } catch {
+      // ignore cancel race
     }
   };
 
@@ -383,6 +423,16 @@ export function StoreApp({
           <p className="ds-subtitle">{t('subtitle')}</p>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {busy && !taskModalOpen && (
+            <button
+              type="button"
+              className="ds-btn ds-btn-sm ds-badge-accent"
+              onClick={() => setTaskModalOpen(true)}
+            >
+              <span className="ds-spinner" aria-hidden="true" />
+              <span>{t('installing')}</span>
+            </button>
+          )}
           {health && (
             <span className="ds-badge ds-mono" title={health.registryUrl}>
               {health.profileName}
@@ -444,95 +494,6 @@ export function StoreApp({
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Live Task Banner */}
-      {task && task.status !== 'idle' && (
-        <div className="ds-task-banner">
-          <div className="ds-task-row">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <strong className="ds-mono">
-                {task.kind}: {task.target}
-              </strong>
-              <span
-                className={`ds-badge ${
-                  task.status === 'succeeded'
-                    ? 'ds-badge-ok'
-                    : task.status === 'running'
-                      ? 'ds-badge-accent'
-                      : ''
-                }`}
-              >
-                {task.status === 'running'
-                  ? task.phase
-                  : task.status === 'succeeded'
-                    ? t('taskDone')
-                    : task.status === 'cancelled'
-                      ? t('taskCancelled')
-                      : t('taskFailed')}
-              </span>
-              {task.application === 'restart-required' && (
-                <span style={{ color: 'var(--ds-warn)', fontSize: 12 }}>
-                  {task.restartReason ?? t('restartRequired')}
-                </span>
-              )}
-              {task.error && (
-                <span style={{ color: 'var(--ds-danger)', fontSize: 12 }}>{task.error}</span>
-              )}
-            </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {task.application === 'restart-required' && health?.restartAvailable && (
-                confirmRestart ? (
-                  <>
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn-primary ds-btn-sm"
-                      onClick={() => void handleRestartHost()}
-                    >
-                      {t('confirmRestart')}
-                    </button>
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn-sm"
-                      onClick={() => setConfirmRestart(false)}
-                    >
-                      {t('cancel')}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-primary ds-btn-sm"
-                    onClick={() => setConfirmRestart(true)}
-                  >
-                    {t('restartNow')}
-                  </button>
-                )
-              )}
-              {task.logs.length > 0 && (
-                <button
-                  type="button"
-                  className="ds-btn ds-btn-sm"
-                  onClick={() => setShowLogs((v) => !v)}
-                >
-                  {showLogs ? t('hideLogs') : t('showLogs')} ({task.logs.length})
-                </button>
-              )}
-              {task.status === 'running' && (
-                <button
-                  type="button"
-                  className="ds-btn ds-btn-danger ds-btn-sm"
-                  onClick={() => void storeApi.cancelTask().then((r) => setTask(r.task))}
-                >
-                  {t('cancel')}
-                </button>
-              )}
-            </div>
-          </div>
-          {showLogs && task.logs.length > 0 && (
-            <div className="ds-task-logs">{task.logs.join('\n')}</div>
-          )}
         </div>
       )}
 
@@ -835,6 +796,10 @@ export function StoreApp({
             void loadCatalog(false);
             void loadSideData();
           }}
+          onTaskStarted={(nextTask) => {
+            setTask(nextTask);
+            setTaskModalOpen(true);
+          }}
         />
       )}
 
@@ -869,6 +834,25 @@ export function StoreApp({
           onConfirm={(id) => {
             setInstallCandidate(null);
             void handleInstall(id);
+          }}
+        />
+      )}
+
+      {/* Task Progress / Result Modal (Install, Upgrade, Uninstall) */}
+      {taskModalOpen && task && task.status !== 'idle' && (
+        <TaskProgressModal
+          task={task}
+          lang={lang}
+          t={t}
+          restartAvailable={Boolean(health?.restartAvailable)}
+          restarting={restartingHost}
+          onCancel={() => void handleCancelTask()}
+          onRestartHost={() => void handleRestartHost()}
+          onClose={() => {
+            setTaskModalOpen(false);
+            if (task.status !== 'running') {
+              setTask(null);
+            }
           }}
         />
       )}

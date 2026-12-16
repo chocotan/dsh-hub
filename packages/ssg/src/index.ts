@@ -424,7 +424,7 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
   emitFile('/data/news-latest.json', buildLatestNewsJson(catalog, urls));
 
   // Emit self-update manifest for `dsh-store-plugin` clients (zero GitHub API rate limit)
-  let storePluginVersion = '0.2.1';
+  let storePluginVersion = '0.2.2';
   try {
     const pkgPath = resolve('packages/dsh-plugin/package.json');
     if (existsSync(pkgPath)) {
@@ -444,8 +444,8 @@ export async function buildStaticSite(config: SsgConfig): Promise<BuildSummary> 
         tgzUrl:
           'https://github.com/chocotan/dsh-hub/releases/download/dsh-plugin-latest/dsh-store-plugin-latest.tgz',
         npmName: 'dsh-store-plugin',
-        notesZh: '完善 GitHub 插件一键安装与已安装状态识别、精准展示安装报错/构建脚本提示、内置商店自检更新。',
-        notesEn: 'Hardened GitHub one-click install & installed-state detection, accurate error/allowBuilds reporting, and store self-update.',
+        notesZh: '安装/更新/卸载全面改为弹窗进度与实时日志（移除顶部常驻任务条），并清理「仅 npm 一键装」与「AI 深度介绍」冗余元素。',
+        notesEn: 'Moved install/upgrade/uninstall progress & live logs into a clean modal dialog (no sticky top banner) and removed redundant npm-only filter & AI overview badges.',
       },
       null,
       2,
