@@ -2450,6 +2450,36 @@ footer.site-footer a:hover { color: var(--text); }
   gap: 10px;
 }
 
+/* Chinese Language Suggestion Modal on /en/ pages */
+.dsh-lang-card {
+  max-width: 440px !important;
+  gap: 14px !important;
+}
+.dsh-lang-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+.dsh-lang-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.dsh-lang-stay {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.dsh-lang-stay:hover { background: var(--surface-2); color: var(--text); }
+
 /* Responsive Breakpoints */
 @media (max-width: 1040px) {
   .pcard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

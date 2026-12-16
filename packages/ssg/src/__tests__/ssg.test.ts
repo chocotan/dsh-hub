@@ -7,6 +7,7 @@ import { isIndexablePlugin } from '@dsh/core';
 import { createSiteUrlHelper } from '../config.js';
 import { buildStaticSite } from '../index.js';
 import { renderClientFallbackMarkdown } from '../client-markdown.js';
+import { APP_CLIENT_SCRIPT } from '../client-scripts.js';
 
 const tempDirs: string[] = [];
 
@@ -372,5 +373,10 @@ describe('@dsh/ssg static site generator', () => {
     // Strict XSS neutralization
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('javascript:alert');
+
+    // Guard: emitted browser runtime JS must always parse cleanly with properly escaped regexes
+    expect(() => new Function(APP_CLIENT_SCRIPT)).not.toThrow();
+    expect(APP_CLIENT_SCRIPT).toContain('/^\\d{2,5}$/');
+    expect(APP_CLIENT_SCRIPT).toContain('检测到您的浏览器语言为中文');
   });
 });

@@ -676,7 +676,7 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const getPort = () => {
       try {
         const p = localStorage.getItem('dsh-local-port');
-        if (p && /^\d{2,5}$/.test(p)) return p;
+        if (p && /^\\d{2,5}$/.test(p)) return p;
       } catch {}
       return '3080';
     };
@@ -688,7 +688,7 @@ ${CLIENT_GFM_RENDERER_SOURCE}
     const directToggle = installModal ? installModal.querySelector('[data-dsh-direct-toggle]') : null;
 
     const applyPort = (port) => {
-      const clean = /^\d{2,5}$/.test(String(port || '').trim()) ? String(port).trim() : '3080';
+      const clean = /^\\d{2,5}$/.test(String(port || '').trim()) ? String(port).trim() : '3080';
       dlBtns.forEach((btn) => {
         const target = btn.getAttribute('data-install-target') || '';
         btn.setAttribute('href', 'http://127.0.0.1:' + clean + '/#dsh-plugin-install=' + encodeURIComponent(target));
@@ -737,9 +737,9 @@ ${CLIENT_GFM_RENDERER_SOURCE}
 
     if (portInput) {
       portInput.addEventListener('input', () => {
-        const digits = portInput.value.replace(/[^\d]/g, '').slice(0, 5);
+        const digits = portInput.value.replace(/[^\\d]/g, '').slice(0, 5);
         if (portInput.value !== digits) portInput.value = digits;
-        if (/^\d{2,5}$/.test(digits)) {
+        if (/^\\d{2,5}$/.test(digits)) {
           try { localStorage.setItem('dsh-local-port', digits); } catch {}
           applyPort(digits);
         }
@@ -862,5 +862,60 @@ ${CLIENT_GFM_RENDERER_SOURCE}
       targets.forEach((t) => obs.observe(t));
     }
   }
+
+  // 14. Chinese browser visitor prompt on /en/ pages (SEO-safe: never auto-redirects bots)
+  (() => {
+    const htmlLang = (document.documentElement.lang || '').toLowerCase();
+    const isEnPage = htmlLang === 'en' || location.pathname === '/en' || location.pathname.startsWith('/en/');
+    if (!isEnPage) return;
+    const langs = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || ''];
+    const prefersZh = langs.some((l) => /^zh(?:[-_]|$)/i.test(String(l || '')));
+    if (!prefersZh) return;
+    try {
+      if (sessionStorage.getItem('dsh-lang-prompt-dismissed') === '1') return;
+    } catch {}
+
+    const zhSwitchLink = document.querySelector('.lang-switch a[href]:not(.active)');
+    const zhHref = zhSwitchLink
+      ? zhSwitchLink.getAttribute('href') + location.search + location.hash
+      : (location.pathname.replace(/^\\/en(\\/|$)/, '/') || '/') + location.search + location.hash;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'dsh-modal-backdrop dsh-lang-modal';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-labelledby', 'dsh-lang-prompt-title');
+    backdrop.innerHTML =
+      '<div class="dsh-modal-card dsh-lang-card">' +
+        '<div class="dsh-modal-head">' +
+          '<div>' +
+            '<div class="dsh-modal-kicker mono">LANGUAGE SUGGESTION</div>' +
+            '<h2 id="dsh-lang-prompt-title">检测到您的浏览器语言为中文</h2>' +
+          '</div>' +
+          '<button type="button" class="dsh-modal-close" data-lang-dismiss aria-label="关闭">✕</button>' +
+        '</div>' +
+        '<p class="dsh-lang-desc">当前正在浏览英文版 DeepSeek Guide，是否切换到对应的中文页面？</p>' +
+        '<div class="dsh-lang-actions">' +
+          '<a class="btn-dsh-install" href="' + esc(zhHref) + '">进入中文页面 →</a>' +
+          '<button type="button" class="dsh-lang-stay" data-lang-dismiss>继续浏览英文版</button>' +
+        '</div>' +
+      '</div>';
+
+    const dismiss = () => {
+      try { sessionStorage.setItem('dsh-lang-prompt-dismissed', '1'); } catch {}
+      backdrop.remove();
+    };
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop || (ev.target && ev.target.closest && ev.target.closest('[data-lang-dismiss]'))) {
+        dismiss();
+      }
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && document.body.contains(backdrop)) dismiss();
+    });
+    document.body.appendChild(backdrop);
+  })();
 })();
 `.trim();
