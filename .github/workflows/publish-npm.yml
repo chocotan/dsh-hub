@@ -1,0 +1,81 @@
+name: Publish DSH Plugin to npm & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_npm:
+        description: Publish packages/dsh-plugin to npmjs.org (requires NPM_TOKEN secret)
+        type: boolean
+        default: true
+      version_bump:
+        description: Optional npm version bump (none, patch, minor)
+        type: choice
+        options:
+          - none
+          - patch
+          - minor
+        default: none
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build, typecheck, and test plugin
+        run: |
+          pnpm --filter dsh-store-plugin build
+          pnpm --filter dsh-store-plugin typecheck
+          pnpm test
+
+      - name: Optional version bump
+        if: ${{ inputs.version_bump != 'none' }}
+        working-directory: packages/dsh-plugin
+        run: npm version "${{ inputs.version_bump }}" --no-git-tag-version
+
+      - name: Publish to npm
+        if: ${{ inputs.publish_npm }}
+        working-directory: packages/dsh-plugin
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "ERROR: Please configure NPM_TOKEN in repository Secrets first."
+            exit 1
+          fi
+          npm publish --access public
+
+      - name: Pack & refresh GitHub Release dsh-plugin-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/dsh-pack
+          (cd packages/dsh-plugin && pnpm pack --pack-destination /tmp/dsh-pack)
+          TGZ=$(ls /tmp/dsh-pack/dsh-store-plugin-*.tgz | head -n 1)
+          cp "$TGZ" /tmp/dsh-pack/dsh-store-plugin-latest.tgz
+          if gh release view dsh-plugin-latest >/dev/null 2>&1; then
+            gh release upload dsh-plugin-latest "$TGZ" /tmp/dsh-pack/dsh-store-plugin-latest.tgz --clobber
+          else
+            gh release create dsh-plugin-latest "$TGZ" /tmp/dsh-pack/dsh-store-plugin-latest.tgz \
+              --title "DSH Plugin Store (Prebuilt)" \
+              --notes "Prebuilt DSH Plugin Store bundle (zero-build install)."
+          fi

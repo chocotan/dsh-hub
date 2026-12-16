@@ -51,9 +51,19 @@
     "client",
     "locale/*.json",
     "icon.svg",
+    "README.md",
     "cordis.patch.yml",
     "package.json"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chocotan/dsh-hub.git",
+    "directory": "packages/dsh-plugin"
+  },
+  "homepage": "https://deepseek.guide/guide/install-store/",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "build:server": "tsc -p tsconfig.json",
