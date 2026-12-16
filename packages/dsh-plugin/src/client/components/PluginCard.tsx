@@ -114,7 +114,7 @@ export function PluginCard({
             <span className="ds-badge ds-badge-ok">
               ✓ {t('installed')} v{item.installedVersion}
             </span>
-          ) : item.npmName ? (
+          ) : item.npmName || (item.owner && item.repo) ? (
             <button
               type="button"
               className="ds-btn ds-btn-primary ds-btn-sm"

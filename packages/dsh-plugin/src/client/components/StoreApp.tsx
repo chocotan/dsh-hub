@@ -777,8 +777,16 @@ export function StoreApp({
             setDetailSlug(null);
             setDetail(null);
           }}
-          onInstall={(id) => void handleInstall(id)}
-          onUpgrade={(pkg) => void handleUpgrade(pkg)}
+          onInstall={(id) => {
+            setDetailSlug(null);
+            setDetail(null);
+            void handleInstall(id);
+          }}
+          onUpgrade={(pkg) => {
+            setDetailSlug(null);
+            setDetail(null);
+            void handleUpgrade(pkg);
+          }}
         />
       )}
     </div>

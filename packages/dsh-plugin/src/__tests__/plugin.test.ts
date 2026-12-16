@@ -273,7 +273,12 @@ describe('Security guards', () => {
     });
     expect(resolveInstallTarget('--evil-flag', catalog)).toMatchObject({ ok: false, status: 400 });
     expect(resolveInstallTarget('unknown-pkg', catalog)).toMatchObject({ ok: false, status: 404 });
-    expect(resolveInstallTarget('someone/gh-only', catalog)).toMatchObject({ ok: false, status: 422 });
+    expect(resolveInstallTarget('someone/gh-only', catalog)).toEqual({
+      ok: true,
+      packageName: 'gh-only',
+      installSpec: 'github:someone/gh-only',
+      version: null,
+    });
 
     const installed: InstalledPlugin[] = [
       {

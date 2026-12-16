@@ -70,11 +70,13 @@ export function PluginDetailModal({
   const activeReadme =
     availableReadmes.find((r) => r.id === readmeTab) ?? availableReadmes[0] ?? null;
 
+  const installTarget = detail ? (detail.npmName ?? (detail.owner && detail.repo ? detail.slug : null)) : null;
+
   return (
     <div className="ds-modal-backdrop" onClick={onClose}>
       <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-          <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
             {detail ? (
               <>
                 <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
@@ -92,9 +94,34 @@ export function PluginDetailModal({
               <h2 style={{ margin: 0, fontSize: 18 }}>{t('details')}</h2>
             )}
           </div>
-          <button type="button" className="ds-btn ds-btn-sm" onClick={onClose}>
-            {t('close')}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            {detail && !loading && (
+              detail.updateAvailable && detail.npmName ? (
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-primary ds-btn-sm"
+                  disabled={busy}
+                  onClick={() => onUpgrade(detail.npmName!)}
+                >
+                  {t('update')} → v{detail.latestVersion}
+                </button>
+              ) : detail.installedVersion ? (
+                <span className="ds-badge ds-badge-ok">✓ {t('installed')} v{detail.installedVersion}</span>
+              ) : installTarget ? (
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-primary ds-btn-sm"
+                  disabled={busy}
+                  onClick={() => onInstall(installTarget)}
+                >
+                  {t('install')}
+                </button>
+              ) : null
+            )}
+            <button type="button" className="ds-btn ds-btn-sm" onClick={onClose}>
+              {t('close')}
+            </button>
+          </div>
         </div>
 
         {loading && <div style={{ padding: '24px 0', color: 'var(--ds-muted)' }}>{t('loading')}</div>}
@@ -190,12 +217,12 @@ export function PluginDetailModal({
                     </button>
                   ) : detail.installedVersion ? (
                     <span className="ds-badge ds-badge-ok">✓ {t('installed')} v{detail.installedVersion}</span>
-                  ) : detail.npmName ? (
+                  ) : installTarget ? (
                     <button
                       type="button"
                       className="ds-btn ds-btn-primary"
                       disabled={busy}
-                      onClick={() => onInstall(detail.npmName!)}
+                      onClick={() => onInstall(installTarget)}
                     >
                       {t('install')}
                     </button>

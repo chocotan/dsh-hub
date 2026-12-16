@@ -836,7 +836,7 @@ function PluginCard({
       onClick: () => onUpgrade(item)
     },
     t("update")
-  ) : item.installedVersion ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", item.installedVersion) : item.npmName ? /* @__PURE__ */ import_react4.default.createElement(
+  ) : item.installedVersion ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", item.installedVersion) : item.npmName || item.owner && item.repo ? /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",
@@ -1048,7 +1048,28 @@ function PluginDetailModal({
   if (detail?.readmes.en) availableReadmes.push({ id: "en", label: "README (EN)", content: detail.readmes.en });
   if (detail?.readmes.ja) availableReadmes.push({ id: "ja", label: "README (\u65E5\u672C\u8A9E)", content: detail.readmes.ja });
   const activeReadme = availableReadmes.find((r) => r.id === readmeTab) ?? availableReadmes[0] ?? null;
-  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-modal-backdrop", onClick: onClose }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-modal", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 } }, /* @__PURE__ */ import_react6.default.createElement("div", null, detail ? /* @__PURE__ */ import_react6.default.createElement(import_react6.default.Fragment, null, /* @__PURE__ */ import_react6.default.createElement("h2", { style: { margin: 0, fontSize: 20, fontWeight: 700 } }, detail.owner && /* @__PURE__ */ import_react6.default.createElement("span", { style: { color: "var(--ds-muted)", fontWeight: 500 } }, detail.owner, "/"), detail.displayName, detail.latestVersion && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono", style: { marginLeft: 8, verticalAlign: "middle" } }, "v", detail.latestVersion)), tldr && /* @__PURE__ */ import_react6.default.createElement("p", { style: { margin: "6px 0 0", color: "var(--ds-fg-2)", fontSize: 13.5 } }, tldr)) : /* @__PURE__ */ import_react6.default.createElement("h2", { style: { margin: 0, fontSize: 18 } }, t("details"))), /* @__PURE__ */ import_react6.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: onClose }, t("close"))), loading && /* @__PURE__ */ import_react6.default.createElement("div", { style: { padding: "24px 0", color: "var(--ds-muted)" } }, t("loading")), error && /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-alert ds-alert-err", style: { marginTop: 12 } }, error), detail && !loading && /* @__PURE__ */ import_react6.default.createElement(import_react6.default.Fragment, null, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-spec-row" }, /* @__PURE__ */ import_react6.default.createElement("span", null, /* @__PURE__ */ import_react6.default.createElement("strong", null, "\u2605"), " ", /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.stars)), detail.weeklyDownloads > 0 && /* @__PURE__ */ import_react6.default.createElement("span", null, "DL/wk: ", /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.weeklyDownloads)), /* @__PURE__ */ import_react6.default.createElement("span", null, categoryLabel(detail.category, lang)), detail.npmName && /* @__PURE__ */ import_react6.default.createElement("span", null, "npm: ", /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-mono" }, detail.npmName)), detail.harnessCompat && /* @__PURE__ */ import_react6.default.createElement("span", null, "DSH: ", /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-mono" }, detail.harnessCompat)), detail.license && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.license), detail.repoUrl && /* @__PURE__ */ import_react6.default.createElement(
+  const installTarget = detail ? detail.npmName ?? (detail.owner && detail.repo ? detail.slug : null) : null;
+  return /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-modal-backdrop", onClick: onClose }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-modal", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" } }, /* @__PURE__ */ import_react6.default.createElement("div", { style: { minWidth: 0, flex: 1 } }, detail ? /* @__PURE__ */ import_react6.default.createElement(import_react6.default.Fragment, null, /* @__PURE__ */ import_react6.default.createElement("h2", { style: { margin: 0, fontSize: 20, fontWeight: 700 } }, detail.owner && /* @__PURE__ */ import_react6.default.createElement("span", { style: { color: "var(--ds-muted)", fontWeight: 500 } }, detail.owner, "/"), detail.displayName, detail.latestVersion && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge ds-badge-accent ds-mono", style: { marginLeft: 8, verticalAlign: "middle" } }, "v", detail.latestVersion)), tldr && /* @__PURE__ */ import_react6.default.createElement("p", { style: { margin: "6px 0 0", color: "var(--ds-fg-2)", fontSize: 13.5 } }, tldr)) : /* @__PURE__ */ import_react6.default.createElement("h2", { style: { margin: 0, fontSize: 18 } }, t("details"))), /* @__PURE__ */ import_react6.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 } }, detail && !loading && (detail.updateAvailable && detail.npmName ? /* @__PURE__ */ import_react6.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary ds-btn-sm",
+      disabled: busy,
+      onClick: () => onUpgrade(detail.npmName)
+    },
+    t("update"),
+    " \u2192 v",
+    detail.latestVersion
+  ) : detail.installedVersion ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", detail.installedVersion) : installTarget ? /* @__PURE__ */ import_react6.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "ds-btn ds-btn-primary ds-btn-sm",
+      disabled: busy,
+      onClick: () => onInstall(installTarget)
+    },
+    t("install")
+  ) : null), /* @__PURE__ */ import_react6.default.createElement("button", { type: "button", className: "ds-btn ds-btn-sm", onClick: onClose }, t("close")))), loading && /* @__PURE__ */ import_react6.default.createElement("div", { style: { padding: "24px 0", color: "var(--ds-muted)" } }, t("loading")), error && /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-alert ds-alert-err", style: { marginTop: 12 } }, error), detail && !loading && /* @__PURE__ */ import_react6.default.createElement(import_react6.default.Fragment, null, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-spec-row" }, /* @__PURE__ */ import_react6.default.createElement("span", null, /* @__PURE__ */ import_react6.default.createElement("strong", null, "\u2605"), " ", /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.stars)), detail.weeklyDownloads > 0 && /* @__PURE__ */ import_react6.default.createElement("span", null, "DL/wk: ", /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.weeklyDownloads)), /* @__PURE__ */ import_react6.default.createElement("span", null, categoryLabel(detail.category, lang)), detail.npmName && /* @__PURE__ */ import_react6.default.createElement("span", null, "npm: ", /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-mono" }, detail.npmName)), detail.harnessCompat && /* @__PURE__ */ import_react6.default.createElement("span", null, "DSH: ", /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-mono" }, detail.harnessCompat)), detail.license && /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-mono" }, detail.license), detail.repoUrl && /* @__PURE__ */ import_react6.default.createElement(
     "a",
     {
       href: detail.repoUrl,
@@ -1093,13 +1114,13 @@ function PluginDetailModal({
     t("update"),
     " \u2192 v",
     detail.latestVersion
-  ) : detail.installedVersion ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", detail.installedVersion) : detail.npmName ? /* @__PURE__ */ import_react6.default.createElement(
+  ) : detail.installedVersion ? /* @__PURE__ */ import_react6.default.createElement("span", { className: "ds-badge ds-badge-ok" }, "\u2713 ", t("installed"), " v", detail.installedVersion) : installTarget ? /* @__PURE__ */ import_react6.default.createElement(
     "button",
     {
       type: "button",
       className: "ds-btn ds-btn-primary",
       disabled: busy,
-      onClick: () => onInstall(detail.npmName)
+      onClick: () => onInstall(installTarget)
     },
     t("install")
   ) : null)), detail.npmInstallCmd && /* @__PURE__ */ import_react6.default.createElement("div", { style: { marginTop: 10 } }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-mono", style: { fontSize: 11.5, color: "var(--ds-muted)" } }, t("fromNpm")), /* @__PURE__ */ import_react6.default.createElement("div", { className: "ds-cmd-bar" }, /* @__PURE__ */ import_react6.default.createElement("code", { className: "ds-cmd-code" }, "$ ", detail.npmInstallCmd), /* @__PURE__ */ import_react6.default.createElement(
@@ -1932,8 +1953,16 @@ function StoreApp({
         setDetailSlug(null);
         setDetail(null);
       },
-      onInstall: (id) => void handleInstall(id),
-      onUpgrade: (pkg) => void handleUpgrade(pkg)
+      onInstall: (id) => {
+        setDetailSlug(null);
+        setDetail(null);
+        void handleInstall(id);
+      },
+      onUpgrade: (pkg) => {
+        setDetailSlug(null);
+        setDetail(null);
+        void handleUpgrade(pkg);
+      }
     }
   ));
 }

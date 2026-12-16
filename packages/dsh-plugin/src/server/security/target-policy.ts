@@ -96,22 +96,44 @@ export function resolveInstallTarget(
     };
   }
 
-  if (!entry.npmName || !isValidNpmPackageName(entry.npmName)) {
-    return {
-      ok: false,
-      status: 422,
-      error:
-        'This plugin is not published as a verified npm bundle. Copy the `dsh plugin add` command and run it in your terminal to approve any GitHub allowBuilds prompts.',
-    };
+  if (entry.npmName && isValidNpmPackageName(entry.npmName)) {
+    if (isProtectedBundle(entry.npmName)) {
+      return { ok: false, status: 403, error: 'Cannot install or overwrite a protected DSH system bundle' };
+    }
+    const version = entry.latestVersion && parseSemver(entry.latestVersion) ? entry.latestVersion : null;
+    const installSpec = version ? `${entry.npmName}@${version}` : entry.npmName;
+    return { ok: true, packageName: entry.npmName, installSpec, version };
   }
 
-  if (isProtectedBundle(entry.npmName)) {
-    return { ok: false, status: 403, error: 'Cannot install or overwrite a protected DSH system bundle' };
+  // Catalog-verified GitHub repository (supports monorepo `#path:/subpath`)
+  if (
+    entry.owner &&
+    entry.repo &&
+    SLUG_SEGMENT_RE.test(entry.owner) &&
+    SLUG_SEGMENT_RE.test(entry.repo) &&
+    !entry.owner.startsWith('-') &&
+    !entry.repo.startsWith('-')
+  ) {
+    const slugParts = entry.slug.split('/').filter(Boolean);
+    const subpathParts =
+      slugParts.length > 2 &&
+      slugParts[0]?.toLowerCase() === entry.owner.toLowerCase() &&
+      slugParts[1]?.toLowerCase() === entry.repo.toLowerCase()
+        ? slugParts.slice(2)
+        : [];
+    if (subpathParts.some((seg) => seg === '.' || seg === '..' || !SLUG_SEGMENT_RE.test(seg))) {
+      return { ok: false, status: 400, error: 'Invalid GitHub subpath in plugin catalog entry' };
+    }
+    const baseSpec = `github:${entry.owner}/${entry.repo}`;
+    const installSpec = subpathParts.length > 0 ? `${baseSpec}#path:/${subpathParts.join('/')}` : baseSpec;
+    return { ok: true, packageName: entry.displayName || entry.repo, installSpec, version: null };
   }
 
-  const version = entry.latestVersion && parseSemver(entry.latestVersion) ? entry.latestVersion : null;
-  const installSpec = version ? `${entry.npmName}@${version}` : entry.npmName;
-  return { ok: true, packageName: entry.npmName, installSpec, version };
+  return {
+    ok: false,
+    status: 422,
+    error: 'This plugin does not declare a valid npm package or GitHub repository install source.',
+  };
 }
 
 /**
